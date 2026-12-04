@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { response } from '@stacksjs/router'
+import { raw } from 'bun-query-builder'
 
 /**
  * GET /api/court-houses — list all courthouses with hydrated stats.
@@ -50,7 +51,7 @@ export default new Action({
 
     // Active-judges count, keyed by court_house_id.
     const judgeCounts = await (db.selectFrom('judges') as any)
-      .select(['court_house_id', 'COUNT(*) as c'])
+      .select(['court_house_id', raw('COUNT(*) as c')])
       .groupBy('court_house_id')
       .execute() as Array<{ court_house_id: number, c: number | string }>
     const judgesByCourt = new Map<number, number>()
@@ -64,8 +65,8 @@ export default new Action({
       .innerJoin('judges' as any, 'judges.id', '=', 'judge_reviews.judge_id')
       .select([
         'judges.court_house_id as court_house_id',
-        'COUNT(*) as total_reviews',
-        'AVG(judge_reviews.rating) as avg_rating',
+        raw('COUNT(*) as total_reviews'),
+        raw('AVG(judge_reviews.rating) as avg_rating'),
       ])
       .where('judge_reviews.status', '=', 'published')
       .groupBy('judges.court_house_id')
