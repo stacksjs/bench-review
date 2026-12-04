@@ -3,6 +3,7 @@ import { db } from '@stacksjs/database'
 import { request, response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation'
 import { buildPaginatorMeta, resolvePaginatorArgs } from '../../Helpers/paginate'
+import { raw } from 'bun-query-builder'
 
 /**
  * GET /api/judges/{id}/opinions — recent published opinions for a judge.
@@ -37,7 +38,7 @@ export default new Action({
     const { perPage, page, offset } = resolvePaginatorArgs({ perPage: 25 })
 
     const countRow = await (db.selectFrom('judge_opinions') as any)
-      .select(['COUNT(*) as c'])
+      .select([raw('COUNT(*) as c')])
       .where('judge_id', '=', judgeId)
       .executeTakeFirst() as { c: number | string } | undefined
     const total = Number(countRow?.c ?? 0)

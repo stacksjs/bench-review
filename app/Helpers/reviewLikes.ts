@@ -1,5 +1,6 @@
 import { Auth } from '@stacksjs/auth'
 import { db } from '@stacksjs/database'
+import { raw } from 'bun-query-builder'
 
 /**
  * Hydrates `likes` (count) and `liked_by_me` on a page of review rows.
@@ -49,14 +50,14 @@ export async function hydrateLikeData<T extends Record<string, any>>(
   // Rows with zero likes don't appear (left out by the inner JOIN) —
   // the merge step below defaults them to 0.
   //
-  // Note: COUNT(*) is passed as a plain string in the select array,
-  // not as a `sql\`COUNT(*)\`` template tag. bun-query-builder's
-  // `.select(cols)` joins its argument via `.join(', ')` — a tagged
-  // SQL fragment object would stringify to "[object Object]" and
-  // SQLite would 500 with `no such column: object Object`. The
-  // literal carries no user input so this is safe.
+  // Note: COUNT(*) is passed as a `raw(...)` fragment in the select array,
+  // not as a bare string and not as a `sql\`COUNT(*)\`` template tag. bqb
+  // refuses a bare aggregate string since 0.3.4x, so that an expression
+  // assembled from user input cannot be interpolated. A Bun `sql` tag stays
+  // wrong here: it cannot be converted back to SQL text, so it corrupts the
+  // statement silently. `raw` is the shape `.select()` renders correctly.
   const countRows = await (db.selectFrom('judge_reviews_likes') as any)
-    .select(['judge_review_id', 'COUNT(*) as c'])
+    .select(['judge_review_id', raw('COUNT(*) as c')])
     .where('judge_review_id', 'in', ids as any)
     .groupBy('judge_review_id')
     .execute() as Array<{ judge_review_id: number, c: number | string }>

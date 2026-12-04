@@ -4,6 +4,7 @@ import { db } from '@stacksjs/database'
 import { request, response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation'
 import { processAndPersistReviewPhoto } from '../../Helpers/reviewPhotos'
+import { raw } from 'bun-query-builder'
 
 /**
  * POST /api/reviews/{id}/photos — attach photos to an existing review.
@@ -81,7 +82,7 @@ export default new Action({
     // Per-review photo cap. Counts existing rows so a user who
     // already has 3 photos can only add 1 more in this batch.
     const existing = await db.selectFrom('review_photos')
-      .select(['COUNT(*) as c'])
+      .select([raw('COUNT(*) as c')])
       .where('judge_review_id', '=', reviewId)
       .executeTakeFirst() as { c: number | string } | undefined
     const existingCount = Number(existing?.c ?? 0)
@@ -104,7 +105,7 @@ export default new Action({
     // Per-ACCOUNT cap, on top of the per-review one. Counts the user's rows
     // across every review, so the budget cannot be spread over many reviews.
     const owned = await db.selectFrom('review_photos')
-      .select(['COUNT(*) as c'])
+      .select([raw('COUNT(*) as c')])
       .where('user_id', '=', Number(userId))
       .executeTakeFirst() as { c: number | string } | undefined
     const ownedCount = Number(owned?.c ?? 0)

@@ -1,4 +1,5 @@
 import { db } from '@stacksjs/database'
+import { raw } from 'bun-query-builder'
 
 /**
  * Hydrates `comments` (count) on a page of review rows.
@@ -28,12 +29,13 @@ export async function hydrateCommentCounts<T extends Record<string, any>>(
   if (ids.length === 0)
     return plain.map(r => ({ ...r, comments: 0 }))
 
-  // COUNT(*) goes in as a plain string, not a `sql` template tag:
-  // bun-query-builder's `.select(cols)` joins its argument with `.join(', ')`,
-  // so a fragment object stringifies to "[object Object]" and SQLite answers
-  // `no such column: object Object`. The literal carries no user input.
+  // COUNT(*) goes in as a `raw(...)` fragment, not a bare string and not a
+  // `sql` template tag. A bare aggregate string is refused since bqb 0.3.4x,
+  // which stops an expression built from user input reaching the SQL. `raw`
+  // is the fragment shape `.select()` unwraps; a Bun `sql` tag is still wrong
+  // here, because it cannot be rendered back to SQL text.
   const countRows = await (db.selectFrom('review_comments') as any)
-    .select(['judge_review_id', 'COUNT(*) as c'])
+    .select(['judge_review_id', raw('COUNT(*) as c')])
     .where('judge_review_id', 'in', ids as any)
     .where('status', '=', 'published')
     .groupBy('judge_review_id')

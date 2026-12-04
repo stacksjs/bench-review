@@ -1,5 +1,6 @@
 import { db } from '@stacksjs/database'
 import { request } from '@stacksjs/router'
+import { raw } from 'bun-query-builder'
 
 /**
  * Sort order for the public review lists (`/api/reviews` and
@@ -55,12 +56,12 @@ export async function rankByHelpful(candidates: RankCandidate[]): Promise<number
     return []
 
   // Grouped count over the pivot. Rows with no likes don't come back at
-  // all (inner join semantics) — they default to 0 below. `COUNT(*)` is
-  // a plain string, not a `sql` tagged template: bun-query-builder joins
-  // the select array with `.join(', ')` and a fragment object would
-  // stringify to "[object Object]" (see reviewLikes.ts).
+  // all (inner join semantics) — they default to 0 below. `COUNT(*)` goes
+  // in as a `raw(...)` fragment: a bare aggregate string is refused by bqb,
+  // and a `sql` tagged template cannot be rendered back to SQL text (see
+  // reviewLikes.ts).
   const countRows = await (db.selectFrom('judge_reviews_likes') as any)
-    .select(['judge_review_id', 'COUNT(*) as c'])
+    .select(['judge_review_id', raw('COUNT(*) as c')])
     .where('judge_review_id', 'in', ids as any)
     .groupBy('judge_review_id')
     .execute() as Array<{ judge_review_id: number, c: number | string }>

@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { request, response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation'
+import { raw } from 'bun-query-builder'
 
 /**
  * GET /api/users/{id} — public-safe user payload for the reviewer
@@ -76,8 +77,8 @@ export default new Action({
     // about; revisit if a user has 10k+ reviews.
     const agg = await (db.selectFrom('judge_reviews') as any)
       .select([
-        'COUNT(*) as review_count',
-        'AVG(rating) as avg_rating',
+        raw('COUNT(*) as review_count'),
+        raw('AVG(rating) as avg_rating'),
       ])
       .where('user_id', '=', userId)
       .where('status', '=', 'published')
@@ -95,7 +96,7 @@ export default new Action({
     // Total likes — JOIN the pivot against the user's published reviews.
     const likesRow = await (db.selectFrom('judge_reviews_likes') as any)
       .innerJoin('judge_reviews' as any, 'judge_reviews.id', '=', 'judge_reviews_likes.judge_review_id')
-      .select(['COUNT(*) as c'])
+      .select([raw('COUNT(*) as c')])
       .where('judge_reviews.user_id', '=', userId)
       .where('judge_reviews.status', '=', 'published')
       .where('judge_reviews.anonymized', '=', 0)

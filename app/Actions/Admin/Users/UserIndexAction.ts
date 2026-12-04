@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { request, response } from '@stacksjs/router'
+import { raw } from 'bun-query-builder'
 
 /**
  * GET /api/admin/users — paginated user list for the admin UI.
@@ -39,12 +40,13 @@ export default new Action({
     let listQuery: any = db.selectFrom('users')
       .select(['id', 'email', 'name', 'created_at', 'updated_at'])
 
-    // Plain-string `'COUNT(*) as total'` rather than `db.fn.count(...)` —
-    // the current bqb version exposes no `db.fn` namespace. The literal
-    // carries no user input so it's safe to interpolate. Matches the
-    // count pattern in `app/Helpers/reviewLikes.ts:hydrateLikeData`.
+    // `raw(...)` rather than `db.fn.count(...)`: bqb exposes no `db.fn`
+    // namespace. A bare 'COUNT(*) as total' string is rejected outright
+    // since 0.3.4x, which guards against interpolating an expression that
+    // came from user input. Matches the count pattern in
+    // `app/Helpers/reviewLikes.ts:hydrateLikeData`.
     let countQuery: any = db.selectFrom('users')
-      .select(['COUNT(*) as total'])
+      .select([raw('COUNT(*) as total')])
 
     if (q.length > 0) {
       // `whereAny` emits a PARENTHESISED, parameterised OR group.

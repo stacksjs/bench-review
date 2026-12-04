@@ -40,21 +40,25 @@ const REVIEW_CHILDREN = [
  */
 export async function deleteReviewCascadeChildren(reviewId: number): Promise<void> {
   for (const table of REVIEW_CHILDREN) {
-    await db.deleteFrom(table as any)
-      .where('judge_review_id', '=', reviewId)
-      .execute()
-      .catch((err: unknown) => {
-        // Best-effort per table: a table missing on a fresh checkout should
-        // make this a no-op rather than block the delete. A FK violation here
-        // would surface on the parent delete below, which is NOT swallowed.
-        console.warn(`[review-cascade] could not clear ${table} for review ${reviewId}:`, err instanceof Error ? err.message : err)
-      })
+    try {
+      await db.deleteFrom(table as any)
+        .where('judge_review_id', '=', reviewId)
+        .execute()
+    }
+    catch (err: unknown) {
+      // Best-effort per table: a table missing on a fresh checkout should
+      // make this a no-op rather than block the delete. A FK violation here
+      // would surface on the parent delete below, which is NOT swallowed.
+      console.warn(`[review-cascade] could not clear ${table} for review ${reviewId}:`, err instanceof Error ? err.message : err)
+    }
   }
 
-  await db.deleteFrom('user_notifications' as any)
-    .where('review_id', '=', reviewId)
-    .execute()
-    .catch(() => {})
+  try {
+    await db.deleteFrom('user_notifications' as any)
+      .where('review_id', '=', reviewId)
+      .execute()
+  }
+  catch {}
 }
 
 /** Children, then the review itself. Used where the row really should go. */

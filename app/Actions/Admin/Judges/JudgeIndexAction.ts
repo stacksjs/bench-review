@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { request, response } from '@stacksjs/router'
+import { raw } from 'bun-query-builder'
 
 /**
  * GET /api/admin/judges — the admin directory list (bench-review#50).
@@ -34,7 +35,7 @@ export default new Action({
     }
 
     const countRow = await applyFilters(
-      db.selectFrom('judges').select(['COUNT(*) as total' as any]),
+      db.selectFrom('judges').select([raw('COUNT(*) as total')]),
     ).executeTakeFirst() as { total: number } | undefined
     const total = Number(countRow?.total ?? 0)
 
@@ -72,7 +73,7 @@ export default new Action({
     const reviewCount = new Map<number, number>()
     if (judgeIds.length) {
       const counts = await db.selectFrom('judge_reviews')
-        .select(['judge_id', 'COUNT(*) as total' as any])
+        .select(['judge_id', raw('COUNT(*) as total')])
         .where('judge_id', 'in', judgeIds as any)
         .groupBy('judge_id')
         .execute() as Array<{ judge_id: number, total: number }>

@@ -146,13 +146,15 @@ export default new Action({
       // recoverable (the column is nullable and means "never asked"); an
       // account that silently did not get created is not.
       if (user?.id) {
-        await db.updateTable('users')
-          .set({ terms_accepted_at: new Date().toISOString() } as any)
-          .where('id', '=', Number(user.id))
-          .execute()
-          .catch((err: unknown) => {
-            console.warn(`[register] could not stamp terms acceptance for user ${user.id}:`, err instanceof Error ? err.message : err)
-          })
+        try {
+          await db.updateTable('users')
+            .set({ terms_accepted_at: new Date().toISOString() } as any)
+            .where('id', '=', Number(user.id))
+            .execute()
+        }
+        catch (err: unknown) {
+          console.warn(`[register] could not stamp terms acceptance for user ${user.id}:`, err instanceof Error ? err.message : err)
+        }
       }
 
       // Fire `user:registered` so app/Events.ts listeners (welcome email, CRM

@@ -5,6 +5,7 @@ import { schema } from '@stacksjs/validation'
 import { attachJudgeContext } from '../../Helpers/judgeContext'
 import { buildPaginatorMeta, resolvePaginatorArgs } from '../../Helpers/paginate'
 import { hydrateLikeData } from '../../Helpers/reviewLikes'
+import { raw } from 'bun-query-builder'
 
 /**
  * GET /api/users/{id}/reviews — paginated list of a user's PUBLISHED
@@ -50,7 +51,7 @@ export default new Action({
     // shouldn't be able to enumerate the author's anonymous reviews
     // by side-channel correlation.
     const countRow = await (db.selectFrom('judge_reviews') as any)
-      .select(['COUNT(*) as c'])
+      .select([raw('COUNT(*) as c')])
       .where('user_id', '=', userId)
       .where('status', '=', 'published')
       .where('anonymized', '=', 0)

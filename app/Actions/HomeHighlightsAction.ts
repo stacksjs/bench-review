@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { response } from '@stacksjs/router'
+import { raw } from 'bun-query-builder'
 
 /**
  * The public-safe judge shape both judge slices serialize to. Named so
@@ -57,8 +58,8 @@ export default new Action({
         'judges.name as judge_name',
         'judges.image_url as judge_image',
         'court_houses.name as court_name',
-        'COUNT(judge_reviews.id) as review_count',
-        'AVG(judge_reviews.rating) as avg_rating',
+        raw('COUNT(judge_reviews.id) as review_count'),
+        raw('AVG(judge_reviews.rating) as avg_rating'),
       ])
       .where('judge_reviews.status', '=', 'published')
       .where('judge_reviews.created_at', '>=', sevenDaysAgo)
@@ -79,12 +80,12 @@ export default new Action({
         'judges.name as judge_name',
         'judges.image_url as judge_image',
         'court_houses.name as court_name',
-        'COUNT(judge_reviews.id) as review_count',
-        'AVG(judge_reviews.rating) as avg_rating',
+        raw('COUNT(judge_reviews.id) as review_count'),
+        raw('AVG(judge_reviews.rating) as avg_rating'),
       ])
       .where('judge_reviews.status', '=', 'published')
       .groupBy('judges.id')
-      .having('COUNT(judge_reviews.id)' as any, '>=', 2)
+      .havingRaw(raw('COUNT(judge_reviews.id) >= 2'))
       .orderBy('avg_rating', 'desc')
       .orderBy('review_count', 'desc')
       .limit(6)
@@ -105,7 +106,7 @@ export default new Action({
       .select([
         'users.id as user_id',
         'users.name as user_name',
-        'COUNT(judge_reviews.id) as review_count',
+        raw('COUNT(judge_reviews.id) as review_count'),
       ])
       .where('judge_reviews.status', '=', 'published')
       .where('judge_reviews.created_at', '>=', thirtyDaysAgo)

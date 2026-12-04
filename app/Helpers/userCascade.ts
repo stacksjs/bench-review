@@ -64,19 +64,27 @@ export async function deleteUserOwnedRows(userId: number): Promise<void> {
   // this bug, and it failed silently by construction.
   await deleteReviewsByUser(userId)
 
-  for (const table of USER_OWNED_TABLES)
-    await db.deleteFrom(table as any).where('user_id', '=', userId).execute().catch(() => {})
+  for (const table of USER_OWNED_TABLES) {
+    try {
+      await db.deleteFrom(table as any).where('user_id', '=', userId).execute()
+    }
+    catch {}
+  }
 
   // Notifications this user generated for others (actor side). The column is on
   // user_notifications — `notifications` has no actor_user_id at all.
-  await db.deleteFrom('user_notifications' as any)
-    .where('actor_user_id', '=', userId)
-    .execute()
-    .catch(() => {})
+  try {
+    await db.deleteFrom('user_notifications' as any)
+      .where('actor_user_id', '=', userId)
+      .execute()
+  }
+  catch {}
 
   // Polymorphic table, keyed by tokenable_id rather than user_id.
-  await db.deleteFrom('personal_access_tokens' as any)
-    .where('tokenable_id', '=', userId)
-    .execute()
-    .catch(() => {})
+  try {
+    await db.deleteFrom('personal_access_tokens' as any)
+      .where('tokenable_id', '=', userId)
+      .execute()
+  }
+  catch {}
 }

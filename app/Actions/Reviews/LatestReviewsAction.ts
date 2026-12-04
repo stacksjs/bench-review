@@ -8,6 +8,7 @@ import { hydrateLikeData } from '../../Helpers/reviewLikes'
 import { buildPaginatorMeta, resolvePaginatorArgs } from '../../Helpers/paginate'
 import { attachReviewers, toPublicReviewRow } from '../../Helpers/reviewerLabel'
 import { fetchReviewsByIds, rankByHelpful, resolveReviewSort } from '../../Helpers/reviewSort'
+import { raw } from 'bun-query-builder'
 
 /**
  * GET /api/reviews — latest published reviews across all judges.
@@ -120,7 +121,7 @@ export default new Action({
       }
       else {
         let countQ = (db.selectFrom('judge_reviews') as any)
-          .select(['COUNT(*) as c'])
+          .select([raw('COUNT(*) as c')])
           .where('status', '=', 'published')
         if (judgeIds)
           countQ = countQ.where('judge_id', 'in', judgeIds)
@@ -149,8 +150,8 @@ export default new Action({
     }
 
     // Legacy capped-array path (home/court strips).
-    const raw = request.query?.limit ?? request.get?.('limit')
-    const parsed = Number(raw)
+    const limitRaw = request.query?.limit ?? request.get?.('limit')
+    const parsed = Number(limitRaw)
     const limit = Number.isFinite(parsed) && parsed > 0
       ? Math.min(parsed, MAX_LIMIT)
       : DEFAULT_LIMIT

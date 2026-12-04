@@ -76,14 +76,16 @@ export async function applyReviewStatus(
   // idea for the outcome that keeps the row. Best-effort — the moderation
   // decision stands either way.
   if (status === 'rejected' && changed) {
-    await db.updateTable('review_flags')
-      .set({ status: 'resolved', updated_at: new Date().toISOString() } as any)
-      .where('judge_review_id', '=', reviewId)
-      .where('status', '=', 'open')
-      .execute()
-      .catch((err: unknown) => {
-        console.warn(`[review-moderation] could not close open flags for review ${reviewId}:`, err instanceof Error ? err.message : err)
-      })
+    try {
+      await db.updateTable('review_flags')
+        .set({ status: 'resolved', updated_at: new Date().toISOString() } as any)
+        .where('judge_review_id', '=', reviewId)
+        .where('status', '=', 'open')
+        .execute()
+    }
+    catch (err: unknown) {
+      console.warn(`[review-moderation] could not close open flags for review ${reviewId}:`, err instanceof Error ? err.message : err)
+    }
   }
 
   // Audit trail — record who moderated, and to what. Logged on every
