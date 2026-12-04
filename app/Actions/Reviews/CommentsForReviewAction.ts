@@ -5,6 +5,7 @@ import { request, response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation'
 import { buildPaginatorMeta, resolvePaginatorArgs } from '../../Helpers/paginate'
 import { publicReviewerFor } from '../../Helpers/reviewerLabel'
+import { raw } from 'bun-query-builder'
 
 /**
  * GET /api/reviews/{id}/comments — paginated published comments.
@@ -46,7 +47,7 @@ export default new Action({
     const { perPage, page, offset } = resolvePaginatorArgs({ perPage: 20 })
 
     const countRow = await (db.selectFrom('review_comments') as any)
-      .select(['COUNT(*) as c'])
+      .select([raw('COUNT(*) as c')])
       .where('judge_review_id', '=', reviewId)
       .where('status', '=', 'published')
       .executeTakeFirst() as { c: number | string } | undefined
