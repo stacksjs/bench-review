@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { request, response } from '@stacksjs/router'
 import { maskAuthor } from '../../../Helpers/anonymityMask'
+import { raw } from 'bun-query-builder'
 
 /**
  * GET /api/admin/reviews — paginated review list with status filter.
@@ -58,9 +59,10 @@ export default new Action({
       .selectAll()
 
     let countQuery: any = db.selectFrom('judge_reviews')
-      // Plain-string COUNT — `db.fn.count` is undefined in this bqb
-      // version. See UserIndexAction for the same pattern.
-      .select(['COUNT(*) as total'])
+      // `raw(...)` COUNT: `db.fn.count` is undefined in this bqb version,
+      // and a bare aggregate string no longer passes its guard. See
+      // UserIndexAction for the same pattern.
+      .select([raw('COUNT(*) as total')])
 
     if (status !== 'all') {
       listQuery = listQuery.where('status', '=', status)
@@ -123,10 +125,10 @@ export default new Action({
     const reviewIdsForCount = reviewRows.map(r => Number(r.id)).filter(Number.isFinite)
     const likesByReview = new Map<number, number>()
     if (reviewIdsForCount.length > 0) {
-      // See app/Helpers/reviewLikes.ts:hydrateLikeData for why
-      // COUNT(*) is a plain string here, not a `sql` tagged template.
+      // See app/Helpers/reviewLikes.ts:hydrateLikeData for why COUNT(*)
+      // goes in as a `raw(...)` fragment, not a `sql` tagged template.
       const countRows = await (db.selectFrom('judge_reviews_likes') as any)
-        .select(['judge_review_id', 'COUNT(*) as c'])
+        .select(['judge_review_id', raw('COUNT(*) as c')])
         .where('judge_review_id', 'in', reviewIdsForCount as any)
         .groupBy('judge_review_id')
         .execute() as Array<{ judge_review_id: number, c: number | string }>
@@ -161,7 +163,7 @@ export default new Action({
     if (reviewIdsForCount.length > 0) {
       try {
         const flagRows = await (db.selectFrom('review_flags') as any)
-          .select(['judge_review_id', 'COUNT(*) as c'])
+          .select(['judge_review_id', raw('COUNT(*) as c')])
           .where('judge_review_id', 'in', reviewIdsForCount as any)
           .where('status', '=', 'open')
           .groupBy('judge_review_id')

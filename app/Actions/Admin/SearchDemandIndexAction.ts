@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { request, response } from '@stacksjs/router'
+import { raw } from 'bun-query-builder'
 
 /**
  * GET /api/admin/search-demand — what people searched the judge directory
@@ -48,7 +49,7 @@ export default new Action({
     // Distinct zero-result queries overall, so the dashboard can show the
     // size of the backlog without pulling the whole list.
     const missingRow = await (db.selectFrom('judge_search_queries') as any)
-      .select(['COUNT(*) as c'])
+      .select([raw('COUNT(*) as c')])
       .where('last_result_count', '=', 0)
       .executeTakeFirst() as { c: number | string } | undefined
 
