@@ -32,6 +32,7 @@
 
 import { db } from '@stacksjs/database'
 import { request as currentRequest } from '@stacksjs/router'
+import { raw } from 'bun-query-builder'
 
 export interface Paginator<T = any> {
   data: T[]
@@ -246,7 +247,7 @@ export async function paginate<T = any>(opts: PaginateOptions): Promise<Paginato
   // total. Using a literal `COUNT(*) as c` because bqb's selectFrom
   // is happy with the string-column form and we already use this
   // pattern elsewhere (see app/Helpers/reviewLikes.ts).
-  let countQ: any = (db.selectFrom(opts.table as any) as any).select(['COUNT(*) as c'])
+  let countQ: any = (db.selectFrom(opts.table as any) as any).select([raw('COUNT(*) as c')])
   if (opts.where) countQ = opts.where(countQ)
   const countRow = await countQ.executeTakeFirst() as { c: number | string } | undefined
   const total = Number(countRow?.c ?? 0)
