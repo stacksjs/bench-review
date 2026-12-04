@@ -25,18 +25,29 @@ export default new Action({
 
     const id = Number(userId)
 
-    const profile = await db.selectFrom('users')
-      .select([
-        'id', 'name', 'email', 'role_label',
-        'credential_type', 'credential_state', 'credential_claimed_at', 'credential_verified_at',
-        'claimed_judge_id', 'email_verified_at', 'created_at', 'updated_at',
-      ])
-      .where('id', '=', id)
-      .executeTakeFirst()
-      .catch(() => null)
+    let profile: unknown = null
+    try {
+      profile = await db.selectFrom('users')
+        .select([
+          'id', 'name', 'email', 'role_label',
+          'credential_type', 'credential_state', 'credential_claimed_at', 'credential_verified_at',
+          'claimed_judge_id', 'email_verified_at', 'created_at', 'updated_at',
+        ])
+        .where('id', '=', id)
+        .executeTakeFirst() ?? null
+    }
+    catch {
+      profile = null
+    }
 
-    const pull = async (table: string): Promise<unknown[]> =>
-      await db.selectFrom(table as any).selectAll().where('user_id', '=', id).execute().catch(() => [])
+    const pull = async (table: string): Promise<unknown[]> => {
+      try {
+        return await db.selectFrom(table as any).selectAll().where('user_id', '=', id).execute() as unknown[]
+      }
+      catch {
+        return []
+      }
+    }
 
     const [reviews, comments, follows, flags, photos, drafts] = await Promise.all([
       pull('judge_reviews'),
