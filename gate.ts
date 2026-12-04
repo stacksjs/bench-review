@@ -496,7 +496,7 @@ for (const p of pages) html.set(p, await Bun.file(p).text())
     for (const [i, line] of s.split('\n').entries()) {
       const code = line.replace(/\/\/.*$/, '')
       if (/\bsetInterval\s*\(/.test(code)) offenders.push(`${p}:${i + 1} setInterval`)
-      if (/(^|[^.\w])(history|location)\.(back|forward|go|replaceState|pushState|assign|reload|href)\b/.test(code))
+      if (/(?:^|[^.\w])(?:history|location)\.(?:back|forward|go|replaceState|pushState|assign|reload|href)\b/.test(code))
         offenders.push(`${p}:${i + 1} bare history/location`)
     }
   }
@@ -670,6 +670,12 @@ for (const p of pages) html.set(p, await Bun.file(p).text())
 //     so there the scope roots are the only thing lifting anything.
 {
   const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'])
+  // The attribute star reads as a nested quantifier, but it is linear: the three
+  // branches are disjoint on their first character (a double quote, a single quote,
+  // and neither), so no position in the input has more than one possible parse and
+  // there is nothing for the engine to backtrack over. Build-time scanner over our
+  // own built output, never user input.
+  // eslint-disable-next-line no-super-linear-backtracking
   const TAG = /<(\/?)([a-zA-Z][\w-]*)((?:"[^"]*"|'[^']*'|[^>"'])*)(\/?)>/g
 
   const stuck: string[] = []
@@ -754,6 +760,12 @@ for (const p of pages) html.set(p, await Bun.file(p).text())
     `codeStep() ? 'hidden' : ''`,
   ])
   const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'])
+  // The attribute star reads as a nested quantifier, but it is linear: the three
+  // branches are disjoint on their first character (a double quote, a single quote,
+  // and neither), so no position in the input has more than one possible parse and
+  // there is nothing for the engine to backtrack over. Build-time scanner over our
+  // own built output, never user input.
+  // eslint-disable-next-line no-super-linear-backtracking
   const TAG = /<(\/?)([a-zA-Z][\w-]*)((?:"[^"]*"|'[^']*'|[^>"'])*)(\/?)>/g
 
   const painted: string[] = []
@@ -902,6 +914,12 @@ for (const p of pages) html.set(p, await Bun.file(p).text())
 //     Source files, not dist, because an x-class branch is the thing being
 //     inspected and the built page only ever shows one of them.
 {
+  // The attribute star reads as a nested quantifier, but it is linear: the three
+  // branches are disjoint on their first character (a double quote, a single quote,
+  // and neither), so no position in the input has more than one possible parse and
+  // there is nothing for the engine to backtrack over. Build-time scanner over our
+  // own built output, never user input.
+  // eslint-disable-next-line no-super-linear-backtracking
   const TAG = /<(\w[\w-]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/g
   const REPLACEMENT = ['focus:ring', 'focus-visible:', 'focus:border', 'focus-within:ring', 'focus:shadow']
   const hasReplacement = (s: string): boolean => REPLACEMENT.some(k => s.includes(k))

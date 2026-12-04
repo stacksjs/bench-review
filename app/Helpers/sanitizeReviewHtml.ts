@@ -76,7 +76,7 @@ const DROP_TAGS = new Set([
   'title', 'xmp', 'plaintext', 'noembed', 'noframes', 'template',
 ])
 
-const SAFE_HREF = /^(https?:|mailto:)/i
+const SAFE_HREF = /^(?:https?:|mailto:)/i
 
 export async function sanitizeReviewHtml(html: string): Promise<string> {
   if (!html) return ''

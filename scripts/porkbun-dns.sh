@@ -66,7 +66,14 @@ fi
 # ignored .env.keys, so a raw grep of .env.production hands you ciphertext
 # that looks exactly like a credential.
 for name in PORKBUN_API_KEY PORKBUN_SECRET_KEY; do
-  eval "value=\${$name:-}"
+  # Read the named variable without `eval`. This script is #!/bin/sh with no
+  # bashisms, so `${!name}` is not available; a case over the two literal
+  # names does the same job with nothing to re-parse.
+  case "$name" in
+    PORKBUN_API_KEY) value="${PORKBUN_API_KEY:-}" ;;
+    PORKBUN_SECRET_KEY) value="${PORKBUN_SECRET_KEY:-}" ;;
+    *) value='' ;;
+  esac
   case "$value" in
     encrypted:*|encr*)
       cat >&2 <<MSG

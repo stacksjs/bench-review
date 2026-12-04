@@ -2,7 +2,6 @@ import { Action } from '@stacksjs/actions'
 import { Auth } from '@stacksjs/auth'
 import { db } from '@stacksjs/database'
 import { request, response } from '@stacksjs/router'
-import { schema } from '@stacksjs/validation'
 import { normalizeEvidence, normalizeEvidenceUrl } from '../../Helpers/credentialEvidence'
 
 /**
