@@ -21,15 +21,15 @@ Two artifacts, deployed independently:
 > Neither of the two things that do exist is a production server:
 >
 > - `storage/framework/api/dev.ts` is a real, working bun-router server, but it
->   calls `watchFolders()`, setting recursive `fs.watch` on
->   `storage/framework/core`, `routes/`, `app/Actions`, `app/Controllers`,
->   `app/Middleware` and the model paths and re-running codegen on change. That
->   is gated on `globalThis.counter === 1` — a hot-reload counter, not an
->   environment check — so the watchers fire in production too.
+> calls `watchFolders()`, setting recursive `fs.watch` on
+> `storage/framework/core`, `routes/`, `app/Actions`, `app/Controllers`,
+> `app/Middleware` and the model paths and re-running codegen on change. That
+> is gated on `globalThis.counter === 1` — a hot-reload counter, not an
+> environment check — so the watchers fire in production too.
 > - `./buddy serve` **proxies** `/api` rather than hosting it, so it
->   presupposes an API process instead of replacing one. It also renders stx at
->   runtime, which is a different architecture from this project's build-time
->   SSG.
+> presupposes an API process instead of replacing one. It also renders stx at
+> runtime, which is a different architecture from this project's build-time
+> SSG.
 >
 > [`app/ProductionApi.ts`](app/ProductionApi.ts) is the dev server minus the
 > watchers, plus two things a supervised process needs: routes imported
@@ -149,7 +149,7 @@ be the production origin at build time, not at serve time.
 | `MAIL_*` | SMTP | **On the critical path** — email verification and password reset do not work without it. Dev points at a local catcher (`127.0.0.1:2525`) |
 | `FILESYSTEM_DISK` | `local` or `s3` | Review photos + avatars. See `app/Storage/disk.ts` |
 | `AWS_*` | S3 credentials | Only when `FILESYSTEM_DISK=s3` |
-| `API_ORIGIN` | Where `preview.ts` forwards `/api/*` | Local preview only; defaults to `http://localhost:4008` |
+| `API_ORIGIN` | Where `preview.ts` forwards `/api/*` | Local preview only; defaults to `<http://localhost:4008>` |
 | `TURNSTILE_SITE_KEY` | Signup bot check (widget) | **Required for a deployable build**, and needed **on the build runner** — it is baked into `register.html` at build time |
 | `TURNSTILE_SECRET_KEY` | Signup bot check (verification) | **Required in production**, read by the API at request time. Unset ⇒ every signup is accepted |
 | `TS_ANALYTICS_*` | Analytics endpoint override | Optional; the App ID lives in `config/ts-analytics.ts` |
