@@ -35,6 +35,19 @@ export default {
 
   icons: ['hugeicons'],
 
+  // Whether the dev server may serve the framework's own views as pages.
+  //
+  // Left unset, it serves every default view whose route bundle is mounted.
+  // The framework defaults now come from the installed package, which ships
+  // 26 views where the old vendored copy held three, so unset puts framework
+  // pages such as /dashboard, /errors/tester and /password/reset/:token on
+  // the dev site. The static build never had any of them, so dev serves the
+  // app's own views and nothing else.
+  //
+  // A list of names is also accepted, but a directory in that list is mounted
+  // as a page root: `emails` served the welcome email at /welcome.
+  defaultViews: false,
+
   fonts: {
     email: {
       title: 'Mona',
