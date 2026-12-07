@@ -237,7 +237,7 @@
           <div class="p-6">
             <div class="text-center">
               <h3 class="font-semibold text-gray-900 text-xl group-hover:text-deep-brown duration-200 transition-colors">{{ court.name }}</h3>
-              <p class="mt-2 text-gray-500 text-sm">{{ `${court.city}, ${court.state}` }}</p>
+              <p class="mt-2 text-gray-500 text-sm">{{ [court.city, court.state].filter(Boolean).join(", ") }}</p>
               <p class="mt-1 text-gray-500 text-sm">{{ court.address }}</p>
             </div>
           </div>
