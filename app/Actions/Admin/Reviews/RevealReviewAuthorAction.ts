@@ -3,7 +3,6 @@ import { Auth } from '@stacksjs/auth'
 import { db } from '@stacksjs/database'
 import { request, response } from '@stacksjs/router'
 import { authorRef, isAnonymized } from '../../../Helpers/anonymityMask'
-import { logModeration } from '../../../Helpers/auditLog'
 import { reportError } from '../../../Support/reportError'
 
 /**

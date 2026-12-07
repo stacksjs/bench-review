@@ -40,7 +40,7 @@ export default new Job({
 
     const removed: string[] = []
     for (const name of entries) {
-      if (!/\.log(\.\d+)?$/.test(name))
+      if (!/\.log(?:\.\d+)?$/.test(name))
         continue
       const full = join(dir, name)
       try {

@@ -148,7 +148,7 @@ for (const [route, expectedText] of Object.entries(contract.routes)) {
     if (!visibleText.includes(fragment))
       failures.push(`${route}: expected text is missing: ${fragment}`)
   }
-  if (/@(if|foreach|forelse)\b/.test(visibleText))
+  if (/@(?:if|foreach|forelse)\b/.test(visibleText))
     failures.push(`${route}: unresolved template syntax is visible`)
   if (/<h[12]\b[^>]*>\s*<\/h[12]>/i.test(withoutCode))
     failures.push(`${route}: an empty primary heading was emitted`)
@@ -185,7 +185,7 @@ if (existsSync(migrationsDir)) {
     if (!statSync(path).isFile()) continue
     if (readFileSync(path, 'utf8').trim().length === 0) failures.push(`migration is empty: ${file}`)
     const sql = readFileSync(path, 'utf8')
-    if (/^(<{7}|={7}|>{7})/m.test(sql)) failures.push(`migration contains a merge marker: ${file}`)
+    if (/^(?:<{7}|={7}|>{7})/m.test(sql)) failures.push(`migration contains a merge marker: ${file}`)
   }
 }
 
