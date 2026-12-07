@@ -13,14 +13,14 @@ import { bootRbac } from '../../app/Helpers/rbac'
  * safe to call from CI, post-deploy hooks, or after a
  * `migrate:fresh`.
  *
- * Must run BEFORE any seeder that calls `assignRole(user, 'admin')`
- * — that includes our own `AdminUserSeeder`. Seeders run in
- * alphabetic order, so `RoleSeeder` (R < A? — no, A < R) actually
- * runs AFTER `AdminUserSeeder` by default. We rely on
- * `AdminUserSeeder.run()` calling `seedDefaultRoles()` first
- * defensively rather than depending on file ordering.
+ * Runs first. Every seeder in this directory declares a `static order`, which
+ * the runner sorts on before it falls back to the file name, so nothing here
+ * depends on how the names happen to sort. `UserSeeder` still calls
+ * `seedDefaultRoles()` itself so that it can be run on its own.
  */
 export default class RoleSeeder extends Seeder {
+  static order = 10
+
   async run(): Promise<void> {
     bootRbac()
     const result = await seedDefaultRoles()
