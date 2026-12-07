@@ -9,13 +9,15 @@ import { route } from '@stacksjs/router'
  */
 
 route.get('/versions', 'Actions/Buddy/VersionsAction') // your-domain.com/api/buddy/versions
-route.get('/commands', 'Actions/Buddy/CommandsAction') // your-domain.com/api/buddy/commands
 
-// Admin-dashboard backends. The existing dashboard/jobs/*.stx views
-// expect these to exist; without them the dashboard renders empty
-// states. They're under /api/buddy/* so the same auth gate that
+// Admin-dashboard backends, under /api/buddy/* so the same auth gate that
 // protects the rest of the buddy admin surface applies.
-route.get('/jobs', 'Actions/Buddy/JobsListAction')
+//
+// `/commands` and `/jobs` used to be listed here too. Their actions
+// (Actions/Buddy/CommandsAction, Actions/Buddy/JobsListAction) existed only in
+// the vendored framework defaults from stacks 0.70 and are not part of
+// @stacksjs/defaults 0.75, where the dashboard reads jobs through
+// /api/dashboard/jobs instead. Nothing in this app called either route.
 route.post('/jobs/{id}/retry', 'Actions/Buddy/JobRetryAction')
 route.post('/jobs/{id}/cancel', 'Actions/Buddy/JobCancelAction')
 route.get('/schedule', 'Actions/Buddy/ScheduleListAction')
