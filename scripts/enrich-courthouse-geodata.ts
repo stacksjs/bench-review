@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Fill in courthouse coordinates from Wikidata.
+ * Fill in courthouse coordinates from Wikidata, and the city each one sits in.
  *
  * Usage:
  *   bun scripts/enrich-courthouse-geodata.ts --dry-run
@@ -56,12 +56,57 @@
  * limitation, reported honestly at the end of each run rather than papered
  * over. Courthouses without coordinates still render fine; `CourtProfile.stx`
  * guards the map behind a `hasCoords` derived.
+ *
+ * ## Cities, and why they come from the coordinate
+ *
+ * Wikidata is not a usable source for the city itself. Of its 117 federal
+ * court items only 13 say where the court is located (P131), and 5 of those
+ * name the STATE. An earlier version of this script stored that label as the
+ * city, which rendered "Illinois, IL" and "Kansas, KS". Headquarters (P159)
+ * is set on 10 items and resolves to a state, a borough or a neighbourhood as
+ * often as to a city.
+ *
+ * What Wikidata does hold is a building coordinate, so the city is derived
+ * from that: the US Census geocoder returns the place whose boundary contains
+ * the point. That is a point-in-polygon lookup against official boundaries,
+ * not a nearest match, so the rule above still holds: a coordinate falls
+ * inside a place or the city stays blank. It also means the city on a card
+ * always agrees with the pin on the map.
+ *
+ * Three things follow from that:
+ *
+ *   - A district that sits in several cities gets the city of the building
+ *     Wikidata pinned, which is a real seat but not always the clerk's main
+ *     office: South Dakota resolves to Aberdeen, New Jersey to Trenton.
+ *   - The lookup returns the state too, which finally gives a circuit court a
+ *     true one. The First Circuit reads "Boston, MA" where CourtListener said
+ *     "RI". For a single-state court the two states must agree, or nothing is
+ *     written.
+ *   - A courthouse on land outside any city limit resolves to no place and
+ *     keeps a blank city. Boise's federal building is the known case.
+ *
+ * ## Coordinates too coarse to be a building
+ *
+ * Two Wikidata coordinates are the middle of the district, not a courthouse:
+ * the Eastern District of Kentucky at 37.7, -83.5 and the Western at
+ * 37.2, -87.1, both in open country a long way from any federal court. A
+ * point given to one decimal place is good to about 11 km and cannot identify
+ * a building, so a coordinate with fewer than three decimals on both axes is
+ * refused, and cleared where an earlier run stored it.
+ *
+ * ## What is still blank afterwards
+ *
+ * Only courts with a coordinate can get a city, so this tops out at about 73
+ * of 202. The rest are the bankruptcy courts (Wikidata has one of them), the
+ * district courts it has no coordinate for, and the national courts in
+ * Washington and New York. They need a different source.
  */
 
 import process from 'node:process'
 import { db } from '@stacksjs/database'
 
 const ENDPOINT = 'https://query.wikidata.org/sparql'
+const CENSUS_ENDPOINT = 'https://geocoding.geo.census.gov/geocoder/geographies/coordinates'
 const UA = 'bench-review-ingest/0.1 (https://benchreview.org; courthouse geodata)'
 const DRY_RUN = process.argv.includes('--dry-run')
 
@@ -142,12 +187,62 @@ const STATE_BBOX: Record<string, [number, number, number, number]> = {
   AS: [-171.1, -14.4, -168.1, -11.0],
 }
 
+/**
+ * Every name the Census `States` layer can return. Used only to spot the old
+ * bug where a state's name was stored as the city.
+ */
+const STATE_NAMES = new Set([
+  'Alabama', 'Alaska', 'Arizona', 'Arkansas', 'California', 'Colorado', 'Connecticut', 'Delaware',
+  'District of Columbia', 'Florida', 'Georgia', 'Hawaii', 'Idaho', 'Illinois', 'Indiana', 'Iowa',
+  'Kansas', 'Kentucky', 'Louisiana', 'Maine', 'Maryland', 'Massachusetts', 'Michigan', 'Minnesota',
+  'Mississippi', 'Missouri', 'Montana', 'Nebraska', 'Nevada', 'New Hampshire', 'New Jersey',
+  'New Mexico', 'New York', 'North Carolina', 'North Dakota', 'Ohio', 'Oklahoma', 'Oregon',
+  'Pennsylvania', 'Rhode Island', 'South Carolina', 'South Dakota', 'Tennessee', 'Texas', 'Utah',
+  'Vermont', 'Virginia', 'Washington', 'West Virginia', 'Wisconsin', 'Wyoming', 'Puerto Rico', 'Guam',
+])
+
+/**
+ * Census place names that describe a consolidated government and not the name
+ * anyone uses for the city. Each key is copied from a real response.
+ *
+ * Listed one by one on purpose: a name of this shape that is missing here is
+ * reported and skipped, never shortened by a pattern, because a guessed city
+ * name is exactly what this script exists to avoid.
+ */
+const PLACE_NAMES: Record<string, string> = {
+  'Athens-Clarke County unified government (balance)': 'Athens',
+  'Augusta-Richmond County consolidated government (balance)': 'Augusta',
+  'Boise City': 'Boise',
+  'Butte-Silver Bow (balance)': 'Butte',
+  'Indianapolis city (balance)': 'Indianapolis',
+  'Lexington-Fayette': 'Lexington',
+  'Macon-Bibb County': 'Macon',
+  'Nashville-Davidson metropolitan government (balance)': 'Nashville',
+  'Urban Honolulu': 'Honolulu',
+}
+
 interface WikidataCourt {
   labels: Set<string>
   lat?: number
   lon?: number
   address?: string
-  city?: string
+}
+
+interface CensusPlace {
+  /** Raw place name, or null when the point is inside no place. */
+  place: string | null
+  /** Two-letter code of the state containing the point. */
+  state: string | null
+}
+
+interface House {
+  id: number
+  name: string
+  state: string | null
+  latitude: number | null
+  longitude: number | null
+  address: string | null
+  city: string | null
 }
 
 /**
@@ -188,9 +283,55 @@ export function inState(lat: number, lon: number, state: string): boolean {
   return lon >= lonMin && lon <= lonMax && lat >= latMin && lat <= latMax
 }
 
+/**
+ * A coordinate has to be fine enough to mean a building. One decimal place is
+ * about 11 km, which is a region; three is about 110 m.
+ */
+export function isBuildingPrecise(lat: number, lon: number): boolean {
+  const decimals = (n: number): number => (String(n).split('.')[1] ?? '').length
+  return decimals(lat) >= 3 || decimals(lon) >= 3
+}
+
+/**
+ * The everyday name for a Census place, or null when the name is a
+ * consolidated government this script has no verified short form for.
+ */
+export function placeName(raw: string): string | null {
+  if (PLACE_NAMES[raw])
+    return PLACE_NAMES[raw]
+  if (/\(balance\)|government|county/i.test(raw))
+    return null
+  return raw
+}
+
+/** The place and state whose boundaries contain a point. */
+async function lookupPlace(lat: number, lon: number): Promise<CensusPlace> {
+  const params = new URLSearchParams({
+    x: String(lon),
+    y: String(lat),
+    benchmark: 'Public_AR_Current',
+    vintage: 'Current_Current',
+    // Census Designated Places covers Honolulu and San Juan, which are not
+    // incorporated and would otherwise come back empty.
+    layers: 'Incorporated Places,Census Designated Places,States',
+    format: 'json',
+  })
+
+  const res = await fetch(`${CENSUS_ENDPOINT}?${params}`, { headers: { 'User-Agent': UA } })
+  if (!res.ok)
+    throw new Error(`Census geocoder returned ${res.status}`)
+
+  const json = await res.json() as { result?: { geographies?: Record<string, Array<{ BASENAME?: string, STUSAB?: string }>> } }
+  const geo = json.result?.geographies ?? {}
+  return {
+    place: geo['Incorporated Places']?.[0]?.BASENAME ?? geo['Census Designated Places']?.[0]?.BASENAME ?? null,
+    state: geo.States?.[0]?.STUSAB ?? null,
+  }
+}
+
 async function fetchWikidataCourts(): Promise<Map<string, WikidataCourt>> {
   const query = `
-    SELECT ?item ?label ?alias ?coord ?hqCoord ?address ?cityLabel WHERE {
+    SELECT ?item ?label ?alias ?coord ?hqCoord ?address WHERE {
       VALUES ?class { ${COURT_CLASSES.join(' ')} }
       ?item wdt:P31 ?class .
       ?item rdfs:label ?label . FILTER(LANG(?label) = "en")
@@ -198,7 +339,6 @@ async function fetchWikidataCourts(): Promise<Map<string, WikidataCourt>> {
       OPTIONAL { ?item wdt:P625 ?coord . }
       OPTIONAL { ?item wdt:P159 ?hq . ?hq wdt:P625 ?hqCoord . }
       OPTIONAL { ?item wdt:P969 ?address . }
-      OPTIONAL { ?item wdt:P131 ?city . ?city rdfs:label ?cityLabel . FILTER(LANG(?cityLabel) = "en") }
     }`
 
   const res = await fetch(`${ENDPOINT}?query=${encodeURIComponent(query)}`, {
@@ -234,8 +374,6 @@ async function fetchWikidataCourts(): Promise<Map<string, WikidataCourt>> {
     }
     if (row.address && !court.address)
       court.address = row.address.value
-    if (row.cityLabel && !court.city)
-      court.city = row.cityLabel.value
   }
 
   for (const court of byItem.values()) {
@@ -249,7 +387,7 @@ async function fetchWikidataCourts(): Promise<Map<string, WikidataCourt>> {
 
 async function main(): Promise<void> {
   if (DRY_RUN)
-    console.log('DRY RUN — nothing will be written\n')
+    console.log('DRY RUN: nothing will be written\n')
 
   process.stdout.write('Querying Wikidata … ')
   const wikidata = await fetchWikidataCourts()
@@ -257,12 +395,28 @@ async function main(): Promise<void> {
 
   const houses = await db.selectFrom('court_houses' as any)
     .select(['id', 'name', 'state', 'latitude', 'longitude', 'address', 'city'] as any)
-    .execute() as Array<{ id: number, name: string, state: string | null, latitude: number | null, longitude: number | null, address: string | null, city: string | null }>
+    .execute() as unknown as House[]
 
   console.log(`${houses.length} courthouses in the database\n`)
 
-  const updates: Array<{ id: number, name: string, lat: number, lon: number, address?: string, city?: string }> = []
+  // `houses` is kept up to date in memory as each step decides something, so
+  // the city step at the end works from the coordinates this run settled on,
+  // in a dry run as much as in a real one.
+
+  // ── Coordinates an earlier run stored that are too coarse to keep ──────
+  const cleared: House[] = []
+  for (const house of houses) {
+    if (house.latitude !== null && house.longitude !== null && !isBuildingPrecise(house.latitude, house.longitude)) {
+      cleared.push({ ...house })
+      house.latitude = null
+      house.longitude = null
+    }
+  }
+
+  // ── Coordinates from Wikidata ──────────────────────────────────────────
+  const updates: Array<{ house: House, lat: number, lon: number, address?: string }> = []
   const rejected: string[] = []
+  const coarse: string[] = []
   const unmatched: string[] = []
   let alreadySet = 0
 
@@ -279,72 +433,182 @@ async function main(): Promise<void> {
       continue
     }
 
-    if (isSingleStateCourt(house.name) && house.state && !inState(hit.lat, hit.lon, house.state)) {
-      rejected.push(`${house.name} — expected ${house.state}, got ${hit.lat.toFixed(3)},${hit.lon.toFixed(3)}`)
+    if (!isBuildingPrecise(hit.lat, hit.lon)) {
+      coarse.push(`${house.name}: ${hit.lat}, ${hit.lon}`)
       continue
     }
 
-    updates.push({
-      id: house.id,
-      name: house.name,
-      lat: hit.lat,
-      lon: hit.lon,
-      address: hit.address,
-      city: hit.city,
-    })
+    if (isSingleStateCourt(house.name) && house.state && !inState(hit.lat, hit.lon, house.state)) {
+      rejected.push(`${house.name}: expected ${house.state}, got ${hit.lat.toFixed(3)},${hit.lon.toFixed(3)}`)
+      continue
+    }
+
+    updates.push({ house, lat: hit.lat, lon: hit.lon, address: hit.address })
   }
 
   console.log(`Matched with verified coordinates: ${updates.length}`)
   console.log(`Already had coordinates:           ${alreadySet}`)
   console.log(`Rejected by the state check:       ${rejected.length}`)
+  console.log(`Too coarse to be a building:       ${coarse.length}`)
   console.log(`No Wikidata coordinate:            ${unmatched.length}`)
+  console.log(`Stored coordinates cleared:        ${cleared.length}`)
 
   for (const line of rejected)
     console.log(`  REJECT ${line}`)
+  for (const line of coarse)
+    console.log(`  COARSE ${line}`)
+  for (const house of cleared)
+    console.log(`  CLEAR  ${house.name}: ${house.latitude}, ${house.longitude}`)
 
-  if (DRY_RUN) {
-    console.log('\nSample of what would be written:')
+  if (DRY_RUN && updates.length > 0) {
+    console.log('\nSample of the coordinates that would be written:')
     for (const u of updates.slice(0, 10))
-      console.log(`  ${u.name.slice(0, 46).padEnd(46)} ${u.lat.toFixed(4)}, ${u.lon.toFixed(4)}${u.city ? `  (${u.city})` : ''}`)
-    return
+      console.log(`  ${u.house.name.slice(0, 46).padEnd(46)} ${u.lat.toFixed(4)}, ${u.lon.toFixed(4)}`)
+  }
+
+  if (!DRY_RUN) {
+    for (const house of cleared) {
+      await db.updateTable('court_houses' as any)
+        .set({ latitude: null, longitude: null } as any)
+        .where('id' as any, '=', house.id)
+        .execute()
+    }
   }
 
   for (const u of updates) {
     const values: Record<string, unknown> = { latitude: u.lat, longitude: u.lon }
-    // Only ever fill a blank — never overwrite data already in the row.
-    if (u.address)
+    // Only ever fill a blank: never overwrite data already in the row.
+    if (u.address && !u.house.address)
       values.address = u.address
-    if (u.city)
-      values.city = u.city
 
     // A circuit's CourtListener `state` is one of the many states it covers,
     // not where it sits, so pairing it with the real seat city renders a
     // falsehood: "New Orleans, TX" for the Fifth Circuit, "San Francisco, MP"
-    // for the Ninth, "St. Louis, SD" for the Eighth. Wikidata gives us the
-    // city; it does not cheaply give us the seat's state (the transitive
-    // P131+ lookup times out on the public endpoint). So clear the state
-    // rather than display a wrong one — "New Orleans" alone is true, and
-    // CourtProfile builds its location line from whichever parts are present.
+    // for the Ninth, "St. Louis, SD" for the Eighth.
     //
-    // Cleared for EVERY multi-state court once we have a verified coordinate,
-    // not just the ones where Wikidata also supplied a city: the First Circuit
-    // would otherwise read "RI" while sitting in Boston, and the Fourth "WV"
-    // while sitting in Richmond. The value is structurally unreliable for a
-    // circuit, so it goes regardless of what else we managed to fill.
-    if (!isSingleStateCourt(u.name))
+    // So it is cleared for EVERY multi-state court the moment there is a
+    // verified coordinate, and the city step below puts back the state that
+    // coordinate is really in. If that lookup is unavailable the row is left
+    // with no state, which is still true, and a later run fills it.
+    if (!isSingleStateCourt(u.house.name))
       values.state = null
 
-    await db.updateTable('court_houses' as any).set(values as any).where('id' as any, '=', u.id).execute()
+    if (!DRY_RUN)
+      await db.updateTable('court_houses' as any).set(values as any).where('id' as any, '=', u.house.id).execute()
+
+    Object.assign(u.house, values)
   }
 
-  const withCoords = await db.selectFrom('court_houses' as any)
-    .select(db.fn.count('id' as any).as('n') as any)
-    .where('latitude' as any, 'is not', null)
-    .executeTakeFirst() as any
+  // ── Cities, from the coordinates ───────────────────────────────────────
+  const located = houses.filter(h => h.latitude !== null && h.longitude !== null)
+  // A city that is also a state's name is re-checked every run. Most are the
+  // old bug; "New York" and "Washington" are real cities and pass unchanged.
+  const wanted = located.filter(h => !h.city || !h.state || STATE_NAMES.has(h.city))
 
-  console.log(`\nUpdated ${updates.length} courthouses.`)
-  console.log(`court_houses with coordinates: ${withCoords?.n} / ${houses.length}`)
-  console.log('\nNext: `bun run build` so the profile pages pick up the new map pins.')
+  console.log(`\nLooking up the place for ${wanted.length} of ${located.length} located courthouses …`)
+
+  const fills: Array<{ house: House, was: string | null, city?: string, state?: string }> = []
+  const noPlace: string[] = []
+  const needsAlias: string[] = []
+  const wrongState: string[] = []
+  const failed: string[] = []
+
+  for (const house of wanted) {
+    const lat = house.latitude as number
+    const lon = house.longitude as number
+
+    let found: CensusPlace
+    try {
+      found = await lookupPlace(lat, lon)
+    }
+    catch {
+      // The geocoder drops the odd request. One retry, then move on: the run
+      // is idempotent, so the next one picks up whatever is still blank.
+      await Bun.sleep(2000)
+      try {
+        found = await lookupPlace(lat, lon)
+      }
+      catch (err) {
+        failed.push(`${house.name}: ${(err as Error).message}`)
+        continue
+      }
+    }
+    await Bun.sleep(150)
+
+    if (!found.state) {
+      noPlace.push(`${house.name} (outside every state boundary)`)
+      continue
+    }
+
+    if (isSingleStateCourt(house.name) && house.state && found.state !== house.state.toUpperCase()) {
+      wrongState.push(`${house.name}: expected ${house.state}, the coordinate is in ${found.state}`)
+      continue
+    }
+
+    const values: { city?: string, state?: string } = {}
+    if (!house.state)
+      values.state = found.state
+
+    if (!found.place) {
+      noPlace.push(house.name)
+    }
+    else {
+      const city = placeName(found.place)
+      if (!city)
+        needsAlias.push(`${house.name}: "${found.place}"`)
+      else if (!house.city || (STATE_NAMES.has(house.city) && city !== house.city))
+        values.city = city
+    }
+
+    if (values.city || values.state)
+      fills.push({ house, was: house.city, ...values })
+  }
+
+  console.log(`City or state to fill:             ${fills.length}`)
+  console.log(`Inside no place:                   ${noPlace.length}`)
+  console.log(`Place name with no short form:     ${needsAlias.length}`)
+  console.log(`In a different state than expected: ${wrongState.length}`)
+  console.log(`Lookup failed:                     ${failed.length}`)
+
+  for (const line of noPlace)
+    console.log(`  NO PLACE ${line}`)
+  for (const line of needsAlias)
+    console.log(`  NO ALIAS ${line}`)
+  for (const line of wrongState)
+    console.log(`  REJECT   ${line}`)
+  for (const line of failed)
+    console.log(`  FAILED   ${line}`)
+
+  if (DRY_RUN) {
+    // Printed in full, not sampled: reading the city names is the review.
+    console.log('\nWhat would be written:')
+    for (const f of fills) {
+      const location = [f.city ?? f.house.city, f.state ?? f.house.state].filter(Boolean).join(', ')
+      const note = f.city && f.was ? `  (was "${f.was}")` : ''
+      console.log(`  ${f.house.name.slice(0, 46).padEnd(46)} ${location}${note}`)
+    }
+    return
+  }
+
+  for (const f of fills) {
+    const values: Record<string, unknown> = {}
+    if (f.city)
+      values.city = f.city
+    if (f.state)
+      values.state = f.state
+    await db.updateTable('court_houses' as any).set(values as any).where('id' as any, '=', f.house.id).execute()
+  }
+
+  // Counted from a fresh read, so the numbers are what the table holds and
+  // not what this run meant to write.
+  const after = await db.selectFrom('court_houses' as any)
+    .select(['latitude', 'city'] as any)
+    .execute() as Array<{ latitude: number | null, city: string | null }>
+
+  console.log(`\nWrote coordinates for ${updates.length} courthouses and a city or state for ${fills.length}.`)
+  console.log(`court_houses with coordinates: ${after.filter(r => r.latitude !== null).length} / ${after.length}`)
+  console.log(`court_houses with a city:      ${after.filter(r => r.city).length} / ${after.length}`)
+  console.log('\nNext: `bun run build` so the pages pick up the new map pins and cities.')
 }
 
 await main()
