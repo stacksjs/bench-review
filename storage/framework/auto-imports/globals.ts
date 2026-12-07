@@ -10,6 +10,56 @@ Object.assign(globalThis, autoImports)
 
 // TypeScript declarations
 declare global {
+  const getJson: typeof autoImports.getJson
+  const apiBase: typeof autoImports.apiBase
+  const readSnapshot: typeof autoImports.readSnapshot
+  const keepSnapshot: typeof autoImports.keepSnapshot
+  const ApiError: typeof autoImports.ApiError
+  const fetchFollowedIds: typeof autoImports.fetchFollowedIds
+  const sendFollow: typeof autoImports.sendFollow
+  const followLabel: typeof autoImports.followLabel
+  const followAccessibilityLabel: typeof autoImports.followAccessibilityLabel
+  const followFailureMessage: typeof autoImports.followFailureMessage
+  const handoffQuery: typeof autoImports.handoffQuery
+  const handoffFromParams: typeof autoImports.handoffFromParams
+  const judgeFromHandoff: typeof autoImports.judgeFromHandoff
+  const courtFromHandoff: typeof autoImports.courtFromHandoff
+  const JUDGE_FIELDS: typeof autoImports.JUDGE_FIELDS
+  const COURT_FIELDS: typeof autoImports.COURT_FIELDS
+  const lastPageOf: typeof autoImports.lastPageOf
+  const pageSlice: typeof autoImports.pageSlice
+  const buildPages: typeof autoImports.buildPages
+  const PAGE_SIZE: typeof autoImports.PAGE_SIZE
+  const sendLike: typeof autoImports.sendLike
+  const nextLikeState: typeof autoImports.nextLikeState
+  const helpfulLabel: typeof autoImports.helpfulLabel
+  const commentLabel: typeof autoImports.commentLabel
+  const likeFailureMessage: typeof autoImports.likeFailureMessage
+  const commentProblem: typeof autoImports.commentProblem
+  const commentFailureMessage: typeof autoImports.commentFailureMessage
+  const commentByline: typeof autoImports.commentByline
+  const COMMENT_MIN: typeof autoImports.COMMENT_MIN
+  const COMMENT_MAX: typeof autoImports.COMMENT_MAX
+  const toReviewHtml: typeof autoImports.toReviewHtml
+  const visibleLength: typeof autoImports.visibleLength
+  const reviewProblem: typeof autoImports.reviewProblem
+  const submitFailureMessage: typeof autoImports.submitFailureMessage
+  const plainTextFromHtml: typeof autoImports.plainTextFromHtml
+  const starsFor: typeof autoImports.starsFor
+  const shortDate: typeof autoImports.shortDate
+  const TITLE_MIN: typeof autoImports.TITLE_MIN
+  const TITLE_MAX: typeof autoImports.TITLE_MAX
+  const CONTENT_MIN: typeof autoImports.CONTENT_MIN
+  const CONTENT_MAX: typeof autoImports.CONTENT_MAX
+  const authFetch: typeof autoImports.authFetch
+  const signIn: typeof autoImports.signIn
+  const signOut: typeof autoImports.signOut
+  const authToken: typeof autoImports.authToken
+  const signedIn: typeof autoImports.signedIn
+  const currentUser: typeof autoImports.currentUser
+  const viewerHeaders: typeof autoImports.viewerHeaders
+  const initials: typeof autoImports.initials
+  const ui: typeof autoImports.ui
 }
 
 export {}
