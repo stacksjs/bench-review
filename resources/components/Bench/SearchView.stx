@@ -198,7 +198,7 @@
             </div>
             <div class="p-4">
               <h3 class="font-semibold text-gray-900 text-sm group-hover:text-deep-brown">{{ court.name }}</h3>
-              <p class="mt-1 text-gray-500 text-xs">{{ `${court.city}, ${court.state}` }}</p>
+              <p class="mt-1 text-gray-500 text-xs">{{ [court.city, court.state].filter(Boolean).join(", ") }}</p>
             </div>
           </StxLink>
         </div>
