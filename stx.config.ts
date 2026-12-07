@@ -6,9 +6,20 @@
  *   `plugins/stx-components.ts`) so `<Notification>` and friends resolve
  *   from the installed package. No vendored copies under
  *   `resources/components/`.
- * - Directory names match Stacks' conventions for an `app/` + `resources/`
- *   layout, declared explicitly so a fresh checkout doesn't depend on
- *   stx's auto-detection of which root to use.
+ * - `root` + directory names match Stacks' conventions for an `app/` +
+ *   `resources/` layout, declared explicitly so a fresh checkout doesn't
+ *   depend on stx's auto-detection of which root to use. The directory
+ *   names below are all relative to `root`.
+ *
+ *   `root` is load-bearing, not decoration. Left unset, stx infers it
+ *   ("No root in config - inferred \"resources\" from the project layout")
+ *   and the two pipelines then disagree: the dev server resolves pages
+ *   under `resources/` and generates all 57 routes, while the SSG build
+ *   resolves `pagesDir` against the project root, finds no `views/` there,
+ *   and writes an empty route table to
+ *   `storage/framework/stx/route-types.d.ts` - which silently degrades
+ *   every typed route path to bare `string`. Pinning `root` makes both
+ *   pipelines agree.
  * - `app.head.script`: registers ts-analytics, keyed by App ID (Fathom-style).
  */
 import { tsAnalytics } from '@stacksjs/ts-analytics/stx'
@@ -18,6 +29,7 @@ import { TS_ANALYTICS_APP_ID } from './config/ts-analytics'
 import site from './site.config'
 
 export default {
+  root: 'resources',
   componentsDir: 'components',
   layoutsDir: 'layouts',
   partialsDir: 'components',
