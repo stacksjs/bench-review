@@ -18,7 +18,43 @@ import { db, Seeder } from '@stacksjs/database'
  * Idempotent: each row keys on `name`, so re-running `./buddy seed`
  * doesn't duplicate.
  */
+
+/**
+ * What the CourtListener ingest (`scripts/ingest-courtlistener.ts`) calls the
+ * courts this seeder also knows, keyed by the name used here.
+ *
+ * The two were written at different times and name the same court two ways:
+ * this file names the building, the ingest names the court that sits in it.
+ * Without this map a database that has both ends up with the Ninth Circuit
+ * twice, and its judges split across two profiles.
+ *
+ * The two state courts are absent on purpose. The ingest is federal only, so
+ * nothing it creates can collide with them.
+ */
+export const INGESTED_COURT_NAMES: Record<string, string> = {
+  'US Court of Appeals for the Ninth Circuit': 'Court of Appeals for the Ninth Circuit',
+  'Daniel Patrick Moynihan US Courthouse': 'District Court, S.D. New York',
+  'E. Barrett Prettyman United States Courthouse': 'District Court, District of Columbia',
+}
+
+/** The row for a fixture courthouse, under whichever of its two names it exists. */
+export async function findFixtureCourtHouseId(name: string): Promise<number | undefined> {
+  for (const candidate of [INGESTED_COURT_NAMES[name], name]) {
+    if (!candidate)
+      continue
+    const row = await db.selectFrom('court_houses' as any)
+      .select(['id'] as any)
+      .where('name' as any, '=', candidate)
+      .executeTakeFirst() as { id: number } | undefined
+    if (row?.id)
+      return row.id
+  }
+  return undefined
+}
+
 export default class CourtHouseSeeder extends Seeder {
+  static order = 40
+
   async run(): Promise<void> {
     // Lat/lng pairs are real building-level coordinates. The
     // /court-houses/:id/profile map renders these via Leaflet + OSM
@@ -91,6 +127,34 @@ export default class CourtHouseSeeder extends Seeder {
     // (so adding lat/lng to this seeder backfills existing DBs without
     // requiring `./buddy seed --fresh`). New rows get inserted.
     for (const row of rows) {
+      const ingestedName = INGESTED_COURT_NAMES[row.name]
+      const ingested = ingestedName
+        ? await db.selectFrom('court_houses' as any)
+          .selectAll()
+          .where('name' as any, '=', ingestedName)
+          .executeTakeFirst() as Record<string, unknown> | undefined
+        : undefined
+
+      if (ingested) {
+        // The ingest got here first. Keep its row and its name, and add only
+        // what it lacks: it carries no address or image at all, and what it
+        // does carry (the coordinate and city from the geodata script) was
+        // verified there and is not this seeder's to replace.
+        const missing: Record<string, unknown> = {}
+        for (const [key, value] of Object.entries(row)) {
+          const current = ingested[key]
+          if (key !== 'name' && (current === null || current === undefined || current === ''))
+            missing[key] = value
+        }
+        if (Object.keys(missing).length > 0) {
+          await db.updateTable('court_houses' as any)
+            .set(missing as any)
+            .where('id' as any, '=', ingested.id as number)
+            .execute()
+        }
+        continue
+      }
+
       const existing = await db.selectFrom('court_houses' as any)
         .select(['id'] as any)
         .where('name' as any, '=', row.name)
