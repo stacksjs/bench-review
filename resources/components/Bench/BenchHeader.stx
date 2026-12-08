@@ -161,9 +161,9 @@
     else notifications.stopPolling()
   })
 
-  // `auth.isAuthenticated` is a derived signal that reads `token()` —
-  // capturing it here keeps the :if bindings reactive without us having
-  // to call it. The auto-unwrap proxy in stx's expression evaluator
+  // `auth.isAuthenticated` is a derived signal that reads `user()`, which the
+  // auth store's session check keeps in line with the server. Capturing it
+  // here keeps the :if bindings reactive without us having to call it. The auto-unwrap proxy in stx's expression evaluator
   // pulls the value out at read time.
   const isAuthenticated = auth.isAuthenticated
 
@@ -480,7 +480,7 @@
       </div>
       <div :else class="flex gap-x-4 items-center">
         {{-- Admin shortcut. Visible only to users whose `roles` array
-            (hydrated by the auth store's fetchMe from /api/me)
+            (filled in by the auth store's session check, /api/auth/session)
             contains 'admin'. The server still enforces access via
             the `admin` middleware on every /api/admin/* route — this
             link is purely UX so admins can jump straight to the

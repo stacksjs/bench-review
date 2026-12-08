@@ -71,6 +71,13 @@
     if (bootstrapped) return
     bootstrapped = true
 
+    // Hear the server's answer to "who is signed in" first. The page's own
+    // copy of it can be missing while the session is fine, and deciding from
+    // the copy alone sent a signed-in admin to sign in all over again.
+    // 'ended' means the answer found the session over, and the auth store is
+    // already taking the admin to /admin/login?expired=1.
+    if (await authStore.sessionChecked() === 'ended') return
+
     // Not authenticated at all → straight to login. Uses isAuthenticated()
     // rather than token(): the token is in-memory only now that the session
     // lives in an HttpOnly cookie, so on a hard reload of /admin it would be

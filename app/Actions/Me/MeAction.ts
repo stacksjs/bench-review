@@ -1,8 +1,7 @@
 import { Action } from '@stacksjs/actions'
-import { Auth, getUserRoles } from '@stacksjs/auth'
-import { db } from '@stacksjs/database'
+import { Auth } from '@stacksjs/auth'
 import { response } from '@stacksjs/router'
-import { bootRbac } from '../../Helpers/rbac'
+import { signedInUserOf } from '../../Support/signedInUser'
 
 /**
  * GET /api/me — minimal "who am I" payload for the SPA shell.
@@ -15,35 +14,19 @@ import { bootRbac } from '../../Helpers/rbac'
  * The roles array is small (typically 0-2 entries: 'client', maybe
  * 'admin'), so flattening to names rather than full role objects
  * keeps the payload tight.
+ *
+ * The fields come from `signedInUserOf`, which `/api/auth/session` (the
+ * check every page makes on load) answers with too.
  */
 export default new Action({
   name: 'Me',
   description: 'Current authenticated user identity + role names',
   method: 'GET',
   async handle() {
-    bootRbac()
-
     const user = await Auth.user()
     if (!user)
       return response.json({ error: 'Not authenticated' }, 401)
 
-    const userId = user.id
-    const roles = await getUserRoles(userId)
-
-    // Read avatar straight from the column so a reload reflects the
-    // stored photo regardless of whether Auth.user()'s model projection
-    // includes it (UploadAvatarAction writes users.avatar directly).
-    const row = await db.selectFrom('users')
-      .select(['avatar'])
-      .where('id', '=', Number(userId))
-      .executeTakeFirst() as { avatar: string | null } | undefined
-
-    return response.json({
-      id: userId,
-      email: user.email,
-      name: user.name,
-      avatar: row?.avatar ?? (user as any).avatar ?? null,
-      roles: roles.map((r: { name: string }) => r.name),
-    })
+    return response.json(await signedInUserOf(user))
   },
 })
