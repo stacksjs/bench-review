@@ -1,11 +1,17 @@
 import { db, Seeder } from '@stacksjs/database'
+import { recountReviewComments } from '../../app/Helpers/commentCount'
+import { findFixtureJudgeId } from './JudgeSeeder'
 
 /**
  * Fixed-data seeder for `judge_reviews`.
  *
- * Runs after JudgeSeeder (alphabetic: J < R) so the FK `judge_id`
- * resolves to real rows. Idempotent on `(judge_id, title)` — running
+ * Runs after JudgeSeeder and UserSeeder (`static order`) so `judge_id` and
+ * `user_id` resolve to real rows. Idempotent on `(judge_id, title)`: running
  * the seeder twice is a no-op rather than a duplicate-key pile-up.
+ *
+ * Judges are found through `findFixtureJudgeId`, so on a database that holds
+ * the CourtListener ingest the reviews land on the real judge profile and not
+ * on a second "Hon." copy of it.
  *
  * `status` is set to `published` (NOT the `pending` default used by
  * SubmitReviewAction) so reviews are immediately visible on
@@ -22,29 +28,58 @@ import { db, Seeder } from '@stacksjs/database'
  * silently drops fields like `judge_id`. Raw insert keeps the
  * column names honest.
  */
+
+/**
+ * Who wrote which fixture review, by title. The rest stay authorless, which
+ * is what the app shows as an anonymous review.
+ *
+ * No user appears twice for one judge: `judge_reviews_user_judge_unique`
+ * allows a user a single live review per judge, and a second would fail the
+ * insert.
+ */
+const AUTHORS: Record<string, 'alice' | 'bob' | 'carol'> = {
+  'A Voice of Reason on the Bench': 'alice',
+  'Sharp Questioning, Deep Engagement': 'bob',
+  'Plainspoken & Persuasive': 'carol',
+  'Decades of Experience on Display': 'alice',
+  'Patient, Knowledgeable, and Professional': 'bob',
+  'Disappointing Experience in Department 15': 'carol',
+  'Engaged and Unafraid': 'alice',
+  'Fair Shake — Even When We Lost': 'bob',
+  'Top-Tier Professionalism': 'carol',
+  'Court Was Run Like a Tight Ship': 'alice',
+  'Excellent — Strongly Recommend': 'bob',
+  'Knew Our Case Cold': 'alice',
+  'Mixed Bag, Honestly': 'carol',
+}
+
+/** The fixture judges that have fixture reviews. */
+export const REVIEWED_JUDGES = [
+  'Hon. John G. Roberts Jr.',
+  'Hon. Sonia Sotomayor',
+  'Hon. Elena Kagan',
+  'Hon. Mary M. Schroeder',
+  'Hon. Samantha P. Jessner',
+  'Hon. Arthur F. Engoron',
+  'Hon. Lewis A. Kaplan',
+  'Hon. Tanya S. Chutkan',
+]
+
+const DAY = 24 * 60 * 60 * 1000
+
 export default class ReviewSeeder extends Seeder {
+  static order = 60
+
   async run(): Promise<void> {
     // Pre-resolve judge IDs by name — one query for all of them so the
     // inner loop doesn't fan out to a per-review lookup. Missing judges
     // warn rather than throw so the seeder is resilient to JudgeSeeder
     // changes.
     const judgeByName = new Map<string, number>()
-    for (const name of [
-      'Hon. John G. Roberts Jr.',
-      'Hon. Sonia Sotomayor',
-      'Hon. Elena Kagan',
-      'Hon. Mary M. Schroeder',
-      'Hon. Samantha P. Jessner',
-      'Hon. Arthur F. Engoron',
-      'Hon. Lewis A. Kaplan',
-      'Hon. Tanya S. Chutkan',
-    ]) {
-      const j = await db.selectFrom('judges' as any)
-        .select(['id'] as any)
-        .where('name' as any, '=', name)
-        .executeTakeFirst() as { id: number } | undefined
-      if (j?.id)
-        judgeByName.set(name, j.id)
+    for (const name of REVIEWED_JUDGES) {
+      const id = await findFixtureJudgeId(name)
+      if (id)
+        judgeByName.set(name, id)
       else
         console.warn(`[ReviewSeeder] No Judge "${name}" — reviews for this judge will be skipped. Run JudgeSeeder first.`)
     }
@@ -195,16 +230,30 @@ export default class ReviewSeeder extends Seeder {
       },
     ]
 
-    for (const r of reviews) {
+    // The fixture accounts from UserSeeder. Absent in production, where that
+    // seeder creates nobody, and then every review simply stays authorless.
+    const authorIds = new Map<string, number>()
+    for (const handle of new Set(Object.values(AUTHORS))) {
+      const user = await db.selectFrom('users' as any)
+        .select(['id'] as any)
+        .where('email' as any, '=', `${handle}@example.com`)
+        .executeTakeFirst() as { id: number } | undefined
+      if (user?.id)
+        authorIds.set(handle, user.id)
+    }
+
+    for (const [index, r] of reviews.entries()) {
       const judgeId = judgeByName.get(r.judge)
       if (!judgeId)
         continue
 
+      const authorId = authorIds.get(AUTHORS[r.title] ?? '') ?? null
+
       const existing = await db.selectFrom('judge_reviews' as any)
-        .select(['id'] as any)
+        .select(['id', 'user_id'] as any)
         .where('judge_id' as any, '=', judgeId)
         .where('title' as any, '=', r.title)
-        .executeTakeFirst() as { id: number } | undefined
+        .executeTakeFirst() as { id: number, user_id: number | null } | undefined
 
       // Update path: when the seeded content changes (e.g. we lengthen
       // the bodies), running the seeder again should refresh the rows
@@ -218,17 +267,36 @@ export default class ReviewSeeder extends Seeder {
             content: r.content,
             rating: r.rating,
             type: r.type,
-            // 0, not a fixture number: the seeder creates no review_comments
-            // rows, so any other value is a count of something that does not
-            // exist (bench-review#52). The counter is now recounted from the
-            // table on every mutation, and seeding a lie means the first real
-            // comment appears to delete seventeen.
-            comments: 0,
           } as any)
           .where('id' as any, '=', existing.id)
           .execute()
+
+        // Counted from the table, never a fixture number (bench-review#52).
+        // It used to be reset to 0 here, which was true only while nothing
+        // seeded comments; DemoActivitySeeder now does, and a reset would
+        // show zero beside a thread that has replies.
+        await recountReviewComments(existing.id)
+
+        // Give an authorless row its fixture author. A row somebody already
+        // owns is left alone, and so is one whose author has since written
+        // their own review of this judge, which the unique index refuses.
+        if (existing.user_id === null && authorId !== null) {
+          try {
+            await db.updateTable('judge_reviews' as any)
+              .set({ user_id: authorId } as any)
+              .where('id' as any, '=', existing.id)
+              .execute()
+          }
+          catch {
+            // The unique index refused it: this author has a review here already.
+          }
+        }
         continue
       }
+
+      // Spread over the past weeks, newest first in fixture order. Inserted
+      // together they would all read "just now" and sort arbitrarily.
+      const createdAt = new Date(Date.now() - (index * 3 + 1) * DAY).toISOString()
 
       // `likes` is intentionally not seeded — there is no denormalised
       // counter anymore (see app/Helpers/reviewLikes.ts). Real
@@ -245,8 +313,10 @@ export default class ReviewSeeder extends Seeder {
         status: 'published',
         comments: 0,
         judge_id: judgeId,
-        user_id: null,
+        user_id: authorId,
         uuid: crypto.randomUUID(),
+        created_at: createdAt,
+        updated_at: createdAt,
       } as any).execute()
     }
   }
