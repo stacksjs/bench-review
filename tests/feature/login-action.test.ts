@@ -17,10 +17,17 @@ import { openTestDatabase } from '../helpers/database'
  *
  * A suspended account gets no session, whatever case its email is typed in.
  *
+ * "Remember me" decides how long the session lasts. The box on the sign-in
+ * page was never sent, so every sign-in lasted thirty days, ticked or not.
+ * Unticked is now a day (config/auth.ts, browserSession), and the session
+ * cookie lasts as long as the token. A client that does not say, which is how
+ * the iOS app signs in, keeps thirty days.
+ *
  * The password check is the framework's own. Issuing the token is stood in
  * for: the scratch `oauth_access_tokens` predates the columns the framework
- * writes when it issues one. A capitalised sign-in was also checked on the
- * dev server.
+ * writes when it issues one. The stand-in works out the lifetime the way the
+ * framework does: the minutes asked for, else `tokenExpiry`. A capitalised
+ * sign-in was also checked on the dev server.
  */
 
 const USER = 9821
@@ -31,14 +38,20 @@ const OTHER_EMAIL = 'login-case-other@example.test'
 const SUSPENDED_EMAIL = 'login-case-suspended@example.test'
 const PASSWORD = 'login-case-password-1'
 
+const DAY_SECONDS = 24 * 60 * 60
+const THIRTY_DAYS_SECONDS = 30 * DAY_SECONDS
+
 const realLoginUsingId = (Auth as any).loginUsingId
 const realUser = (Auth as any).user
 
 /** Whose account a token was issued for, in order. */
 let issuedFor: number[] = []
 
-async function signIn(email: string, password = PASSWORD): Promise<{ status: number, body: any }> {
-  const fields = { email, password }
+/** What each token was asked for, in the same order. */
+let issuedWith: Array<{ expiresInMinutes?: number, withRefreshToken?: boolean } | undefined> = []
+
+async function signIn(email: string, password = PASSWORD, extra: Record<string, unknown> = {}): Promise<{ status: number, body: any, cookie: string }> {
+  const fields = { email, password, ...extra }
   const req = {
     url: 'http://localhost:4008/api/auth/login',
     method: 'POST',
@@ -50,10 +63,11 @@ async function signIn(email: string, password = PASSWORD): Promise<{ status: num
   }
   const res: any = await runWithRequest(req as any, () => (loginAction as any).handle(req))
   const status = typeof res?.status === 'number' ? res.status : 200
+  const cookie = typeof res?.headers?.get === 'function' ? res.headers.get('set-cookie') ?? '' : ''
   let body: any = null
   try { body = typeof res?.json === 'function' ? await res.json() : res }
   catch { body = res }
-  return { status, body }
+  return { status, body, cookie }
 }
 
 beforeAll(async () => {
@@ -81,19 +95,24 @@ beforeAll(async () => {
   )
   raw.close()
 
-  ;(Auth as any).loginUsingId = async (userId: number) => {
+  ;(Auth as any).loginUsingId = async (userId: number, options?: { expiresInMinutes?: number, withRefreshToken?: boolean }) => {
     issuedFor.push(userId)
+    issuedWith.push(options)
+    // As the framework works it out: the minutes asked for, else tokenExpiry,
+    // which config/auth.ts sets to thirty days.
+    const minutes = options?.expiresInMinutes ?? THIRTY_DAYS_SECONDS / 60
     return {
       user: { id: userId, email: userId === USER ? EMAIL : OTHER_EMAIL, name: 'Login Case' },
       token: `login-case-token-${userId}`,
       refreshToken: undefined,
-      expiresIn: 3600,
+      expiresIn: minutes * 60,
     }
   }
 })
 
 afterEach(() => {
   issuedFor = []
+  issuedWith = []
   ;(Auth as any).user = realUser
 })
 
@@ -150,5 +169,46 @@ describe('a suspended account', () => {
     expect(status).toBe(403)
     expect(String(body.message)).toContain('suspended')
     expect(issuedFor).toEqual([])
+  })
+})
+
+describe('Remember me', () => {
+  test('left unticked, the session lasts a day, and so does its cookie', async () => {
+    const { status, body, cookie } = await signIn(EMAIL, PASSWORD, { remember: false })
+    expect(status).toBe(200)
+    expect(issuedWith).toEqual([{ expiresInMinutes: 24 * 60, withRefreshToken: true }])
+    expect(body.expires_in).toBe(DAY_SECONDS)
+    expect(cookie).toContain('auth-token=login-case-token-')
+    expect(cookie).toContain(`Max-Age=${DAY_SECONDS}`)
+    expect(cookie).toContain('HttpOnly')
+  })
+
+  test('ticked, it lasts thirty days, and so does its cookie', async () => {
+    const { status, body, cookie } = await signIn(EMAIL, PASSWORD, { remember: true })
+    expect(status).toBe(200)
+    expect(issuedWith).toEqual([{ expiresInMinutes: 30 * 24 * 60, withRefreshToken: true }])
+    expect(body.expires_in).toBe(THIRTY_DAYS_SECONDS)
+    expect(cookie).toContain(`Max-Age=${THIRTY_DAYS_SECONDS}`)
+  })
+
+  test('not said at all, as the iOS app signs in, it lasts thirty days as before', async () => {
+    const { status, body, cookie } = await signIn(EMAIL)
+    expect(status).toBe(200)
+    expect(issuedWith).toEqual([{ expiresInMinutes: 30 * 24 * 60, withRefreshToken: true }])
+    expect(body.expires_in).toBe(THIRTY_DAYS_SECONDS)
+    expect(cookie).toContain(`Max-Age=${THIRTY_DAYS_SECONDS}`)
+  })
+
+  test('a null is not saying either', async () => {
+    const { status, cookie } = await signIn(EMAIL, PASSWORD, { remember: null })
+    expect(status).toBe(200)
+    expect(cookie).toContain(`Max-Age=${THIRTY_DAYS_SECONDS}`)
+  })
+
+  test('the wrong password issues nothing, ticked or not', async () => {
+    const { status, cookie } = await signIn(EMAIL, 'not-the-password', { remember: false })
+    expect(status).toBe(401)
+    expect(issuedWith).toEqual([])
+    expect(cookie).toBe('')
   })
 })

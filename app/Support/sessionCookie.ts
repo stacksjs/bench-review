@@ -1,4 +1,4 @@
-import { authCookie, authCookieToken, clearAuthCookie } from '@stacksjs/auth'
+import { authCookie, authCookieForBrowserSession, authCookieToken, clearAuthCookie } from '@stacksjs/auth'
 import { parseBearerToken } from '@stacksjs/router'
 
 /**
@@ -93,13 +93,20 @@ export function sessionTokenOf(request: Request): SessionToken | null {
   return null
 }
 
-/** JSON response that also installs the HttpOnly session cookie. */
-export function withSessionCookie(body: unknown, token: string, status = 200): Response {
+/**
+ * JSON response that also installs the HttpOnly session cookie.
+ *
+ * `expiresIn` is the issued token's lifetime in seconds, as `loginUsingId`
+ * returns it, and the cookie then lasts exactly that long. Without it the
+ * cookie lasts `config.auth.tokenExpiry`, which is what a token issued with no
+ * lifetime of its own gets as well.
+ */
+export function withSessionCookie(body: unknown, token: string, status = 200, expiresIn?: number): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       'Content-Type': 'application/json',
-      'Set-Cookie': authCookie(token),
+      'Set-Cookie': expiresIn === undefined ? authCookie(token) : authCookieForBrowserSession(token, expiresIn),
       // A cached auth response would hand one visitor another's session.
       'Cache-Control': 'no-store',
     },

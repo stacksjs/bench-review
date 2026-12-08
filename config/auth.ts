@@ -1,6 +1,11 @@
 import type { AuthConfig } from '@stacksjs/types'
 import { env } from '@stacksjs/env'
 
+const DAY = 24 * 60 * 60 * 1000
+
+/** How long a session lasts unless something below says otherwise. */
+const SESSION_LIFETIME = env.AUTH_TOKEN_EXPIRY || 30 * DAY
+
 /**
  * **Authentication Configuration**
  *
@@ -47,7 +52,24 @@ export default {
   /**
    * The token expiry time in milliseconds (default: 30 days).
    */
-  tokenExpiry: env.AUTH_TOKEN_EXPIRY ||30 * 24 * 60 * 60 * 1000,
+  tokenExpiry: SESSION_LIFETIME,
+
+  /**
+   * How long a sign-in from the sign-in page lasts, in milliseconds. Ticking
+   * "Remember me" gives `rememberedLifetime`, leaving it unticked gives
+   * `baselineLifetime`. LoginAction reads the box. A client that does not
+   * send it, which is how the iOS app signs in, is remembered.
+   *
+   * Sign-up and the admin sign-in issue `tokenExpiry`, as before.
+   *
+   * The session cookie lasts exactly as long as the token. Nothing here can
+   * make it end when the browser closes: the framework's authCookie() always
+   * writes a Max-Age, so a short lifetime is the nearest thing.
+   */
+  browserSession: {
+    baselineLifetime: DAY,
+    rememberedLifetime: SESSION_LIFETIME,
+  },
 
   /**
    * The token rotation time in hours (default: 24 hours).
