@@ -12,7 +12,13 @@
  *      `issueAdminLoginCode`. No token is issued. The response carries an
  *      opaque `challenge` and a masked destination.
  *   2. `AdminMfaVerifyAction` calls `verifyAdminLoginCode` with the challenge
- *      and the 6 digits from the email, and only then mints a session.
+ *      and the 6 digits from the email, and only then mints a session. It
+ *      records that session with `recordAdminSession`.
+ *
+ * The admin middleware asks `isAdminSession` on every admin request. Without
+ * that, the code guarded only this sign-in page: an admin who signed in at
+ * the public /login with the password alone still had the role, and the role
+ * was all the middleware checked.
  *
  * ── Why email and not TOTP ──────────────────────────────────────────────────
  * The framework already ships TOTP (`@stacksjs/auth`'s two-factor module) and
@@ -174,4 +180,40 @@ export async function verifyAdminLoginCode(challenge: string, code: string): Pro
 export function mayLogCodeToConsole(): boolean {
   const env = String((config as any)?.app?.env ?? 'local').toLowerCase()
   return env === 'local' || env === 'development' || env === 'dev' || env === 'test' || env === 'testing'
+}
+
+/**
+ * The name the code step gives the token it issues, so an admin session can
+ * be told apart in a list of sessions. A label only: the framework's
+ * POST /auth/token lets any signed-in user mint a token with any name. What
+ * marks an admin session is its `admin_sessions` row.
+ */
+export const ADMIN_SESSION_TOKEN_NAME = 'admin-session'
+
+/**
+ * Record that a token was issued by the code step. Only
+ * `AdminMfaVerifyAction` calls this, after the code and the role have both
+ * been checked. Throws if the token row does not exist.
+ */
+export async function recordAdminSession(tokenId: number, userId: number): Promise<void> {
+  await db.insertInto('admin_sessions').values({
+    token_id: tokenId,
+    user_id: userId,
+    created_at: new Date().toISOString(),
+  } as any).execute()
+}
+
+/**
+ * True when the code step issued this token to this user. The admin
+ * middleware requires it on every admin request.
+ */
+export async function isAdminSession(tokenId: number, userId: number): Promise<boolean> {
+  if (!Number.isInteger(tokenId) || !Number.isInteger(userId))
+    return false
+  const row = await db.selectFrom('admin_sessions')
+    .select(['token_id'])
+    .where('token_id', '=', tokenId)
+    .where('user_id', '=', userId)
+    .executeTakeFirst()
+  return Boolean(row)
 }

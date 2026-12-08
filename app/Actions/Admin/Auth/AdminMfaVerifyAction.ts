@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions'
-import { Auth, hasAnyRole } from '@stacksjs/auth'
+import { Auth, findToken, hasAnyRole } from '@stacksjs/auth'
 import { request, response } from '@stacksjs/router'
-import { verifyAdminLoginCode } from '../../../Helpers/adminMfa'
+import { ADMIN_SESSION_TOKEN_NAME, recordAdminSession, verifyAdminLoginCode } from '../../../Helpers/adminMfa'
 import { logModeration } from '../../../Helpers/auditLog'
 import { bootRbac } from '../../../Helpers/rbac'
 import { withSessionCookie } from '../../../Support/sessionCookie'
@@ -21,6 +21,10 @@ import { withSessionCookie } from '../../../Support/sessionCookie'
  *
  * `Auth.loginUsingId` rather than `Auth.login`: the password was verified in
  * step one and is deliberately not held anywhere between the two requests.
+ *
+ * The token it issues is recorded in `admin_sessions`, and the admin
+ * middleware requires that record. The role alone is not enough: an admin
+ * who signs in at the public /login has the role and never saw the code.
  *
  * The session cookie is installed here with `withSessionCookie`, which the
  * admin path was previously missing altogether — admin login returned a bare
@@ -64,7 +68,7 @@ export default new Action({
       return response.json({ error: message }, status)
     }
 
-    const result = await Auth.loginUsingId(verdict.userId)
+    const result = await Auth.loginUsingId(verdict.userId, { name: ADMIN_SESSION_TOKEN_NAME })
     if (!result)
       return response.json({ error: 'Could not start a session. Sign in again.' }, 401)
 
@@ -72,6 +76,15 @@ export default new Action({
     if (!stillAdmin) {
       await Auth.revokeToken(result.token as any).catch(() => {})
       return response.json({ error: 'This account does not have admin access.' }, 403)
+    }
+
+    // The admin middleware lets a token through only with this record, so a
+    // session that could not be recorded is revoked rather than returned. It
+    // would open the public site and nothing in the admin panel.
+    const recorded = await markAdminSession(String(result.token), Number(result.user?.id))
+    if (!recorded) {
+      await Auth.revokeToken(result.token as any).catch(() => {})
+      return response.json({ error: 'Could not record this admin session, so none was started. Sign in again.' }, 500)
     }
 
     // An admin signing in is worth a log line of its own. The reveal control
@@ -100,3 +113,21 @@ export default new Action({
     }, String(result.token))
   },
 })
+
+/**
+ * Record the token just issued as an admin session. False when it could not
+ * be: the token was not found, or the insert failed.
+ */
+async function markAdminSession(plainTextToken: string, userId: number): Promise<boolean> {
+  try {
+    const issued = await findToken(plainTextToken)
+    if (!issued || Number(issued.userId) !== userId)
+      return false
+    await recordAdminSession(Number(issued.id), userId)
+    return true
+  }
+  catch (error) {
+    console.error('[admin-login] could not record the admin session:', error)
+    return false
+  }
+}
