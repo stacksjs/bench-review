@@ -78,10 +78,10 @@
     // already taking the admin to /admin/login?expired=1.
     if (await authStore.sessionChecked() === 'ended') return
 
-    // Not authenticated at all → straight to login. Uses isAuthenticated()
-    // rather than token(): the token is in-memory only now that the session
-    // lives in an HttpOnly cookie, so on a hard reload of /admin it would be
-    // empty and bounce a perfectly valid admin session to the login page.
+    // Not authenticated at all → straight to login. Uses isAuthenticated():
+    // the session lives in an HttpOnly cookie the page cannot see, and the
+    // page keeps no token of its own, so nothing else here could tell a valid
+    // admin session apart after a hard reload of /admin.
     if (!authStore.isAuthenticated()) {
       if (typeof window !== 'undefined' && window.location.pathname !== '/admin/login')
         navigate('/admin/login', true)

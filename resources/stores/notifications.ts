@@ -22,10 +22,10 @@ defineStore('notifications', () => {
 
   async function fetchNotifications(): Promise<void> {
     const authStore = useStore('auth')
-    // isAuthenticated(), not token(): the token is in-memory only since the
-    // session moved to an HttpOnly cookie, so it is empty after a reload while
-    // the session is still valid. Keying off it here meant the bell silently
-    // stopped fetching on every hard refresh.
+    // isAuthenticated(): the session is an HttpOnly cookie the page cannot
+    // see, and the page keeps no token of its own. Keying off the old
+    // in-memory token here meant the bell silently stopped fetching on every
+    // hard refresh.
     if (!authStore.isAuthenticated()) return
     loading.set(true)
     try {

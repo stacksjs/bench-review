@@ -13,9 +13,9 @@ export interface AdminUser {
   roles: AdminRole[]
 }
 
+// The code step's answer also carries the session token, as every sign-in
+// answer does for the iOS app. The page reads only the user from it.
 interface AdminLoginResponse {
-  token?: string
-  access_token?: string
   user?: { id: number, email: string, name: string }
   error?: string
   /** Set by step one: the password was right, now the emailed code is needed. */
@@ -137,15 +137,14 @@ defineStore('admin', () => {
         }
         return 'failed'
       }
-      const token = data.access_token || data.token || ''
-      if (!token) {
-        loginError.set('Server returned no access token.')
+      if (!data.user) {
+        loginError.set('The server did not start a session. Sign in again.')
         return 'failed'
       }
-      // The server set the HttpOnly session cookie on this response; this
-      // mirrors the token in memory for the Authorization header and the user
-      // onto the auth store so the topbar reflects the admin's identity.
-      useStore('auth').persistAuth(token, data.user as any)
+      // The server set the HttpOnly session cookie on this response, and that
+      // cookie is the whole session. The user goes onto the auth store so the
+      // topbar reflects the admin's identity.
+      useStore('auth').persistAuth(data.user as any)
       mfaChallenge.set('')
       mfaSentTo.set('')
       // Eager fetch of the role-hydrated profile so `isAdmin` resolves
