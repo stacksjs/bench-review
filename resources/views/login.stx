@@ -33,7 +33,7 @@
   async function submitLogin(): Promise<void> {
     loading.set(true)
     submitError.set('')
-    const result = await auth.signIn(email(), password())
+    const result = await auth.signIn(email(), password(), rememberMe())
     loading.set(false)
     if (!result.ok) {
       submitError.set(result.error || 'Login failed. Please try again.')

@@ -143,8 +143,9 @@ defineStore('admin', () => {
       }
       // The server set the HttpOnly session cookie on this response, and that
       // cookie is the whole session. The user goes onto the auth store so the
-      // topbar reflects the admin's identity.
-      useStore('auth').persistAuth(data.user as any)
+      // topbar reflects the admin's identity, and the store's copy ends when
+      // the session does.
+      useStore('auth').persistAuth(data.user as any, data.expires_in)
       mfaChallenge.set('')
       mfaSentTo.set('')
       // Eager fetch of the role-hydrated profile so `isAdmin` resolves

@@ -8,9 +8,12 @@ export interface AuthResult {
 }
 
 // The sign-in and sign-up answers also carry the session token, for the iOS
-// app, which has no cookie jar. The page reads only the user from them.
+// app, which has no cookie jar. The page reads only the user from them, and
+// how long the session lasts.
 interface AuthResponse {
   user?: UserProfile
+  /** Seconds until the session ends. The sign-in answer has it; sign-up's does not. */
+  expires_in?: number
   errors?: Array<{ message: string }>
   message?: string
 }
@@ -38,7 +41,13 @@ interface RegisterPayload {
 // eslint-disable-next-line pickier/no-unused-vars -- documents the shared cookie-name contract; see above
 const AUTH_COOKIE = 'auth-token'
 const USER_COOKIE = 'auth-user'
+// How long the user cookie lasts when the session's end is not known: a copy
+// written before the cookie recorded it, one the session check rebuilt after
+// it was lost, or a sign-up. Thirty days is a remembered session's lifetime
+// (config/auth.ts).
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 30 // 30 days
+// Where the user cookie records when the session ends. See setUserCookie.
+const SESSION_ENDS_FIELD = 'session_ends_at'
 
 // Append `; Secure` whenever the page is served over https, so the
 // auth/user cookies never travel in cleartext in production. Omitted on
@@ -86,18 +95,67 @@ function secureAttr(): string {
 // expiry.
 //
 // For this cookie that is not a neutral change. `auth-user` is the UI mirror
-// of the HttpOnly `auth-token`, and the two are deliberately given the same
-// fixed 30-day life from the same login. Make one slide and it outlives the
-// other: isAuthenticated() stays true after the real session is dead, so
-// instead of a clean logged-out render the user gets a page that believes it
-// is signed in until the first 401 bounces them through signOutAndRedirect.
+// of the HttpOnly `auth-token`, and the two are given the same fixed life
+// from the same sign-in: a day, or thirty with Remember me (config/auth.ts).
+// Make one slide and it outlives the other: isAuthenticated() stays true
+// after the real session is dead, so instead of a clean logged-out render the
+// next page load finds the session gone and sends the visitor to sign in.
+//
+// This file rewrites the cookie too: the session check on every page load, a
+// profile edit, a new avatar. So the cookie records when the session ends,
+// under SESSION_ENDS_FIELD, and each of those writes keeps that end instead
+// of starting the clock again.
 //
 // Revisit if stx gains a non-eager write (or useCookie takes `{ immediate:
 // false }`), at which point this should move over.
-function setUserCookie(user: UserProfile): void {
+function setUserCookie(user: UserProfile, endsAt: number | undefined): void {
   if (typeof document === 'undefined') return
-  document.cookie = `${USER_COOKIE}=${encodeURIComponent(JSON.stringify(user))}; path=/; max-age=${COOKIE_MAX_AGE}; SameSite=Lax${secureAttr()}`
+  // `endsAt` is when the session ends, in epoch milliseconds. Unknown, the
+  // cookie lasts COOKIE_MAX_AGE.
+  const maxAge = endsAt === undefined ? COOKIE_MAX_AGE : Math.max(0, Math.floor((endsAt - Date.now()) / 1000))
+  const value = endsAt === undefined ? user : { ...user, [SESSION_ENDS_FIELD]: endsAt }
+  document.cookie = `${USER_COOKIE}=${encodeURIComponent(JSON.stringify(value))}; path=/; max-age=${maxAge}; SameSite=Lax${secureAttr()}`
 }
+
+/** The page's copy of who is signed in, and when the session behind it ends. */
+interface UserCookie {
+  user: UserProfile
+  /** Epoch milliseconds. Not known for a copy written before it was recorded. */
+  endsAt?: number
+}
+
+function readUserCookie(): UserCookie | null {
+  const raw = readCookie(USER_COOKIE)
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    if (!parsed || typeof parsed !== 'object') return null
+    const { [SESSION_ENDS_FIELD]: endsAt, ...user } = parsed as Record<string, unknown>
+    return {
+      user: user as unknown as UserProfile,
+      endsAt: typeof endsAt === 'number' && Number.isFinite(endsAt) ? endsAt : undefined,
+    }
+  }
+  catch {
+    // Corrupted JSON: no copy.
+    return null
+  }
+}
+
+/** When a session that lasts `expiresIn` more seconds ends, in epoch milliseconds. */
+function sessionEndFrom(expiresIn: unknown): number | undefined {
+  return typeof expiresIn === 'number' && Number.isFinite(expiresIn) && expiresIn > 0
+    ? Date.now() + expiresIn * 1000
+    : undefined
+}
+
+/**
+ * Whether the page shows someone signed in. The store below fills this in.
+ * The user cookie ends when the session does, so a page left open past that
+ * end still shows who was signed in with no cookie behind it, and a 401 there
+ * is still a session that ended.
+ */
+let pageShowsSignedIn: () => boolean = () => false
 
 function clearAuthCookies(): void {
   if (typeof document === 'undefined') return
@@ -239,8 +297,9 @@ async function _apiFetch(url: string, options: RequestInit = {}): Promise<Respon
 
   // Whether we BELIEVED we had a session, which is what makes a 401 mean
   // "expired" rather than "not logged in". The credential itself is not
-  // observable from script, so the non-credential user cookie stands in for it.
-  const carriedToken = !!readCookie(USER_COOKIE)
+  // observable from script, so the non-credential user cookie stands in for
+  // it, and so does a page that shows someone signed in (pageShowsSignedIn).
+  const carriedToken = !!readCookie(USER_COOKIE) || pageShowsSignedIn()
 
   // Explicit, though it is already the default: the session now rides on a
   // cookie, so it must be sent. See DEPLOY.md — the host's same-origin
@@ -266,6 +325,7 @@ defineStore('auth', () => {
   // refresh and a lost cookie alike. The notifications store and AdminShell
   // read this as their "am I signed in" flag.
   const isAuthenticated = derived<boolean>(() => !!user())
+  pageShowsSignedIn = () => !!user()
   const notifications = state<NotificationItem[]>([])
 
   const unreadCount = derived<number>(() => {
@@ -282,9 +342,9 @@ defineStore('auth', () => {
       // Only the user half is restorable — the credential is HttpOnly by
       // design. The session itself survives because the browser keeps sending
       // that cookie; this just rebuilds the UI's idea of who is signed in.
-      const storedUser = readCookie(USER_COOKIE)
-      if (storedUser)
-        user.set(JSON.parse(storedUser))
+      const stored = readUserCookie()
+      if (stored)
+        user.set(stored.user)
     }
     catch {
       // Private-mode browsers or corrupted JSON — drop silently.
@@ -304,8 +364,9 @@ defineStore('auth', () => {
   // Internal: note who just signed in, in state and the user cookie. The
   // session itself is the HttpOnly cookie the server set on the same answer.
   // signIn, signUp and the admin sign-in all end here, so the success path is
-  // the same whichever way in.
-  function persistAuth(userData?: UserProfile): void {
+  // the same whichever way in. `expiresIn` is the answer's `expires_in`, the
+  // seconds the session lasts, and the user cookie ends when it does.
+  function persistAuth(userData?: UserProfile, expiresIn?: number): void {
     // A session check started before this sign-in must not undo it.
     sessionEpoch++
     // A new session can end too. The one-shot guard is there to collapse a
@@ -314,16 +375,21 @@ defineStore('auth', () => {
     signingOut = false
     if (userData) {
       user.set(userData)
-      setUserCookie(userData)
+      setUserCookie(userData, sessionEndFrom(expiresIn))
     }
   }
 
-  async function signIn(email: string, password: string): Promise<AuthResult> {
+  /**
+   * `remember` is the sign-in page's "Remember me": a day unticked, thirty
+   * days ticked (config/auth.ts). Always sent, because the server reads a
+   * sign-in that does not say as remembered, for the iOS app.
+   */
+  async function signIn(email: string, password: string, remember = false): Promise<AuthResult> {
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, remember: remember === true }),
       })
       const data = await res.json().catch(() => ({})) as AuthResponse
       if (!res.ok) {
@@ -332,7 +398,7 @@ defineStore('auth', () => {
           || (res.status === 401 ? 'Incorrect email or password' : 'Login failed')
         return { ok: false, error: msg }
       }
-      persistAuth(data.user)
+      persistAuth(data.user, data.expires_in)
       // The login answer carries no role names, so ask who is signed in now
       // and isAdmin flips before the next page. A session check never throws;
       // with no answer the header just won't show the admin link until next load.
@@ -395,7 +461,7 @@ defineStore('auth', () => {
         resetTurnstile()
         return { ok: false, error: msg }
       }
-      persistAuth(data.user)
+      persistAuth(data.user, data.expires_in)
       return { ok: true, user: data.user }
     }
     catch (err) {
@@ -458,14 +524,10 @@ defineStore('auth', () => {
   // user object from the cookie. Matches training's auth.getUser().
   function getUser(): UserProfile | null {
     if (user()) return user()
-    const raw = readCookie(USER_COOKIE)
-    if (!raw) return null
-    try {
-      const parsed = JSON.parse(raw) as UserProfile
-      user.set(parsed)
-      return parsed
-    }
-    catch { return null }
+    const stored = readUserCookie()
+    if (!stored) return null
+    user.set(stored.user)
+    return stored.user
   }
 
   // Public handle for other stores. They reach this via
@@ -519,7 +581,10 @@ defineStore('auth', () => {
       // (another account signed in from another tab) is replaced outright.
       const next: UserProfile = current && current.id === found.id ? { ...current, ...found } : found
       user.set(next)
-      setUserCookie(next)
+      // Keeps the end the cookie records. A tab that signed in since wrote
+      // the cookie with its own session's end, and that session is the one
+      // the server just answered for, as the browser shares both cookies.
+      setUserCookie(next, readUserCookie()?.endsAt)
       return 'signed-in'
     }
 
@@ -576,7 +641,7 @@ defineStore('auth', () => {
   function setUser(next: UserProfile | null): void {
     user.set(next)
     if (next)
-      setUserCookie(next)
+      setUserCookie(next, readUserCookie()?.endsAt)
   }
 
   /**
@@ -596,7 +661,7 @@ defineStore('auth', () => {
         return { ok: false, error: data.error || 'Upload failed' }
       const merged = { ...(user() ?? {}), avatar: data.avatar } as UserProfile
       user.set(merged)
-      setUserCookie(merged)
+      setUserCookie(merged, readUserCookie()?.endsAt)
       return { ok: true, avatar: data.avatar }
     }
     catch (err) {
