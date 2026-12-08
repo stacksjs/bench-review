@@ -26,10 +26,14 @@ export function delivered(): { success: true, message: string, provider: string,
  * Make `mail.send()` resolve with what `result` returns, and record each
  * message it was given. `mail.sendOrFail()` calls `mail.send()`, so this
  * stands in for both. Call `restore` when the test is done.
+ *
+ * `restore` puts the previous `send` back by assignment. `mail` is a Proxy
+ * that forwards reads and writes to the real instance, so `delete` and
+ * `hasOwnProperty` only see the Proxy's own empty object: a stub removed
+ * with `delete` stays installed for every test file that runs after.
  */
 export function stubMailSend(result: () => unknown): { sent: SentMessage[], restore: () => void } {
   const mail = (email as any).mail
-  const hadOwn = Object.prototype.hasOwnProperty.call(mail, 'send')
   const previous = mail.send
   const sent: SentMessage[] = []
   mail.send = async (message: SentMessage) => {
@@ -39,10 +43,7 @@ export function stubMailSend(result: () => unknown): { sent: SentMessage[], rest
   return {
     sent,
     restore: () => {
-      if (hadOwn)
-        mail.send = previous
-      else
-        delete mail.send
+      mail.send = previous
     },
   }
 }
