@@ -2,7 +2,6 @@ import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions'
 import { Auth, createTwoFactorChallenge, getTwoFactorState } from '@stacksjs/auth'
 import { db } from '@stacksjs/database'
-import { User } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation'
 import { withSessionCookie } from '../../Support/sessionCookie'
@@ -52,52 +51,68 @@ export default new Action({
     const email = request.get('email')
     const password = request.get('password')
 
-    // Verify credentials WITHOUT minting tokens yet — if the account has TOTP
-    // 2FA enabled, no token pack should exist until the code is also verified.
-    const isValid = await Auth.attempt({ email, password })
-    if (!isValid)
+    // The password check hands over the account it checked, and holds that
+    // account's password still while the rest decides what to issue, as the
+    // framework's own login action does. A reset that lands mid-sign-in
+    // cannot be followed by this request minting a token for the old
+    // password. Null means the email or password is wrong.
+    //
+    // This used to be Auth.attempt() and then a second lookup by the email
+    // exactly as typed. The framework lowercases the email before it checks
+    // the password, as registration does when it stores it, so
+    // `Alice@example.com` passed the password check, found no row, and was
+    // told the password was wrong.
+    //
+    // Only database work happens in here: it runs inside a transaction.
+    const decision = await Auth.withVerifiedCredentials({ email, password }, async (authedUser) => {
+      // Suspended accounts get no token. app/Middleware/Auth.ts already refuses
+      // every auth-gated request from a banned user, so the door was shut —
+      // but login itself still succeeded, which left a suspended person with a
+      // session that failed on the next click and no idea why.
+      //
+      // Says so plainly rather than returning the generic credential error.
+      // This point is only reachable with a CORRECT password, so naming the
+      // suspension reveals nothing an attacker could not already infer, and
+      // the alternative tells someone who typed their password correctly that
+      // they got it wrong — inviting them to retry forever.
+      //
+      // Matches the middleware's status and wording so the two paths cannot
+      // drift into telling the same user different stories.
+      //
+      // Read straight off the table rather than from the model row:
+      // `banned_at` is written by SuspendUserAction through `db.updateTable`
+      // and is declared on neither app/Models/User.ts nor the generated row
+      // types, so trusting the model to carry it would risk a check that
+      // silently never fires. app/Middleware/Auth.ts queries it the same way.
+      const suspension = await db.selectFrom('users')
+        .select(['banned_at'])
+        .where('id', '=', Number(authedUser.id))
+        .executeTakeFirst() as { banned_at: string | null } | undefined
+      if (suspension?.banned_at)
+        return { kind: 'suspended' as const }
+
+      // No token for a TOTP account until its code is verified too.
+      const { enabled: twoFactorEnabled } = await getTwoFactorState(authedUser.id as number)
+      if (twoFactorEnabled)
+        return { kind: 'challenge' as const, token: await createTwoFactorChallenge(authedUser.id as number) }
+
+      return { kind: 'login' as const, result: await Auth.loginUsingId(authedUser.id as number) }
+    })
+
+    if (!decision)
       return response.unauthorized('Incorrect email or password')
 
-    const authedUser = await User.where('email', '=', email).first()
-    if (!authedUser)
-      return response.unauthorized('Incorrect email or password')
-
-    // Suspended accounts get no token. app/Middleware/Auth.ts already refuses
-    // every auth-gated request from a banned user, so the door was shut —
-    // but login itself still succeeded, which left a suspended person with a
-    // session that failed on the next click and no idea why.
-    //
-    // Says so plainly rather than returning the generic credential error.
-    // This point is only reachable with a CORRECT password, so naming the
-    // suspension reveals nothing an attacker could not already infer, and
-    // the alternative tells someone who typed their password correctly that
-    // they got it wrong — inviting them to retry forever.
-    //
-    // Matches the middleware's status and wording so the two paths cannot
-    // drift into telling the same user different stories.
-    //
-    // Read straight off the table rather than from the model row:
-    // `banned_at` is written by SuspendUserAction through `db.updateTable`
-    // and is declared on neither app/Models/User.ts nor the generated row
-    // types, so trusting the model to carry it would risk a check that
-    // silently never fires. app/Middleware/Auth.ts queries it the same way.
-    const suspension = await db.selectFrom('users')
-      .select(['banned_at'])
-      .where('id', '=', Number(authedUser.id))
-      .executeTakeFirst() as { banned_at: string | null } | undefined
-    if (suspension?.banned_at)
+    if (decision.kind === 'suspended')
       return response.json({ message: 'This account has been suspended. Contact support if you believe this is a mistake.' }, 403)
 
-    const { enabled: twoFactorEnabled } = await getTwoFactorState(authedUser.id as number)
-    if (twoFactorEnabled) {
-      const challengeToken = await createTwoFactorChallenge(authedUser.id as number)
+    if (decision.kind === 'challenge') {
       return response.json({
         requires_two_factor: true,
-        challenge_token: challengeToken,
+        challenge_token: decision.token,
       })
     }
 
-    const result = await Auth.loginUsingId(authedUser.id as number)
+    const result = decision.result
     if (!result)
       return response.unauthorized('Incorrect email or password')
 

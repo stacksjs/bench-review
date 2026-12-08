@@ -18,10 +18,9 @@ import { openTestDatabase } from '../helpers/database'
  * cannot suspend themselves out of the system.
  *
  * Drives the real action through the router's request context against the
- * scratch database. Login rejection is asserted at the query LoginAction
- * makes rather than through the handler, because `User.where` is undefined
- * outside the framework's model registration — the branch and the data it
- * reads are what this can honestly cover.
+ * scratch database. Here, login rejection is asserted at the column
+ * LoginAction reads. tests/feature/login-action.test.ts runs the LoginAction
+ * handler itself and checks that a suspended account gets no session.
  */
 
 const ADMIN_ID = 9001
