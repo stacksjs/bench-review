@@ -110,10 +110,11 @@ function clearAuthCookies(): void {
   // (LogoutAction -> clearAuthCookie()).
   //
   // On the 401-expiry path (signOutAndRedirect) no logout request is sent, so
-  // the auth cookie does linger until it expires. That fails CLOSED: it names
-  // a token the server has already rejected, and clearing the user cookie here
-  // means isAuthenticated() is false so nothing retries in a loop. The next
-  // successful login overwrites it.
+  // the auth cookie outlives this. Not for long: the next page load asks
+  // /api/auth/session, and that answer clears a session cookie the server
+  // refuses. Until then it fails CLOSED: it names a token the server has
+  // already rejected, and clearing the user cookie here means
+  // isAuthenticated() is false so nothing retries in a loop.
   document.cookie = `${USER_COOKIE}=; path=/; max-age=0; SameSite=Lax`
 }
 
@@ -126,6 +127,18 @@ function clearAuthCookies(): void {
  * and then silently failing every request.
  */
 let sessionToken = ''
+
+/** What a session check found. See `syncSession` in the store below. */
+export type SessionCheck = 'signed-in' | 'signed-out' | 'ended' | 'unknown'
+
+/**
+ * Bumped whenever this tab signs in or out. A session check notes it before
+ * asking and compares after, and drops an answer that arrives once it has
+ * moved: the check a page starts on load can still be in flight when the
+ * visitor signs in, and its "nobody" would sign them straight back out (or,
+ * landing after a sign-out, its user would sign them back in).
+ */
+let sessionEpoch = 0
 
 function readCookie(name: string): string {
   if (typeof document === 'undefined') return ''
@@ -156,6 +169,7 @@ let signingOut = false
 function signOutAndRedirect(): void {
   if (signingOut) return
   signingOut = true
+  sessionEpoch++
   clearAuthCookies()
   if (typeof document !== 'undefined')
     document.dispatchEvent(new CustomEvent('auth:expired', { bubbles: true }))
@@ -168,6 +182,11 @@ function signOutAndRedirect(): void {
     const onAdmin = typeof window.location !== 'undefined'
       && window.location.pathname.startsWith('/admin')
     const target = onAdmin ? '/admin/login?expired=1' : '/login?expired=1'
+    // Already on that sign-in page: stay. Every page load checks the session
+    // now, so if the user cookie above ever failed to clear, sending the page
+    // to itself again would only go round in a loop.
+    if (window.location.pathname === target.split('?')[0])
+      return
     if (typeof (globalThis as any).navigate === 'function')
       (globalThis as any).navigate(target, true)
     else
@@ -230,15 +249,12 @@ async function _apiFetch(url: string, options: RequestInit = {}): Promise<Respon
 defineStore('auth', () => {
   const user = state<UserProfile | null>(null)
   const token = state<string>('')
-  // Derive from token, NOT user — the server may issue a token before
-  // we've fetched user details (or return an empty user object on
-  // register), and the UI should treat token presence as "logged in".
-  // This matches training's pattern.
   // Keyed off the USER object, not the token: the token is in-memory only now,
   // so it is empty after a reload while the session is still perfectly valid.
-  // `user` is rehydrated synchronously from the user cookie below, so this
-  // survives a hard refresh. External callers that used `token()` as an
-  // "am I signed in" flag (notifications store, AdminShell) now read this.
+  // `user` is painted from the user cookie below at once and then checked with
+  // the server by syncSession, so this survives a hard refresh and a lost
+  // cookie alike. External callers that used `token()` as an "am I signed in"
+  // flag (notifications store, AdminShell) now read this.
   const isAuthenticated = derived<boolean>(() => !!user())
   const notifications = state<NotificationItem[]>([])
 
@@ -246,9 +262,11 @@ defineStore('auth', () => {
     return notifications().filter(n => n.unread).length
   })
 
-  // Hydrate from cookies on first import. Cookies (not localStorage)
-  // are the source of truth so SSR + the pre-paint auth-guard see the
-  // same session as the SPA. Migrated from prior localStorage scheme.
+  // Paint from the user cookie on first import, so the header shows who is
+  // signed in without waiting on the network. A cookie rather than
+  // localStorage so the pre-paint auth guard reads the same copy (migrated
+  // from a prior localStorage scheme). It is only a copy: syncSession, below,
+  // asks the server on every page load and corrects it either way.
   if (typeof window !== 'undefined') {
     try {
       // Only the user half is restorable — the credential is HttpOnly by
@@ -278,6 +296,12 @@ defineStore('auth', () => {
   // delegate here so the success path is identical regardless of the
   // entry point.
   function persistAuth(authToken: string, userData?: UserProfile): void {
+    // A session check started before this sign-in must not undo it.
+    sessionEpoch++
+    // A new session can end too. The one-shot guard is there to collapse a
+    // burst of 401s from one ending, and a page that has signed out and back
+    // in without reloading (the page router keeps the store) needs it re-armed.
+    signingOut = false
     if (authToken) {
       token.set(authToken)
       // In-memory only. The server already set the HttpOnly cookie on the
@@ -305,10 +329,10 @@ defineStore('auth', () => {
         return { ok: false, error: msg }
       }
       persistAuth(data.token ?? '', data.user)
-      // Best-effort role hydration so isAdmin flips immediately after
-      // a regular login. fetchMe is idempotent + cheap; on failure the
-      // header just won't show the admin link until next mount.
-      await fetchMe().catch(() => {})
+      // The login answer carries no role names, so ask who is signed in now
+      // and isAdmin flips before the next page. A session check never throws;
+      // with no answer the header just won't show the admin link until next load.
+      await checkSession()
       return { ok: true, user: data.user, token: data.token }
     }
     catch (err) {
@@ -377,6 +401,8 @@ defineStore('auth', () => {
   }
 
   async function logout(): Promise<void> {
+    // A session check still in flight must not sign this tab back in.
+    sessionEpoch++
     // Best-effort server-side invalidation. Even if it fails (network
     // hiccup, expired token), we still clear local state so the user
     // ends up on /login as expected.
@@ -418,38 +444,91 @@ defineStore('auth', () => {
   const authFetch = _apiFetch
 
   /**
-   * Hydrate role names onto the cached user via `/api/me`. Used by
-   * BenchHeader to conditionally render the "Admin" link. Idempotent:
-   * cheap to call on every mount; skipped silently when no token is
-   * present.
+   * Ask the server who is signed in, and make the page agree with it.
    *
-   * Updates both the `user` signal AND the auth-user cookie so a
-   * subsequent hard reload sees the roles without re-fetching.
+   * The session is an HttpOnly cookie the page cannot read; `user` and the
+   * `auth-user` cookie are only the page's copy of it. That copy could be lost
+   * while the session lived on (the header then offered "Log in" over a
+   * working session, and /login, whose gate does see the session, sent the
+   * visitor back home: only clearing cookies got out), or outlive a session
+   * the server had ended. Every page load runs this, and so does signing in,
+   * so the copy always comes back into line. What it found:
+   *
+   *   'signed-in'   the server's answer replaces the copy, role names
+   *                 included, so a lost copy comes back and isAdmin is right
+   *   'signed-out'  no session, and the page agreed
+   *   'ended'       no session, though the page thought there was one: it
+   *                 signs out the way an expired session always has
+   *                 (signOutAndRedirect)
+   *   'unknown'     no usable answer (offline, a 5xx, a 429), or this tab
+   *                 signed in or out while asking: the page stays as it is,
+   *                 because a network blip must never sign anyone out
+   *
+   * The server answers `{ user }` or `{ user: null }` and never 401, and
+   * clears a session cookie it refuses (app/Actions/Auth/SessionAction.ts).
    */
-  async function fetchMe(): Promise<void> {
-    if (!token()) return
+  async function syncSession(): Promise<SessionCheck> {
+    const epoch = sessionEpoch
+    let answer: unknown = null
     try {
-      const res = await _apiFetch('/api/me')
-      if (!res.ok) return
-      const data = await res.json() as UserProfile & { roles?: string[] }
-      const merged: UserProfile = { ...(user() ?? {}), ...data }
-      user.set(merged)
-      setUserCookie(merged)
+      const res = await _apiFetch('/api/auth/session')
+      if (res.ok)
+        answer = await res.json().catch(() => null)
     }
     catch {
-      // Network blip — skip silently; isAdmin will stay false until
-      // the next opportunity to refresh.
+      // Offline, or the API is unreachable: no answer.
     }
+
+    if (epoch !== sessionEpoch || !answer || typeof answer !== 'object' || !('user' in answer))
+      return 'unknown'
+
+    const found = (answer as { user: UserProfile | null }).user
+    if (found) {
+      const current = user()
+      // Merge into a copy of the same person only. A copy of someone else
+      // (another account signed in from another tab) is replaced outright.
+      const next: UserProfile = current && current.id === found.id ? { ...current, ...found } : found
+      user.set(next)
+      setUserCookie(next)
+      return 'signed-in'
+    }
+
+    if (!user() && !readCookie(USER_COOKIE) && !sessionToken)
+      return 'signed-out'
+
+    signOutAndRedirect()
+    return 'ended'
   }
 
   // Derived role check. False when no user, no roles, or no admin
-  // role in the array. Reactive — flips the moment fetchMe lands.
+  // role in the array. Reactive: flips the moment a session check lands.
   const isAdmin = derived<boolean>(() => !!user()?.roles?.includes('admin'))
 
-  // Auto-hydrate roles on first mount when a token is already in the
-  // cookie (e.g. after a hard reload). Fires once per page load.
-  if (typeof window !== 'undefined' && token()) {
-    fetchMe().catch(() => {})
+  // The latest session check, and the sign-in epoch it started in.
+  let lastCheck: { epoch: number, found: Promise<SessionCheck> } | undefined
+
+  function checkSession(): Promise<SessionCheck> {
+    lastCheck = { epoch: sessionEpoch, found: syncSession() }
+    return lastCheck.found
+  }
+
+  // Every page load asks once. Code that must not decide "signed out" from
+  // the copy alone (AdminShell's guard) waits for an answer first.
+  if (typeof window !== 'undefined')
+    checkSession()
+
+  /**
+   * Resolves with what the latest session check found. If this tab has signed
+   * in or out since that check began, its answer no longer describes the tab
+   * (the page router can keep one store across a sign-out and a sign-in), so
+   * this asks again.
+   */
+  function sessionChecked(): Promise<SessionCheck> {
+    if (typeof window === 'undefined')
+      return Promise.resolve('unknown')
+    if (!lastCheck || lastCheck.epoch !== sessionEpoch)
+      return checkSession()
+    return lastCheck.found
   }
 
   function setNotifications(notifs: NotificationItem[]): void {
@@ -597,7 +676,8 @@ defineStore('auth', () => {
     getUser,
     setUser,
     uploadAvatar,
-    fetchMe,
+    syncSession,
+    sessionChecked,
     authFetch,
     // Exposed for the admin store — admin login POSTs to its own
     // endpoint, then needs to persist the returned token + user via

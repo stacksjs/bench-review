@@ -118,8 +118,8 @@ export interface UserProfile {
   avatar?: string
   created_at?: string
   createdAt?: string
-  // Role names from RBAC. Populated by the auth store's `fetchMe()`
-  // call against `/api/me` on hydration / after login. Drives
+  // Role names from RBAC. Filled in by the auth store's `syncSession()`
+  // (GET /api/auth/session) on every page load and after login. Drives
   // conditional UI like the "Admin" link in BenchHeader.
   roles?: string[]
 }
