@@ -1,5 +1,5 @@
 # preload these modules before running bun
-preload = [ "./storage/framework/defaults/resources/plugins/preloader.ts" ]
+preload = [ "@stacksjs/defaults/resources/plugins/preloader" ]
 
 [test]
 # Scope `bun test` to this app's own tests.
