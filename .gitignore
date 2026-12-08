@@ -130,3 +130,7 @@ storage/courtlistener
 
 # iOS e2e output — screenshots, JUnit reports and Xcode derived data.
 storage/framework/runtime/e2e
+
+# The framework defaults: a link to node_modules/@stacksjs/defaults, made on
+# boot. `buddy publish:defaults` replaces it with a copy you commit instead.
+/storage/framework/defaults
