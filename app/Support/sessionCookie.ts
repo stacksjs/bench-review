@@ -42,9 +42,10 @@ import { parseBearerToken } from '@stacksjs/router'
  *     this cookie.
  *
  * `config/auth.ts` sets `defaultTokenName: 'auth-token'` and declares no
- * `cookie` block, so the resolved name is `auth-token` — which is already what
- * `resources/stores/auth.ts` and `resources/middleware/auth.ts` key off. The
- * three stay in lock-step for free.
+ * `cookie` block, so the resolved name is `auth-token`. That is the name
+ * `resources/stores/auth.ts` writes down as AUTH_COOKIE, and the dev server's
+ * page gates read it through `authCookieName()` too, so they all stay in
+ * lock-step for free.
  *
  * ## Consequences worth knowing
  *

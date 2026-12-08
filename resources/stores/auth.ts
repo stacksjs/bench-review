@@ -24,20 +24,17 @@ interface RegisterPayload {
   terms_accepted?: boolean
 }
 
-// Cookies read by stx-serve's page-level auth gate. `AUTH_COOKIE` must
-// stay in lock-step with `config/auth.ts.defaultTokenName` — the
-// framework default in `helpers/utils.ts:78` passes that name into
-// `serve({ auth: { cookieName: ... } })` so the built-in `auth`
-// middleware redirects unauthenticated requests to /login. The
-// USER cookie is a project-side mirror so `<script server>` blocks
-// and the pre-paint auth-guard.stx can read user data without an
-// extra API roundtrip.
-// Retained as documentation even though this file no longer reads it: the name
-// is a four-way contract between config/auth.ts (defaultTokenName), the
-// framework's authCookieName(), resources/middleware/auth.ts (which reads
-// ctx.cookies['auth-token'] server-side, and still can — HttpOnly only blocks
-// scripts, not the server), and the Set-Cookie the auth actions now emit.
-// Deleting it would delete the only place that relationship is written down.
+// `AUTH_COOKIE` is the HttpOnly session cookie. Its name must stay in
+// lock-step with `config/auth.ts` (defaultTokenName): the framework resolves
+// that into authCookieName(), which the auth actions' Set-Cookie, the API's
+// `sessionTokenOf()` (app/Support/sessionCookie.ts) and the dev server's page
+// gates all use. A script cannot read an HttpOnly cookie, so this file never
+// does: it asks GET /api/auth/session instead (`syncSession`). The constant is
+// kept as the one place the shared name is written down.
+//
+// The USER cookie is the page's own readable copy of who is signed in, for the
+// header and the rest of the UI. The session endpoint has the final word over
+// it.
 // eslint-disable-next-line pickier/no-unused-vars -- documents the shared cookie-name contract; see above
 const AUTH_COOKIE = 'auth-token'
 const USER_COOKIE = 'auth-user'
