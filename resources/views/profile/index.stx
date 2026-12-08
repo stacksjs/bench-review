@@ -4,12 +4,16 @@
 
 <script server>
   // Sign-in gate. On the dev server the framework's own `auth` gate sends
-  // visitors without a valid session to /login. The static build runs
-  // middleware/auth.ts, which has no session to see at build time, so dist/
-  // gets this page as a redirect to /login.
+  // visitors without a valid session to /login. The static build has no
+  // visitor to check, so the page also checks in the browser, below.
   definePageMeta({ middleware: ['auth'] })
 </script>
 
 @section('content')
+  <script client>
+    // Production serves this page from the static build, which cannot check
+    // the session: see requireSignIn in resources/stores/auth.ts.
+    useStore('auth').requireSignIn()
+  </script>
   @include('Bench/Profile/ProfileView')
 @endsection

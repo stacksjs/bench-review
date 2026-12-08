@@ -7,5 +7,10 @@
 </script>
 
 @section('content')
+  <script client>
+    // Production serves this page from the static build, which cannot check
+    // the session: see requireSignIn in resources/stores/auth.ts.
+    useStore('auth').requireSignIn()
+  </script>
   @include('Bench/Settings/SettingsView')
 @endsection

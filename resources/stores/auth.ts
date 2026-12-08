@@ -448,6 +448,29 @@ defineStore('auth', () => {
     navigate('/login', true)
   }
 
+  /**
+   * For the pages only a signed-in visitor can use, the ones that declare
+   * `definePageMeta({ middleware: ['auth'] })`. Call it from the page.
+   *
+   * The dev server checks the session on every request for those pages.
+   * Production serves the static build, which is made once with no visitor,
+   * so there is no session to check until the page is in the browser. A
+   * visitor this finds signed out goes to /login, with `next` set so that
+   * signing in brings them back. The API refuses their requests meanwhile,
+   * so the page shows nothing of anyone's.
+   *
+   * 'ended' is already on its way to /login (signOutAndRedirect). 'unknown'
+   * stays where it is: a network blip must never send anyone away.
+   */
+  async function requireSignIn(): Promise<SessionCheck> {
+    const found = await sessionChecked()
+    if (found === 'signed-out' && typeof window !== 'undefined') {
+      const here = `${window.location.pathname}${window.location.search}`
+      navigate(`/login?next=${encodeURIComponent(here)}`, true)
+    }
+    return found
+  }
+
   /** Where to go once signed in or signed up. See signInDestination. */
   function afterSignInPath(): string {
     if (typeof window === 'undefined')
@@ -710,6 +733,7 @@ defineStore('auth', () => {
     uploadAvatar,
     syncSession,
     sessionChecked,
+    requireSignIn,
     afterSignInPath,
     authFetch,
     // Exposed for the admin store — admin login POSTs to its own
