@@ -62,6 +62,7 @@ export { default as OutboundWebhookEndpoint } from '@stacksjs/defaults/app/Model
 export { default as PaymentMethod } from '@stacksjs/defaults/app/Models/PaymentMethod.ts'
 export { default as PaymentProduct } from '@stacksjs/defaults/app/Models/PaymentProduct.ts'
 export { default as PaymentTransaction } from '@stacksjs/defaults/app/Models/PaymentTransaction.ts'
+export { default as PaymentWebhookEvent } from '@stacksjs/defaults/app/Models/PaymentWebhookEvent.ts'
 export { default as QuarantinedFile } from '@stacksjs/defaults/app/Models/QuarantinedFile.ts'
 export { default as QueryLog } from '@stacksjs/defaults/app/Models/QueryLog.ts'
 export { default as QueueWorker } from '@stacksjs/defaults/app/Models/QueueWorker.ts'
