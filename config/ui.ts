@@ -178,19 +178,4 @@ export default {
   partialsDir: 'resources/components',
   layoutsDir: 'layouts',
   pagesDir: 'views',
-
-  // Where the route guards live. stx defaults to `<cwd>/middleware`
-  // (ssg.ts: `routeMiddleware?.dir || 'middleware'`), and bench keeps them under
-  // `resources/`, so `resources/middleware/guest.ts` was never loaded.
-  //
-  // That used to be invisible: an unregistered guard failed OPEN, so
-  // `definePageMeta({ middleware: ['guest'] })` on /login and /register did
-  // nothing at all and nobody noticed. stacksjs/stx#1891 made it fail closed,
-  // and the build now says so out loud:
-  //
-  //   Route middleware 'guest' is not registered — failing the guard closed.
-  //     ↳ /login — middleware aborted
-  routeMiddleware: {
-    dir: 'resources/middleware',
-  },
 } satisfies UiConfig
