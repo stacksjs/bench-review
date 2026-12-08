@@ -1,4 +1,5 @@
-import { authCookie, clearAuthCookie } from '@stacksjs/auth'
+import { authCookie, authCookieToken, clearAuthCookie } from '@stacksjs/auth'
+import { parseBearerToken } from '@stacksjs/router'
 
 /**
  * Session-cookie plumbing for the auth endpoints.
@@ -28,11 +29,17 @@ import { authCookie, clearAuthCookie } from '@stacksjs/auth'
  *     the lifetime from `config.auth.tokenExpiry`, and `Secure` from
  *     `shouldSecureAuthCookie()`, which deliberately omits `Secure` on
  *     loopback so sessions still work over plain-http localhost.
- *   - `requestToken()` (which `Auth.user()`, `Auth.logout()` and the `auth`
- *     middleware all route through) checks `bearerToken()`, then the
- *     `Authorization: Bearer` header, then FALLS BACK TO THE COOKIE. So the
- *     API already authenticates a cookie-only request. Nothing server-side had
- *     to change to accept this.
+ *   - `requestToken()` (which `Auth.user()` and `Auth.logout()` route
+ *     through) checks `bearerToken()`, then the `Authorization: Bearer`
+ *     header, then FALLS BACK TO THE COOKIE.
+ *
+ *     The `auth` middleware does NOT go through it. This app's
+ *     `app/Middleware/Auth.ts` shadows the framework's, and it read the
+ *     `Authorization` header and nothing else, so a cookie-only request was
+ *     refused at the gate before `Auth.user()` ever ran: every page load after
+ *     signing in answered 401 and the site signed the visitor out. It now
+ *     reads the token through `sessionTokenOf()` below, header first, then
+ *     this cookie.
  *
  * `config/auth.ts` sets `defaultTokenName: 'auth-token'` and declares no
  * `cookie` block, so the resolved name is `auth-token` — which is already what
@@ -53,6 +60,38 @@ import { authCookie, clearAuthCookie } from '@stacksjs/auth'
  *   every mutating route in `routes/api.ts` carries `.skipCsrf()`. It holds as
  *   long as no GET mutates state — currently true, and worth keeping true.
  */
+
+/** Where a request's session token came from. */
+export interface SessionToken {
+  token: string
+  via: 'bearer' | 'cookie'
+}
+
+/**
+ * The session token a request carries, for the `auth` middleware.
+ *
+ * The `Authorization: Bearer` header wins: API clients send it, and so does
+ * the browser tab that has just signed in, which still holds the token in
+ * memory. Otherwise the HttpOnly cookie, which is all a browser sends after a
+ * page load.
+ *
+ * The header is parsed with `parseBearerToken`, the parser the CSRF check
+ * uses, so the two cannot disagree about whether a request carried a bearer
+ * token. They did in the framework once: `bearer abc` counted as a token for
+ * CSRF, which then skipped the check, while authentication fell back to the
+ * cookie (stacksjs/stacks, noted in its default `Auth` middleware).
+ */
+export function sessionTokenOf(request: Request): SessionToken | null {
+  const bearer = parseBearerToken(request.headers.get('authorization'))
+  if (bearer)
+    return { token: bearer, via: 'bearer' }
+
+  const cookie = authCookieToken(request)
+  if (cookie)
+    return { token: cookie, via: 'cookie' }
+
+  return null
+}
 
 /** JSON response that also installs the HttpOnly session cookie. */
 export function withSessionCookie(body: unknown, token: string, status = 200): Response {
