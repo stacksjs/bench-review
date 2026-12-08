@@ -71,10 +71,9 @@ export interface SessionToken {
 /**
  * The session token a request carries, for the `auth` middleware.
  *
- * The `Authorization: Bearer` header wins: API clients send it, and so does
- * the browser tab that has just signed in, which still holds the token in
- * memory. Otherwise the HttpOnly cookie, which is all a browser sends after a
- * page load.
+ * The `Authorization: Bearer` header wins: API clients and the iOS app send
+ * it. Otherwise the HttpOnly cookie, which is all a browser sends: the page
+ * keeps no copy of the token (resources/stores/auth.ts).
  *
  * The header is parsed with `parseBearerToken`, the parser the CSRF check
  * uses, so the two cannot disagree about whether a request carried a bearer

@@ -8,17 +8,16 @@ import { openTestDatabase } from '../helpers/database'
 /**
  * Signing in has to survive a page load.
  *
- * Login hands the browser its session as an HttpOnly `auth-token` cookie and
- * the token in the response body. The page keeps the token in memory, so the
- * requests it makes right after signing in carry it as a Bearer header. The
- * next page load forgets it, and from then on the cookie is the only
- * credential the browser sends.
+ * Login hands the browser its session as an HttpOnly `auth-token` cookie, and
+ * that cookie is the only credential the browser sends. The response body
+ * carries the token too, for the iOS app, which sends it as a Bearer header;
+ * the page keeps no copy of it.
  *
  * The `auth` middleware read the Bearer header and nothing else. So the first
  * page after signing in got 401 from every API call, the client took that as
  * an expired session, cleared it and sent the visitor to the home page,
  * signed out. These tests drive the real middleware with a session sent the
- * way a browser sends it after a reload.
+ * way a browser sends it.
  *
  * Token validation is stood in for, the way the other feature tests stand in
  * for `Auth.user`: the scratch database is built from this app's migrations,

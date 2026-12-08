@@ -141,7 +141,7 @@ describe('who is signed in', () => {
     expect(res.headers.get('cache-control')).toBe('no-store')
   })
 
-  test('a Bearer header, as the tab that has just signed in sends it', async () => {
+  test('a Bearer header, as API clients and the iOS app send it', async () => {
     const res = await askSession({ authorization: `Bearer ${TOKEN}` })
 
     expect(await res.json()).toEqual({

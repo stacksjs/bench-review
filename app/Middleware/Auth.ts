@@ -44,11 +44,11 @@ export default new Middleware({
   priority: 1,
   async handle(request) {
     // The token this request carries: an `Authorization: Bearer` header (API
-    // clients, and the browser tab that has just signed in), else the HttpOnly
-    // session cookie that LoginAction and RegisterAction set. After a page
-    // load the browser holds no token in script, so the cookie is all it
-    // sends. This used to read the header only, so every page load after
-    // signing in answered 401 and the site signed the visitor straight out.
+    // clients and the iOS app), else the HttpOnly session cookie the sign-in
+    // actions set. The page keeps no copy of the token, so the cookie is all
+    // a browser sends. This used to read the header only, so every page load
+    // after signing in answered 401 and the site signed the visitor straight
+    // out.
     const session = sessionTokenOf(request)
 
     if (session) {
