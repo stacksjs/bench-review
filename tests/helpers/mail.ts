@@ -1,0 +1,46 @@
+import * as email from '@stacksjs/email'
+
+/**
+ * Stand-ins for `mail.send()` in tests.
+ *
+ * `mail.send()` does not throw when a delivery fails. The driver catches the
+ * error and resolves `{ success: false }`, worded the way `failedDelivery`
+ * words it: this is what the SMTP driver answered for a refused connection
+ * (stacks 0.75.800, and 0.75.755 before it). A stub that throws instead
+ * tests a failure the real mailer never produces.
+ */
+
+export type SentMessage = Record<string, any>
+
+export function failedDelivery(): { success: false, message: string, provider: string } {
+  return { success: false, message: 'Email sending failed: connect ECONNREFUSED 127.0.0.1:9', provider: 'smtp' }
+}
+
+export function delivered(): { success: true, message: string, provider: string, messageId: string } {
+  return { success: true, message: 'Email sent successfully', provider: 'stub', messageId: 'stub-message-id' }
+}
+
+/**
+ * Make `mail.send()` resolve with what `result` returns, and record each
+ * message it was given. `mail.sendOrFail()` calls `mail.send()`, so this
+ * stands in for both. Call `restore` when the test is done.
+ */
+export function stubMailSend(result: () => unknown): { sent: SentMessage[], restore: () => void } {
+  const mail = (email as any).mail
+  const hadOwn = Object.prototype.hasOwnProperty.call(mail, 'send')
+  const previous = mail.send
+  const sent: SentMessage[] = []
+  mail.send = async (message: SentMessage) => {
+    sent.push(message)
+    return result()
+  }
+  return {
+    sent,
+    restore: () => {
+      if (hadOwn)
+        mail.send = previous
+      else
+        delete mail.send
+    },
+  }
+}

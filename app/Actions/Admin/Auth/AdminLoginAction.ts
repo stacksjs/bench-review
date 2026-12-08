@@ -81,7 +81,11 @@ export default new Action({
 
     try {
       const { mail } = await import('@stacksjs/email')
-      await mail.send({
+      // `sendOrFail`, not `send`: `send()` does not throw when the delivery
+      // fails, it resolves `{ success: false }`, and with it the catch below
+      // never ran. A dead mail server answered "code sent" and printed
+      // nothing, even in development.
+      await mail.sendOrFail({
         to: adminEmail,
         subject: `Your Bench Review admin code: ${issued.code}`,
         // The code is in the subject as well as the body so it is readable
