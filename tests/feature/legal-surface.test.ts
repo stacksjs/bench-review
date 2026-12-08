@@ -5,6 +5,7 @@ import { runWithRequest } from '@stacksjs/router'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import contactAction from '../../app/Actions/Contact/SubmitContactAction'
 import { openTestDatabase } from '../helpers/database'
+import { captureReports, delivered, failedDelivery } from '../helpers/mail'
 
 /**
  * Legal surface — bench-review#54.
@@ -25,7 +26,7 @@ const realSend = (email as any).mail.send
 
 beforeEach(() => {
   sent.length = 0
-  ;(email as any).mail.send = async (msg: Record<string, any>) => { sent.push(msg); return { message: 'stubbed' } }
+  ;(email as any).mail.send = async (msg: Record<string, any>) => { sent.push(msg); return delivered() }
   const raw = openTestDatabase()
   raw.run('DELETE FROM contact_messages')
   raw.close()
@@ -89,12 +90,22 @@ describe('contact intake', () => {
     }
   })
 
-  test('the message survives a mail failure', async () => {
-    ;(email as any).mail.send = async () => { throw new Error('smtp down') }
+  test('the message survives a mail failure, and the failure is reported', async () => {
+    // A failed delivery does not throw: `mail.send()` resolves
+    // `{ success: false }`, so the sender has to look at the result.
+    ;(email as any).mail.send = async () => failedDelivery()
 
-    expect(await send(VALID)).toBe(201)
+    const reports = captureReports()
+    try {
+      expect(await send(VALID)).toBe(201)
+    }
+    finally {
+      reports.restore()
+    }
     // The whole reason the row is written first.
     expect(stored()).toHaveLength(1)
+    // And whoever reads the logs can tell the mail never went.
+    expect(reports.messages).toContain('[mail.contact] Email sending failed: connect ECONNREFUSED 127.0.0.1:9')
   })
 
   test('an unrecognised topic is stored as general, not refused', async () => {

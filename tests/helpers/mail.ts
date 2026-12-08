@@ -1,4 +1,6 @@
+import process from 'node:process'
 import * as email from '@stacksjs/email'
+import { log } from '@stacksjs/logging'
 
 /**
  * Stand-ins for `mail.send()` in tests.
@@ -41,6 +43,30 @@ export function stubMailSend(result: () => unknown): { sent: SentMessage[], rest
         mail.send = previous
       else
         delete mail.send
+    },
+  }
+}
+
+/**
+ * Collect what `reportError` (app/Support/reportError.ts) reports until
+ * `restore` is called. It logs `[context] message` through `log.error`.
+ * ERROR_WEBHOOK_URL is unset meanwhile, so a test never posts to a real
+ * channel.
+ */
+export function captureReports(): { messages: string[], restore: () => void } {
+  const realError = (log as any).error
+  const hook = process.env.ERROR_WEBHOOK_URL
+  delete process.env.ERROR_WEBHOOK_URL
+  const messages: string[] = []
+  ;(log as any).error = (message: unknown) => {
+    messages.push(String(message))
+  }
+  return {
+    messages,
+    restore: () => {
+      ;(log as any).error = realError
+      if (hook !== undefined)
+        process.env.ERROR_WEBHOOK_URL = hook
     },
   }
 }
