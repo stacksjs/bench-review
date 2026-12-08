@@ -3,8 +3,10 @@
 @section('title', 'Profile - Bench Review')
 
 <script server>
-  // Auth-gate via stx-serve middleware. Returns 302 → /login if the
-  // auth-token cookie is missing (see resources/middleware/auth.ts).
+  // Sign-in gate. On the dev server the framework's own `auth` gate sends
+  // visitors without a valid session to /login. The static build runs
+  // middleware/auth.ts, which has no session to see at build time, so dist/
+  // gets this page as a redirect to /login.
   definePageMeta({ middleware: ['auth'] })
 </script>
 

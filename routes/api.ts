@@ -207,7 +207,7 @@ route.post('/judges/{id}/correction', 'Actions/Judges/SubmitJudgeCorrectionActio
 // - POST /api/reviews                : submit a new review (auth required)
 //
 // The reads stay public; the write is gated by the `auth` middleware
-// auto-discovered from `resources/middleware/auth.ts`.
+// (app/Middleware/Auth.ts).
 route.get('/reviews', 'Actions/Reviews/LatestReviewsAction')
   .name('bench.reviews.latest')
 

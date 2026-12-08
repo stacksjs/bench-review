@@ -4,9 +4,10 @@
 
 @section('content')
 <script server>
-  // Bounce already-authenticated users to /profile so they don't sit
-  // on a login form they don't need. The `guest` middleware lives at
-  // resources/middleware/guest.ts.
+  // Keeps signed-in visitors off the login form. On the dev server that is
+  // the framework's own `guest` gate, which sends them to "/". The static
+  // build runs middleware/guest.ts, which has no session to see at build
+  // time and emits the form.
   definePageMeta({ middleware: ['guest'] })
 </script>
 <script client>
