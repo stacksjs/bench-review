@@ -53,7 +53,9 @@
     {{-- Bottom bar --}}
     <div class="flex flex-col gap-6 items-center justify-between md:flex-row mt-12 pt-8 border-t border-white/10">
       <div class="flex gap-4 items-center">
-        <StxImage src="/images/bench/uscourts.webp" alt="US Courts Logo" class="h-10 opacity-50 brightness-0 invert" />
+        {{-- The same white mark as the top of the footer. Its alt is empty
+            because the line beside it already names Bench Review. --}}
+        <StxImage src="/images/bench/logo.png" alt="" class="h-10 w-auto brightness-0 invert" />
         <p class="text-slate-400 text-sm/6">&copy; 2026 Bench Review. All rights reserved. Built with <a href="https://github.com/stacksjs/stacks" class="text-slate-300 hover:text-white">Stacks</a>.</p>
       </div>
 
