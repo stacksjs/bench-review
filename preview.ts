@@ -122,10 +122,17 @@ Bun.serve({
           body: req.method === 'GET' || req.method === 'HEAD' ? undefined : await req.arrayBuffer(),
           redirect: 'manual',
         })
+        // fetch() has already unzipped the body, so the upstream's
+        // Content-Encoding and Content-Length no longer describe it. Passed
+        // on, the browser tries to unzip plain JSON and drops the response
+        // (ERR_CONTENT_DECODING_FAILED), and the page shows no data.
+        const headers = new Headers(upstream.headers)
+        headers.delete('content-encoding')
+        headers.delete('content-length')
         return new Response(upstream.body, {
           status: upstream.status,
           statusText: upstream.statusText,
-          headers: upstream.headers,
+          headers,
         })
       }
       catch {
