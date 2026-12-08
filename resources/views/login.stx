@@ -39,7 +39,8 @@
       submitError.set(result.error || 'Login failed. Please try again.')
       return
     }
-    navigate('/profile', true)
+    // Back to the page that asked for sign-in, if it is on this site.
+    navigate(auth.afterSignInPath(), true)
   }
 </script>
 

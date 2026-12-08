@@ -196,6 +196,34 @@ function isAuthExempt(url: string): boolean {
 }
 
 /**
+ * Where signing in lands, from the `next` in the sign-in page's query. `next`
+ * is the page that sent the visitor to sign in: the dev server's page gate,
+ * and the Follow, edit and judge sign-up buttons, all set it. It was never
+ * read, so everyone landed on /profile.
+ *
+ * Only a page on this site is followed, and it is read the way the browser
+ * will read it, so `//elsewhere.example`, or a path with a backslash or a tab
+ * in it, cannot send anyone off the site. The sign-in pages are not a
+ * destination either. Anything else lands on the profile.
+ */
+function signInDestination(search: string, origin: string): string {
+  const fallback = '/profile'
+  const next = new URLSearchParams(search).get('next') ?? ''
+  if (!next.startsWith('/'))
+    return fallback
+  let target: URL
+  try {
+    target = new URL(next, origin)
+  }
+  catch {
+    return fallback
+  }
+  if (target.origin !== origin || /^\/(?:login|register)\/?$/.test(target.pathname))
+    return fallback
+  return `${target.pathname}${target.search}${target.hash}`
+}
+
+/**
  * Centralised fetch for authenticated /api/* calls.
  *
  * Reads the auth-token cookie, attaches the Bearer header, and on a
@@ -418,6 +446,13 @@ defineStore('auth', () => {
     notifications.set([])
     clearAuthCookies()
     navigate('/login', true)
+  }
+
+  /** Where to go once signed in or signed up. See signInDestination. */
+  function afterSignInPath(): string {
+    if (typeof window === 'undefined')
+      return '/profile'
+    return signInDestination(window.location.search, window.location.origin)
   }
 
   // Lazy user lookup — pages that mount before the SPA hydrate (or that
@@ -675,6 +710,7 @@ defineStore('auth', () => {
     uploadAvatar,
     syncSession,
     sessionChecked,
+    afterSignInPath,
     authFetch,
     // Exposed for the admin store — admin login POSTs to its own
     // endpoint, then needs to persist the returned token + user via
