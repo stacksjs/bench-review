@@ -99,6 +99,15 @@ route.post('/auth/logout', 'Actions/Auth/LogoutAction')
   .name('bench.auth.logout')
   .skipCsrf()
 
+// Who is signed in. Every page asks on load (resources/stores/auth.ts),
+// because the session cookie is HttpOnly and the page cannot see it. Always
+// a 200, `{ user }` or `{ user: null }`, never a 401; a session cookie the
+// `auth` middleware refuses is cleared in the same answer. No throttle: with
+// no credential it answers without touching the database, and with one it
+// does the same work as the `auth` gate on every signed-in route.
+route.get('/auth/session', 'Actions/Auth/SessionAction')
+  .name('bench.auth.session')
+
 // Password reset. Both endpoints are intentionally unauthenticated —
 // you can't have an active session if you've forgotten your password.
 // Same skipCsrf rationale as login/register.
