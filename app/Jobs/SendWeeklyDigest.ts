@@ -133,7 +133,10 @@ export default new Job({
       const unsubscribeApi = `${base}/api/email/unsubscribe?token=${encodeURIComponent(String(sub.uuid))}`
 
       try {
-        await mail.send({
+        // `sendOrFail`, not `send`: `send()` does not throw when a delivery
+        // fails, it resolves `{ success: false }`, and every one of those
+        // used to be counted as sent.
+        await mail.sendOrFail({
           to: String(sub.email),
           subject,
           // Marks this as bulk rather than transactional, which is what it is.
