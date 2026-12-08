@@ -92,4 +92,27 @@ export default {
      */
     url: '/reset-password?token={token}&email={email}',
   },
+
+  /**
+   * Passwordless sign-in. Both are off: this site signs people in with an
+   * email and a password (`app/Actions/Auth/LoginAction.ts`) and nothing else.
+   *
+   * The framework mounts routes for both whatever is set here, and each one
+   * answers 404 while its switch is off:
+   *
+   *   magicLink  POST /auth/magic-link, POST /auth/magic-link/consume
+   *   passkeys   POST /auth/passkeys/authentication and its /options
+   *
+   * Unset means off as well. They are written out so that "off" is this app's
+   * decision, and a change to a framework default cannot turn a sign-in method
+   * on.
+   *
+   * The framework's older passkey login (GET /generate-authentication-options,
+   * POST /verify-authentication) has no switch. This app turns it off with its
+   * own `GenerateAuthenticationAction` and `VerifyAuthenticationAction` in
+   * `app/Actions/Auth`, which take the place of the framework's.
+   * `tests/unit/passwordless-signin-off.test.ts` holds all of it down.
+   */
+  passkeys: { enabled: false },
+  magicLink: { enabled: false },
 } satisfies AuthConfig
