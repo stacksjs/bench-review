@@ -696,12 +696,17 @@ defineStore('auth', () => {
    * for the same reason: fetch does not belong in a component
    * (stx-standards 6.6, and bench's own store rule).
    *
-   * The anti-enumeration behaviour lives here rather than in the view. The
-   * action returns 404 for an unknown email, and surfacing that would let
-   * anyone test which addresses are registered, so every 4xx reports success
-   * — "if an account exists, we sent you a link". Only a genuine 5xx is an
-   * error. Keeping that in the store means a second caller cannot
-   * accidentally reintroduce the oracle by handling the status itself.
+   * The action gives every well-formed address the same 200, whether or not
+   * an account has it (SendPasswordResetEmailAction), so the answer cannot
+   * be used to find out which addresses are registered. This used to report
+   * success for every 4xx as well, from when the action answered 404 for an
+   * unknown address. That hid the two refusals a visitor needs to hear: an
+   * address the server will not take (422), and too many requests (429).
+   * Both said "we've sent a password reset link" while nothing was sent.
+   *
+   * A 404 still reads as sent. Neither refusal depends on whether an account
+   * exists: the first is the address's format, the second counts requests
+   * from one place.
    */
   async function requestPasswordReset(email: string): Promise<{ ok: boolean, message?: string }> {
     try {
@@ -710,10 +715,27 @@ defineStore('auth', () => {
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
         body: JSON.stringify({ email }),
       })
-      const body = await res.json().catch(() => ({})) as { message?: string }
-      if (!res.ok && res.status >= 500)
-        return { ok: false, message: body?.message || 'Could not send reset link' }
-      return { ok: true }
+      const body = await res.json().catch(() => ({})) as {
+        message?: string
+        errors?: Record<string, string[] | string>
+        retryAfter?: number
+      }
+      if (res.ok || res.status === 404)
+        return { ok: true }
+      if (res.status === 429) {
+        const minutes = Math.ceil(Number(body?.retryAfter ?? res.headers.get('retry-after')) / 60)
+        return {
+          ok: false,
+          message: Number.isFinite(minutes) && minutes > 0
+            ? `Too many reset requests. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`
+            : 'Too many reset requests. Try again in a few minutes.',
+        }
+      }
+      if (res.status === 422) {
+        const field = body?.errors?.email
+        return { ok: false, message: (Array.isArray(field) ? field[0] : field) || 'Enter a valid email address.' }
+      }
+      return { ok: false, message: body?.message || 'Could not send reset link' }
     }
     catch (err) {
       return { ok: false, message: err instanceof Error ? err.message : 'Network error' }

@@ -5,13 +5,18 @@ not call `fetch`. A component asks a store for data or hands it an action, and
 the store owns the URL, the headers, the error shape and the retry/401
 behaviour.
 
-That rule is load-bearing rather than stylistic — the anti-enumeration
+That rule is load-bearing rather than stylistic, and the anti-enumeration
 behaviour on password reset is a good example. `/api/auth/password/forgot`
-answers 404 for an unknown address, and something has to decide that a 4xx
-still means *"if an account exists, we sent you a link"*. While that decision
-lived in the view, a second caller handling the status itself would have
-reintroduced the oracle. In `auth.requestPasswordReset` it cannot: the store
-never reports the difference to anyone.
+once answered 404 for an unknown address, and something had to decide that a
+4xx still meant *"if an account exists, we sent you a link"*. While that
+decision lived in the view, a second caller handling the status itself would
+have reintroduced the oracle. In `auth.requestPasswordReset` it cannot.
+
+The action now gives every well-formed address the same 200, so the store
+reads only two refusals, and neither depends on whether an account exists:
+422 for an address the server will not take, and 429 for too many requests.
+Reporting every 4xx as sent had hidden both behind "we've sent a password
+reset link" when nothing was sent. A 404 still reads as sent.
 
 ## Why not `useQuery` / `useMutation`
 
