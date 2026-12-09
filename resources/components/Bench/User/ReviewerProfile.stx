@@ -207,7 +207,13 @@
                   class="inline-flex gap-1 items-center px-2 py-0.5 font-medium text-emerald-200 text-xs bg-emerald-500/20 ring-1 ring-emerald-400/40 rounded-full"
                   x-title="credentialLabel"
                 >
-                  <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" class="text-emerald-300">
+                  <svg
+                    viewBox="0 0 16 16"
+                    width="12"
+                    height="12"
+                    fill="currentColor"
+                    class="text-emerald-300"
+                  >
                     <path d="M8 0a8 8 0 1 0 0 16A8 8 0 0 0 8 0Zm3.97 5.97a.75.75 0 0 1 0 1.06l-4.5 4.5a.75.75 0 0 1-1.06 0l-2-2a.75.75 0 1 1 1.06-1.06L7 9.94l3.97-3.97a.75.75 0 0 1 1.06 0Z" />
                   </svg>
                   Verified
