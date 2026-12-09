@@ -33,7 +33,7 @@
     // useRoute is auto-imported; do not hand-import it.
     const fromRouter = Number(useRoute().params.id)
     if (Number.isFinite(fromRouter) && fromRouter > 0) return fromRouter
-    const m = window.location.pathname.match(/^\/article\/(\d+)\/edit/)
+    const m = useRoute().path.match(/^\/article\/(\d+)\/edit/)
     return m ? Number(m[1]) : 0
   }
 
@@ -100,24 +100,23 @@
       editRating.set(Number(row.rating ?? 0))
       ready.set(true)
 
-      // Seed the rich editor's editable element with the existing
-      // HTML. The editor mounts via its own MutationObserver, so the
-      // host is already in the DOM by the time this runs; we push
-      // content imperatively because data-no-draft skipped the
-      // localStorage restore that would otherwise hydrate it.
-      Promise.resolve().then(() => {
-        const wrapper = document.querySelector('[data-edit-richtext-host]') as HTMLElement | null
-        const host = wrapper?.querySelector('[data-richtext-host]') as HTMLElement | null
-        const editor = host && (host as any).__richtextEditor
-        const editable = host?.querySelector('.medium-editor-element') as HTMLElement | null
-        const initialHtml = String((row as any).content ?? '')
-        if (editor && typeof editor.setContent === 'function')
-          editor.setContent(initialHtml)
-        else if (editable)
-          editable.innerHTML = initialHtml
-      })
+      // Seed the rich editor with the existing HTML. data-no-draft
+      // skipped the localStorage restore that would otherwise fill it.
+      editorSeed.set(String((row as any).content ?? ''))
     }
   }
+
+  // HTML waiting for the rich editor. The row can load before or after the
+  // editor mounts, so this effect puts it in once both are there.
+  const richtextStore = useStore('richtext')
+  const editorSeed = state<string | null>(null)
+  effect(() => {
+    const editor = richtextStore.editor()
+    const seed = editorSeed()
+    if (!editor?.isMounted() || seed === null) return
+    editorSeed.set(null)
+    editor.setContent(seed)
+  })
 
   onMount(() => {
     if (reviewId <= 0) {
@@ -232,14 +231,13 @@
           {{-- Rich-text editor. The wrapper carries data-no-draft so
               the editor's mount logic skips the localStorage compose
               draft restore (otherwise an article edit would clobber
-              an in-progress new-review draft). data-edit-richtext-host
-              is the selector enforceOwnership() uses to seed the
-              existing HTML once the row has loaded. (No backticks in
-              this comment — stx's script-merge would leak it to the
-              DOM; see feedback_stx_backtick_in_html_comment.) --}}
+              an in-progress new-review draft). Once the row has loaded,
+              enforceOwnership() seeds the existing HTML through the
+              editor's handle in the richtext store.
+              (No backticks in this comment: stx's script-merge would
+              leak it to the DOM; see feedback_stx_backtick_in_html_comment.) --}}
           <div
             data-no-draft
-            data-edit-richtext-host
             class="overflow-hidden mt-1 border rounded-md focus-within:border-gray-900 focus-within:ring-2 focus-within:ring-gray-200 shadow-sm transition-colors"
             x-class="contentError() ? 'border-red-500 ring-1 ring-red-300' : 'border-gray-300'"
             @richtext-change="editContent.set($event.detail.html); contentError.set(false)"

@@ -57,13 +57,14 @@
   //   2. /review?judgeId=… — legacy entry points
   //   3. /review           — no id, show the search step
   //
-  // Read from `window.location`, never `window.stx._rp`: _rp is unset on a
-  // hard reload, so a route-param read silently resolves nothing there.
+  // Read from the URL through useRoute(), never `window.stx._rp`: _rp is
+  // unset on a hard reload, so a route-param read silently resolves nothing
+  // there.
   function resolveReviewPathJudgeId(): number {
-    if (typeof window === 'undefined') return 0
-    const m = window.location.pathname.match(/^\/review\/(\d+)\b/)
+    const route = useRoute()
+    const m = route.path.match(/^\/review\/(\d+)\b/)
     if (m) return Number(m[1])
-    const q = new URLSearchParams(window.location.search).get('judgeId')
+    const q = route.query.judgeId
     return q && /^\d+$/.test(q) ? Number(q) : 0
   }
 
@@ -132,6 +133,35 @@
   // the next mount of the editor doesn't restore the just-submitted
   // content.
   const composeDraft = useLocalStorage<string>('bench-review:compose-draft', '')
+
+  // The text a reader would see in the editor's HTML: tags dropped, and
+  // the entity innerHTML writes for a non-breaking space read as a space.
+  function visibleTextOf(html: string): string {
+    return html
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/&(nbsp|#160|#xa0);/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+  }
+
+  // The rich editor, reached through the richtext store. editorSeed holds a
+  // server-side draft until the editor is there to show it: the draft can
+  // arrive before or after the editor mounts.
+  const richtextStore = useStore('richtext')
+  const editorSeed = state<string | null>(null)
+  effect(() => {
+    const editor = richtextStore.editor()
+    if (!editor?.isMounted()) return
+    const seed = editorSeed()
+    if (seed !== null) {
+      editorSeed.set(null)
+      editor.setContent(seed)
+    }
+    // With the judge in the URL the editor mounts, and reports the draft it
+    // restored, before this form is listening for @richtext-change. Read
+    // what it holds now that it is here.
+    reviewContent.set(editor.html())
+  })
 
   function getRatingText(value: StarRating): string {
     switch (value) {
@@ -313,24 +343,16 @@
 
       const title = reviewTitle().trim()
 
-      // Read editor content from the DOM, not the signal. The
-      // ts-medium-editor editor.subscribe('editableInput', …) hook
-      // doesn't fire on this build, so the @richtext-change ->
-      // reviewContent.set() chain never updates. The contenteditable's
-      // innerHTML is the ground truth.
-      const editable = document.querySelector('[data-richtext-host] .medium-editor-element') as HTMLElement | null
-      let content = (editable?.innerHTML || '').trim()
-      // Fall back to the signal only when the editor node isn't mounted.
-      if (!editable && !content) content = reviewContent().trim()
+      // The editor reports every change through @richtext-change (it
+      // listens to the editable's own input and blur, and clicking Submit
+      // blurs it first), so reviewContent is what the editor shows.
+      let content = reviewContent().trim()
       // EMPTINESS IS DECIDED BY VISIBLE TEXT, not the HTML string. An
       // "empty" rich-text editor still carries wrapper markup (<p></p>,
-      // <p><br></p>, &nbsp;) that is a non-empty string — the old
+      // <p><br></p>, &nbsp;) that is a non-empty string. The old
       // `content === '<p><br></p>'` check only caught one shape, so a
-      // blank body slipped through and submitted. Strip tags + nbsp and
-      // check the actual text.
-      const visibleText = (editable?.textContent ?? content.replace(/<[^>]*>/g, ' '))
-        .replace(/[ \s]+/g, ' ')
-        .trim()
+      // blank body slipped through and submitted.
+      const visibleText = visibleTextOf(content)
       const overall = rating()
 
       // Validate EVERY required field up front and flag them ALL at once,
@@ -417,9 +439,15 @@
     // Content: only restore from server if the localStorage copy is
     // empty too. The RichTextEditor restores its own localStorage on
     // mount; we don't want to race that.
-    if (!reviewContent().trim() && !composeDraft() && d.content) {
+    // Visible text, not the raw HTML: an editor (or local draft) holding
+    // only an empty paragraph has nothing for the server copy to lose to.
+    if (!visibleTextOf(reviewContent()) && !visibleTextOf(composeDraft() || '') && d.content) {
       composeDraft.set(d.content)
       reviewContent.set(d.content)
+      // The editor read the empty local draft when it mounted, so the
+      // server copy has to be put into it, or the form would hold content
+      // the editor does not show.
+      editorSeed.set(d.content)
     }
   }
 
@@ -665,7 +693,6 @@
           class="mt-2 border shadow-sm transition-colors"
           x-class="contentError() ? 'border-red-500 ring-2 ring-red-300' : 'border-gray-200 focus-within:border-gray-900 focus-within:ring-2 focus-within:ring-gray-200'"
           @richtext-change="reviewContent.set($event.detail.html); contentError.set(false)"
-          @input="reviewContent.set($event.target.innerHTML || ''); contentError.set(false)"
         >
           @include('Bench/RichTextEditor')
         </div>

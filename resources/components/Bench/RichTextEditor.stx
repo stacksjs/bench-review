@@ -278,11 +278,18 @@
     })
   }
 
-  function mountRichTextHost(host: HTMLElement): void {
-    // Idempotency guard — MutationObserver below can fire multiple times
-    // for the same host (attribute changes, child additions); don't
-    // re-instantiate.
-    if (host.__richtextMounted) return
+  // The library builds its toolbar at runtime, so no ref can name it: ask
+  // the toolbar extension for its element instead.
+  function toolbarOf(editor: any): HTMLElement | null {
+    return editor?.getExtensionByName?.('toolbar')?.getToolbarElement?.() ?? null
+  }
+
+  // Returns the handle the including form reaches this editor through (see
+  // resources/stores/richtext.ts), or null when the host already has one.
+  function mountRichTextHost(host: HTMLElement, editable: HTMLElement): { setContent: (html: string) => void, html: () => string, isMounted: () => boolean } | null {
+    // Idempotency guard: onMount can run twice for one host, and a second
+    // MediumEditor on the same element would double every toolbar.
+    if (host.__richtextMounted) return null
     host.__richtextMounted = true
 
     // `data-no-draft` opts out of the localStorage compose-draft
@@ -305,19 +312,14 @@
     // makes it survive style-precedence weirdness from main.css resets.
     host.style.position = 'relative'
 
-    const editable = document.createElement('div')
-    editable.className = 'medium-editor-element'
-    editable.style.cssText = 'min-height: 200px; padding: 0.5rem 0.75rem; outline: none;'
-    host.appendChild(editable)
-
     const placeholderText = host.getAttribute('data-placeholder') || 'Tell your story…'
 
     // Restore prior draft BEFORE constructing the editor — once
     // MediumEditor takes over the element, setting innerHTML through
     // its own API would fire a spurious `editableInput` event.
     // Skipped when the host opts out via `data-no-draft` (article-
-    // edit flow seeds content imperatively after mount via
-    // `host.__richtextEditor.setContent(html)`).
+    // edit flow seeds content after mount through the handle this
+    // editor puts in the richtext store).
     if (!noDraft && composeDraft()) editable.innerHTML = composeDraft()
 
     const editor = new MediumEditor(editable, {
@@ -359,11 +361,9 @@
       tables: true,
     })
 
-    host.__richtextEditor = editor
-
-    // Name the editable, and say what it is. MediumEditor creates this div
-    // at runtime, so nothing in the template can carry an id for a
-    // `label for=` to point at — a caller instead marks an ancestor with
+    // Name the editable, and say what it is. It is a div, which a
+    // `label for=` cannot name, and its visible label lives in the
+    // including form: a caller instead marks an ancestor with
     // `data-richtext-label="<id of the visible label>"` and we wire
     // aria-labelledby here. Without it a screen reader reaches an unnamed
     // editing region and announces nothing about what it is for
@@ -388,13 +388,13 @@
     // and its buttons exist in the DOM. We also re-apply on the next
     // animation frame as a safety net for the (rare) case where
     // MediumEditor lazily adds buttons after init.
-    applyToolbarIcons(host.querySelector('.medium-editor-toolbar'))
-    attachCaretFixHandlers(host.querySelector('.medium-editor-toolbar'), editable)
-    attachBlockFormatHandlers(host.querySelector('.medium-editor-toolbar'), editable)
+    applyToolbarIcons(toolbarOf(editor))
+    attachCaretFixHandlers(toolbarOf(editor), editable)
+    attachBlockFormatHandlers(toolbarOf(editor), editable)
     requestAnimationFrame(() => {
-      applyToolbarIcons(host.querySelector('.medium-editor-toolbar'))
-      attachCaretFixHandlers(host.querySelector('.medium-editor-toolbar'), editable)
-      attachBlockFormatHandlers(host.querySelector('.medium-editor-toolbar'), editable)
+      applyToolbarIcons(toolbarOf(editor))
+      attachCaretFixHandlers(toolbarOf(editor), editable)
+      attachBlockFormatHandlers(toolbarOf(editor), editable)
     })
 
     // Keyboard shortcuts (⌘B / ⌘I / ⌘U) bypass the toolbar buttons
@@ -413,7 +413,7 @@
         if (!sel || sel.rangeCount === 0) return
         const range = sel.getRangeAt(0)
         if (!range.collapsed) return
-        const btn = host.querySelector(`.medium-editor-toolbar button[data-action="${action}"]`)
+        const btn = toolbarOf(editor)?.querySelector(`button[data-action="${action}"]`)
         let isOn = false
         try { isOn = document.queryCommandState(cmd) }
         catch { isOn = false }
@@ -483,51 +483,51 @@
         detail: { html: composeDraft() },
       }))
     }
+
+    // What the including form gets. setContent ends with a change event,
+    // so the form's own copy of the content follows what the editor shows.
+    return {
+      setContent(html: string): void {
+        if (typeof editor.setContent === 'function') editor.setContent(html)
+        else editable.innerHTML = html
+        emitChange()
+      },
+      html: () => editable.innerHTML || '',
+      isMounted: () => editable.isConnected,
+    }
   }
 
-  function mountAll(): void {
-    document.querySelectorAll('[data-richtext-host]').forEach(mountRichTextHost)
-  }
-
-  // Initial sweep on script run. The client script is injected at
-  // end-of-body so the host div is guaranteed to be in the DOM by now.
-  mountAll()
-
-  // Re-sweep on DOM mutations so hosts that appear inside a toggled
-  // `:if` block (e.g. only render once the user has picked a judge)
-  // still get an editor. Scoped to body subtree, but the
-  // `__richtextMounted` guard makes redundant calls a no-op.
-  const observer = new MutationObserver((mutations) => {
-    for (const m of mutations) {
-      for (const node of m.addedNodes) {
-        if (node.nodeType !== 1) continue
-        if (node.matches && node.matches('[data-richtext-host]')) {
-          mountRichTextHost(node)
-        }
-        else if (node.querySelectorAll) {
-          node.querySelectorAll('[data-richtext-host]').forEach(mountRichTextHost)
-        }
-      }
+  // The host and the editable come from the template below. stx hydrates
+  // this component when its markup is in the page, including when an
+  // including form shows it later through :if (once a judge is picked),
+  // so there is nothing to watch for.
+  const richtextStore = useStore('richtext')
+  const richtextHost = useRef('richtext-host')
+  const richtextEditable = useRef('richtext-editable')
+  onMount(() => {
+    const host = richtextHost.value as HTMLElement | null
+    const editable = richtextEditable.value as HTMLElement | null
+    const handle = host && editable ? mountRichTextHost(host, editable) : null
+    if (!handle) return
+    richtextStore.editor.set(handle)
+    // Returned, so stx runs it when this component is destroyed: the form on
+    // the next page must not reach an editor that has left.
+    return () => {
+      if (richtextStore.editor() === handle) richtextStore.editor.set(null)
     }
   })
-  observer.observe(document.body, { childList: true, subtree: true })
-
-  // Disconnect on unmount. This scope script is stamped data-stx-run="always",
-  // so stx-router re-executes it on every SPA navigation — without this, each
-  // navigation left another document-wide childList+subtree observer attached,
-  // and every one of them re-ran this callback for every DOM mutation on the
-  // page for the rest of the session.
-  onUnmounted(() => observer.disconnect())
 </script>
 
-{{-- Plain div host (NOT a custom element) — stx's component resolver
+{{-- Plain div host (NOT a custom element): stx's component resolver
     intercepts hyphenated tags at parse time, so `<rich-text-editor>`
-    would 404 looking for `rich-text-editor.stx`. The `data-richtext-host`
-    attribute is the marker the script uses to find this. --}}
+    would 404 looking for `rich-text-editor.stx`. The styles below key off
+    `data-richtext-host`; the script reaches both elements through refs. --}}
 <div
+  ref="richtext-host"
   data-richtext-host
   data-placeholder="Share your experience. Type / for blocks, or just start writing…"
   class="block">
+  <div ref="richtext-editable" class="px-3 py-2 min-h-[200px] outline-none medium-editor-element"></div>
 </div>
 
 @push('styles')
@@ -556,8 +556,8 @@
 
 /* Surgical override of medium-editor.css chrome that conflicts with
  * the outer wrapper's `ring-1 focus-within:ring-2` styling. Leaves
- * padding/min-height/font/color alone — those are owned by inline
- * style on the editable div (or inherit from the wrapper). */
+ * padding/min-height/font/color alone: those are owned by the utility
+ * classes on the editable div (or inherit from the wrapper). */
 .medium-editor-element {
   outline: none;
   margin: 0;
