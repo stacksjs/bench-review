@@ -35,7 +35,13 @@
   <ul role="list" class="mt-8 divide-gray-100 divide-y">
     <li :for="judge in courtJudges" class="flex items-center justify-between py-5">
         <StxLink x-to="`/judges/${judge.id}/profile`" class="flex flex-1 gap-x-4 items-center min-w-0">
-          <img alt="Judge" src="/images/avatars/default-user.svg" class="object-cover flex-none h-12 w-12 rounded-full grayscale filter" x-src="judge.photo || '/images/avatars/default-user.svg'" x-alt="judge.name || 'Judge'">
+          <img
+            alt="Judge"
+            src="/images/avatars/default-user.svg"
+            class="object-cover flex-none h-12 w-12 rounded-full grayscale filter"
+            x-src="judge.photo || '/images/avatars/default-user.svg'"
+            x-alt="judge.name || 'Judge'"
+          >
           <div class="flex-auto min-w-0">
             <p class="font-semibold text-gray-900 text-sm hover:underline">{{ judge.name }}</p>
             <p class="mt-0.5 text-gray-500 text-xs truncate">{{ judge.department }}</p>
@@ -43,7 +49,12 @@
         </StxLink>
         <div class="flex gap-x-4 items-center sm:gap-x-6">
           <div class="hidden sm:flex sm:items-center">
-            <Icon :for="star in stars" name="heroicons:star-solid" size="16" x-class="star <= judge.rating ? 'text-amber-400' : 'text-gray-300'" />
+            <Icon
+              :for="star in stars"
+              name="heroicons:star-solid"
+              size="16"
+              x-class="star <= judge.rating ? 'text-amber-400' : 'text-gray-300'"
+            />
             <span class="ml-2 text-gray-500 text-xs">{{ judge.reviewCount }}</span>
           </div>
           <StxLink x-to="`/judges/${judge.id}/profile`" class="font-semibold text-gray-700 text-sm hover:text-gray-900">
