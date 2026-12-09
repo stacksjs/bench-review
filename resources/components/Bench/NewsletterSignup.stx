@@ -95,9 +95,19 @@
 
     {{-- Both of these start false, so they ship hidden rather than painting
         before anyone has done anything. --}}
-    <p :show="showDone" style="display:none" role="status" class="text-emerald-300 text-sm">
+    <p
+      :show="showDone"
+      style="display:none"
+      role="status"
+      class="text-emerald-300 text-sm"
+    >
       You are on the list — the next digest goes out Tuesday.
     </p>
-    <p :show="showError" style="display:none" role="alert" class="mt-2 text-red-300 text-sm">{{ errorText }}</p>
+    <p
+      :show="showError"
+      style="display:none"
+      role="alert"
+      class="mt-2 text-red-300 text-sm"
+    >{{ errorText }}</p>
   </div>
 </div>
