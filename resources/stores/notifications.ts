@@ -138,24 +138,24 @@ defineStore('notifications', () => {
   // Coming back to a tab that sat hidden should show current state, not
   // whatever was true when it was backgrounded. Refresh immediately and
   // restart the clock so the next poll is a full interval away.
-  if (typeof document !== 'undefined') {
-    document.addEventListener('visibilitychange', () => {
-      if (!polling || document.hidden) return
-      if (pollTimer) clearTimeout(pollTimer)
-      void pollTick()
-    })
+  //
+  // BenchHeader, which starts and stops the polling, calls this when the page
+  // becomes visible. The listener lives there, not here: stx removes a
+  // listener with the component that added it, and a store is not one.
+  function pollNow(): void {
+    if (!polling || document.hidden) return
+    if (pollTimer) clearTimeout(pollTimer)
+    void pollTick()
   }
 
-  // Cross-store refresh trigger. Whenever the auth store fires the
-  // expired event (logout, 401 bounce), drop the local state so a
-  // re-login starts fresh. Also stop polling so we're not hammering
-  // the server with 401s.
-  if (typeof window !== 'undefined') {
-    document.addEventListener('auth:expired', () => {
-      items.set([])
-      unreadCount.set(0)
-      stopPolling()
-    })
+  // Nobody is signed in: drop what the bell showed, so whoever signs in next
+  // on this page never sees it, and stop polling a server that would answer
+  // 401. BenchHeader calls this whenever the auth store has no user: after a
+  // sign-out, and when a session has ended.
+  function clear(): void {
+    stopPolling()
+    items.set([])
+    unreadCount.set(0)
   }
 
   return {
@@ -170,5 +170,7 @@ defineStore('notifications', () => {
     markAllRead,
     startPolling,
     stopPolling,
+    pollNow,
+    clear,
   }
 })

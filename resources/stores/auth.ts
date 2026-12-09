@@ -157,6 +157,15 @@ function sessionEndFrom(expiresIn: unknown): number | undefined {
  */
 let pageShowsSignedIn: () => boolean = () => false
 
+/**
+ * Drops who the page shows as signed in, and what it held for them. The store
+ * below fills this in and signOutAndRedirect calls it, so nothing still bound
+ * to `user` shows an ended session while the page is on its way to /login.
+ * State kept elsewhere for the signed-in visitor follows `user` from there:
+ * BenchHeader empties the notifications store whenever nobody is signed in.
+ */
+let dropSignedIn: () => void = () => {}
+
 function clearAuthCookies(): void {
   if (typeof document === 'undefined') return
   // Only the USER cookie — it is a non-credential UI mirror, so it stays
@@ -216,8 +225,7 @@ function signOutAndRedirect(): void {
   signingOut = true
   sessionEpoch++
   clearAuthCookies()
-  if (typeof document !== 'undefined')
-    document.dispatchEvent(new CustomEvent('auth:expired', { bubbles: true }))
+  dropSignedIn()
   if (typeof window !== 'undefined') {
     // Bounce back to whichever login surface the user came from.
     // An admin whose session expires mid-action lands at /admin/login;
@@ -349,16 +357,13 @@ defineStore('auth', () => {
     catch {
       // Private-mode browsers or corrupted JSON — drop silently.
     }
+  }
 
-    // Drop in-memory state the moment apiFetch detects an expired or
-    // invalidated token. apiFetch already clears the cookies + bounces
-    // to /login; this listener keeps the signals in lock-step so any
-    // component still bound to `user` doesn't render a stale session
-    // while the navigation is in flight.
-    document.addEventListener('auth:expired', () => {
-      user.set(null)
-      notifications.set([])
-    })
+  // What signOutAndRedirect calls once apiFetch finds the session has ended.
+  // It has already cleared the user cookie and is sending the page to /login.
+  dropSignedIn = () => {
+    user.set(null)
+    notifications.set([])
   }
 
   // Internal: note who just signed in, in state and the user cookie. The

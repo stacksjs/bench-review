@@ -154,12 +154,19 @@
     return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
   }
 
-  // Start polling when authenticated. The store guards re-starts so
+  // Poll while someone is signed in. The store guards re-starts so
   // the effect can fire on every nav without spinning up duplicates.
+  // With nobody signed in, after a sign-out or once a session has ended,
+  // the store drops the list it held and stops.
   effect(() => {
     if (auth.isAuthenticated()) notifications.startPolling()
-    else notifications.stopPolling()
+    else notifications.clear()
   })
+
+  // A tab coming back into view catches up at once instead of waiting out the
+  // poll. visibilitychange bubbles from the document up to the window, where
+  // useEventListener listens, and it removes the listener with the header.
+  useEventListener('visibilitychange', () => notifications.pollNow())
 
   // `auth.isAuthenticated` is a derived signal that reads `user()`, which the
   // auth store's session check keeps in line with the server. Capturing it
