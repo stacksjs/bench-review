@@ -18,12 +18,12 @@
   const submitError = state<string>('')
   const submitAttempted = state<boolean>(false)
 
-  // Element refs for focusing the first invalid field on submit —
-  // composable refs instead of document.getElementById (CLAUDE.md bans
-  // bare document.* in stx scripts).
-  const nameFieldRef = useRef('contact-name-field')
-  const emailFieldRef = useRef('contact-email-field')
-  const messageFieldRef = useRef('contact-message-field')
+  // The fields, for focusing the first invalid one on submit. A view's refs
+  // never reach useRef (stx collects $refs for components only), so these
+  // are the signals that stx fills from the same-named refs.
+  const nameField = state<HTMLElement | null>(null)
+  const emailField = state<HTMLElement | null>(null)
+  const messageField = state<HTMLElement | null>(null)
 
   async function submit(): Promise<void> {
     if (loading()) return
@@ -33,8 +33,8 @@
       const msg = 'Please fill in your name, email, and message.'
       submitError.set(msg)
       toast.error('Message not sent', msg)
-      const target = !contactName().trim() ? nameFieldRef : !contactEmail().trim() ? emailFieldRef : messageFieldRef
-      target.value?.focus()
+      const target = !contactName().trim() ? nameField : !contactEmail().trim() ? emailField : messageField
+      target()?.focus()
       return
     }
     loading.set(true)
@@ -105,7 +105,7 @@
                   x-model="contactName"
                   type="text"
                   id="name"
-                  ref="contact-name-field"
+                  ref="nameField"
                   required
                   @focus="submitAttempted.set(false)"
                   class="block px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 rounded-lg focus:outline focus:outline-2 focus:outline-gray-900 -outline-offset-1 focus:-outline-offset-2"
@@ -121,7 +121,7 @@
                   x-model="contactEmail"
                   type="email"
                   id="contact-email"
-                  ref="contact-email-field"
+                  ref="emailField"
                   required
                   @focus="submitAttempted.set(false)"
                   class="block px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 rounded-lg focus:outline focus:outline-2 focus:outline-gray-900 -outline-offset-1 focus:-outline-offset-2"
@@ -154,7 +154,7 @@
                 <textarea
                   x-model="contactMessage"
                   id="message"
-                  ref="contact-message-field"
+                  ref="messageField"
                   rows="5"
                   required
                   @focus="submitAttempted.set(false)"

@@ -31,6 +31,10 @@
   // when the Terms are what you are relying on.
   const acceptedTerms = state<boolean>(false)
   const termsError = state<boolean>(false)
+  // The password input, focused when the passwords are refused. A view's
+  // refs never reach useRef (stx collects $refs for components only), so
+  // this is the signal that stx fills from the same-named ref.
+  const passwordField = state<HTMLElement | null>(null)
 
   async function submit(): Promise<void> {
     loading.set(true)
@@ -47,16 +51,18 @@
       passwordError.set(true)
       confirmError.set(true)
       toast.error('Password', 'Passwords do not match.')
-      document.getElementById('password')?.focus()
       loading.set(false)
+      // After loading clears: a disabled input cannot take focus.
+      passwordField()?.focus()
       return
     }
     if (password().length < 8) {
       submitError.set('Password must be at least 8 characters.')
       passwordError.set(true)
       toast.error('Password', 'Password must be at least 8 characters.')
-      document.getElementById('password')?.focus()
       loading.set(false)
+      // After loading clears: a disabled input cannot take focus.
+      passwordField()?.focus()
       return
     }
 
@@ -130,6 +136,7 @@
               type="password"
               name="password"
               id="password"
+              ref="passwordField"
               autocomplete="new-password"
               required
               x-disabled="loading"
