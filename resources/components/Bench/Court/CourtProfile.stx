@@ -123,10 +123,12 @@
   // creates them.
   let mapInstance: any = null
   let markerInstance: any = null
+  // The element Leaflet draws the map into.
+  const courtMap = useRef('court-map')
 
   function mountOrUpdateMap(c: any): void {
     if (typeof window === 'undefined') return
-    const host = document.querySelector('[data-court-map]') as HTMLElement | null
+    const host = courtMap.value as HTMLElement | null
     if (!host) return
     const lat = Number(c?.latitude)
     const lng = Number(c?.longitude)
@@ -242,7 +244,7 @@
         renders when the row has no lat/lng (rare for the curated US
         courthouses; common for factory-seeded filler rows). --}}
     <div
-      data-court-map
+      ref="court-map"
       class="overflow-hidden mt-4 h-64 w-full bg-gray-100 rounded-lg"
       x-show="hasCoords()"
     ></div>

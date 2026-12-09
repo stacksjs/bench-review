@@ -20,6 +20,16 @@
   const newPassword = state<string>('')
   const confirmPassword = state<string>('')
 
+  // The inputs a refused save focuses, and the link the data export is
+  // saved through.
+  const fullNameField = useRef('settings-full-name-field')
+  const credentialTypeField = useRef('settings-cred-type-field')
+  const credentialStateField = useRef('settings-cred-state-field')
+  const currentPasswordField = useRef('settings-current-password-field')
+  const newPasswordField = useRef('settings-new-password-field')
+  const confirmPasswordField = useRef('settings-confirm-password-field')
+  const exportLink = useRef('settings-export-link')
+
   // Credential claim form (bench-review#37). Pre-filled from
   // authStore.user() if the user has a claim already; otherwise
   // empty. Submitting kicks the claim back to the admin queue —
@@ -192,7 +202,7 @@
       saveError.set('Name is required.')
       nameError.set(true)
       toast.error('Profile', 'Name is required.')
-      document.getElementById('full-name')?.focus()
+      fullNameField.value?.focus()
       return
     }
     try {
@@ -231,7 +241,7 @@
       credentialError.set('Pick a credential type.')
       credTypeError.set(true)
       toast.error('Verified credentials', 'Pick a credential type.')
-      document.getElementById('cred-type')?.focus()
+      credentialTypeField.value?.focus()
       return
     }
     if (!credentialState()) {
@@ -239,7 +249,7 @@
       credentialError.set('Pick a state (or FEDERAL).')
       credStateError.set(true)
       toast.error('Verified credentials', 'Pick a state (or FEDERAL).')
-      document.getElementById('cred-state')?.focus()
+      credentialStateField.value?.focus()
       return
     }
     credentialStatus.set('saving')
@@ -278,7 +288,7 @@
       pwError.set('Enter your current password.')
       currentPasswordError.set(true)
       toast.error('Password', 'Enter your current password.')
-      document.getElementById('current-password')?.focus()
+      currentPasswordField.value?.focus()
       return
     }
     if (newPassword().length < 8) {
@@ -286,7 +296,7 @@
       pwError.set('Password must be at least 8 characters.')
       newPasswordError.set(true)
       toast.error('Password', 'Password must be at least 8 characters.')
-      document.getElementById('new-password')?.focus()
+      newPasswordField.value?.focus()
       return
     }
     if (newPassword() !== confirmPassword()) {
@@ -295,7 +305,7 @@
       newPasswordError.set(true)
       confirmPasswordError.set(true)
       toast.error('Password', 'Passwords do not match.')
-      document.getElementById('confirm-password')?.focus()
+      confirmPasswordField.value?.focus()
       return
     }
     pwStatus.set('saving')
@@ -340,10 +350,11 @@
       if (!res.ok || !data) return
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
       const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = 'bench-review-data.json'
-      a.click()
+      const link = exportLink.value as HTMLAnchorElement | null
+      if (link) {
+        link.href = url
+        link.click()
+      }
       URL.revokeObjectURL(url)
     }
     finally {
@@ -431,6 +442,7 @@
             <input
               type="text"
               id="full-name"
+              ref="settings-full-name-field"
               x-model="fullName"
               autocomplete="name"
               @focus="nameError.set(false)"
@@ -485,6 +497,7 @@
           <input
             type="password"
             id="current-password"
+            ref="settings-current-password-field"
             x-model="currentPassword"
             autocomplete="current-password"
             @focus="currentPasswordError.set(false)"
@@ -499,6 +512,7 @@
             <input
               type="password"
               id="new-password"
+              ref="settings-new-password-field"
               x-model="newPassword"
               autocomplete="new-password"
               @focus="newPasswordError.set(false)"
@@ -513,6 +527,7 @@
             <input
               type="password"
               id="confirm-password"
+              ref="settings-confirm-password-field"
               x-model="confirmPassword"
               autocomplete="new-password"
               @focus="confirmPasswordError.set(false)"
@@ -556,6 +571,7 @@
             <label for="cred-type" class="block font-medium text-gray-900 text-sm">Role</label>
             <select
               id="cred-type"
+              ref="settings-cred-type-field"
               x-model="credentialType"
               x-disabled="credentialStatus === 'saving'"
               @focus="credTypeError.set(false)"
@@ -573,6 +589,7 @@
             <label for="cred-state" class="block font-medium text-gray-900 text-sm">Jurisdiction</label>
             <input
               id="cred-state"
+              ref="settings-cred-state-field"
               type="text"
               x-model="credentialState"
               x-disabled="credentialStatus === 'saving'"
@@ -689,6 +706,8 @@
           @click="exportData()"
           x-disabled="exporting"
           class="px-3 py-1.5 font-medium text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-200 rounded-md hover:border-gray-300 disabled:opacity-50 transition-colors">{{ exporting() ? 'Preparing…' : 'Export data' }}</button>
+        {{-- exportData() points this at the file it built, then clicks it. --}}
+        <a ref="settings-export-link" download="bench-review-data.json" class="hidden"></a>
       </div>
 
       {{-- Delete account --}}

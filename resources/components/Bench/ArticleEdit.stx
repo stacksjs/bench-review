@@ -53,6 +53,8 @@
   // Per-field validation flags drive the red-border / ring affordance
   // alongside the toast + banner. Reset at the top of saveEdit().
   const titleError = state<boolean>(false)
+  // The title input, focused when a title is refused.
+  const titleField = useRef('edit-title-field')
   const contentError = state<boolean>(false)
   const ratingError = state<boolean>(false)
 
@@ -146,7 +148,7 @@
       titleError.set(true)
       editError.set('Title must be at least 3 characters.')
       toast.error('Title', 'Title must be at least 3 characters.')
-      document.getElementById('edit-title')?.focus()
+      titleField.value?.focus()
       return
     }
     const content = editContent().trim()
@@ -215,6 +217,7 @@
           <label for="edit-title" class="block font-medium text-gray-900 text-sm">Title</label>
           <input
             id="edit-title"
+            ref="edit-title-field"
             type="text"
             x-model="editTitle"
             x-disabled="editSaving"

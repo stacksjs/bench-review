@@ -102,6 +102,11 @@
   // cleared when the user starts fixing that field. The toast is the
   // in-viewport feedback; these put the affordance ON the field.
   const titleError = state<boolean>(false)
+  // The title input, focused when the review is missing one. The stars come
+  // from a :for, so they cannot each carry a ref: the arrow keys focus a star
+  // by its position in the group instead.
+  const titleField = useRef('review-title-field')
+  const ratingStars = useRef('rating-stars')
   const contentError = state<boolean>(false)
   const ratingError = state<boolean>(false)
   // Clear the title error as the user fixes it — reactively off its
@@ -227,9 +232,9 @@
     // The tabindex has to rebind onto the new star before focus can land on
     // it, so this waits a tick rather than focusing synchronously.
     setTimeout(() => {
-      const el = document.getElementById(`rating-star-${next}`)
-      if (el)
-        el.focus()
+      const stars = Array.from(ratingStars.value?.children ?? [])
+        .filter(el => el.getAttribute('role') === 'radio') as HTMLElement[]
+      stars[next - 1]?.focus()
     }, 0)
   }
 
@@ -351,7 +356,7 @@
         submitError.set(msg)
         toast.error('Missing required fields', msg)
         // Jump to the first offending field for keyboard users.
-        if (!title) document.getElementById('title')?.focus()
+        if (!title) titleField.value?.focus()
         return
       }
 
@@ -581,6 +586,7 @@
             type="text"
             name="title"
             id="title"
+            ref="review-title-field"
             x-model="reviewTitle"
             x-disabled="!judge"
             placeholder="Brief summary of your experience"
@@ -606,6 +612,7 @@
         <div class="flex items-center mt-2 space-x-2">
           <div
             role="radiogroup"
+            ref="rating-stars"
             aria-labelledby="rating-label"
             class="flex items-center space-x-1 rounded-md"
             x-class="ratingError() ? 'ring-2 ring-red-300 ring-offset-2' : ''"

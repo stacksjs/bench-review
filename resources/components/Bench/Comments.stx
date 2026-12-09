@@ -51,6 +51,8 @@
   const commentSubmitting = state<boolean>(false)
   const commentError = state<string>('')
   const commentFieldError = state<boolean>(false)
+  // The comment box, focused when a comment is refused.
+  const commentField = useRef('comment-body-field')
   // Re-entry guard for per-row Delete (these buttons live in a :for, so a
   // signal-call-driven per-row visual would break the loop — guard in JS).
   const deletingId = state<number | null>(null)
@@ -129,7 +131,7 @@
       commentFieldError.set(true)
       commentError.set('Comment must be at least 5 characters.')
       toast.error('Comment', 'Comment must be at least 5 characters.')
-      document.getElementById('comment-body')?.focus()
+      commentField.value?.focus()
       return
     }
     commentSubmitting.set(true)
@@ -271,6 +273,7 @@
   <div :if="canCompose()" class="mt-5 p-4 bg-white border border-gray-200 rounded-lg">
     <textarea
       id="comment-body"
+      ref="comment-body-field"
       x-model="commentDraft"
       rows="3"
       aria-label="Add a comment"
