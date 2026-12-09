@@ -104,7 +104,13 @@ async function submit(): Promise<void> {
           thing for an unknown address and a wrong password, and splitting
           them here would hand back the enumeration oracle the web login
           deliberately does not have. --}}
-      <View :if="failure()" class="mt-4" :class="ui.card" accessibilityRole="alert" testID="login-error">
+      <View
+        :if="failure()"
+        class="mt-4"
+        :class="ui.card"
+        accessibilityRole="alert"
+        testID="login-error"
+      >
         <Text :class="ui.danger" :text="failure()" />
       </View>
 
@@ -120,7 +126,12 @@ async function submit(): Promise<void> {
         <Text class="font-semibold text-[17px] text-white" :text="busy() ? 'Signing in…' : 'Sign in'" />
       </Pressable>
 
-      <Text :if="already()" class="mt-4 mx-6 text-center" :class="ui.caption" text="You are already signed in on this phone." />
+      <Text
+        :if="already()"
+        class="mt-4 mx-6 text-center"
+        :class="ui.caption"
+        text="You are already signed in on this phone."
+      />
 
       <Text class="mb-12 mt-6 mx-8 text-center" :class="ui.caption" text="No account yet? You can create one on benchreview.org." />
     </ScrollView>
