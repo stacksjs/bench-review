@@ -56,17 +56,35 @@
   <div class="flex overflow-hidden relative items-center justify-center h-[100vh] w-full lg:w-1/2">
     <svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
       <defs>
-        <linearGradient id="a" x1="50%" x2="50%" y1="100%" y2="0%">
+        <linearGradient
+          id="a"
+          x1="50%"
+          x2="50%"
+          y1="100%"
+          y2="0%"
+        >
           <stop offset="0" stop-color="#76c3c3"/>
           <stop offset="1" stop-color="#183468"/>
         </linearGradient>
-        <linearGradient id="b" x1="100%" x2="0%" y1="50%" y2="50%">
+        <linearGradient
+          id="b"
+          x1="100%"
+          x2="0%"
+          y1="50%"
+          y2="50%"
+        >
           <stop offset="0" stop-color="#486587"/>
           <stop offset=".3323" stop-color="#183352"/>
           <stop offset=".6667" stop-color="#264a6e"/>
           <stop offset="1" stop-color="#183352"/>
         </linearGradient>
-        <linearGradient id="c" x1="49.87%" x2="48.5%" y1="3.62%" y2="100%">
+        <linearGradient
+          id="c"
+          x1="49.87%"
+          x2="48.5%"
+          y1="3.62%"
+          y2="100%"
+        >
           <stop offset="0" stop-color="#e0f2fa"/>
           <stop offset=".0898" stop-color="#89bed6"/>
           <stop offset=".3298" stop-color="#1e3c6e"/>
@@ -76,27 +94,91 @@
           <stop offset="0" stop-color="#b0ddf1"/>
           <stop offset="1" stop-color="#325c82"/>
         </linearGradient>
-        <linearGradient id="e" x1="49.87%" x2="49.87%" xlink:href="#d" y1="3.62%" y2="77.75%"/>
+        <linearGradient
+          id="e"
+          x1="49.87%"
+          x2="49.87%"
+          xlink:href="#d"
+          y1="3.62%"
+          y2="77.75%"
+        />
         <linearGradient id="f">
           <stop offset="0" stop-color="#1d3a6d"/>
           <stop offset="1" stop-color="#467994"/>
         </linearGradient>
-        <linearGradient id="g" x1="91.59%" x2="66.97%" xlink:href="#f" y1="5.89%" y2="100%"/>
-        <linearGradient id="h" x1="97.27%" x2="52.53%" xlink:href="#f" y1="6.88%" y2="100%"/>
-        <linearGradient id="i" x1="82.73%" x2="41.46%" xlink:href="#f" y1="41.06%" y2="167.23%"/>
-        <linearGradient id="j" x1="49.87%" x2="49.87%" xlink:href="#d" y1="3.62%" y2="100.77%"/>
-        <linearGradient id="k" x1="100%" x2="72.45%" xlink:href="#f" y1="0%" y2="85.2%"/>
-        <linearGradient id="l" x1="100%" x2="62.1%" y1="0%" y2="68.86%">
+        <linearGradient
+          id="g"
+          x1="91.59%"
+          x2="66.97%"
+          xlink:href="#f"
+          y1="5.89%"
+          y2="100%"
+        />
+        <linearGradient
+          id="h"
+          x1="97.27%"
+          x2="52.53%"
+          xlink:href="#f"
+          y1="6.88%"
+          y2="100%"
+        />
+        <linearGradient
+          id="i"
+          x1="82.73%"
+          x2="41.46%"
+          xlink:href="#f"
+          y1="41.06%"
+          y2="167.23%"
+        />
+        <linearGradient
+          id="j"
+          x1="49.87%"
+          x2="49.87%"
+          xlink:href="#d"
+          y1="3.62%"
+          y2="100.77%"
+        />
+        <linearGradient
+          id="k"
+          x1="100%"
+          x2="72.45%"
+          xlink:href="#f"
+          y1="0%"
+          y2="85.2%"
+        />
+        <linearGradient
+          id="l"
+          x1="100%"
+          x2="62.1%"
+          y1="0%"
+          y2="68.86%"
+        >
           <stop offset="0" stop-color="#163055"/>
           <stop offset="1" stop-color="#2f587f"/>
         </linearGradient>
-        <circle id="m" cx="180" cy="102" r="40"/>
-        <filter id="n" height="340%" width="340%" x="-120%" y="-120%">
+        <circle
+          id="m"
+          cx="180"
+          cy="102"
+          r="40"
+        />
+        <filter
+          id="n"
+          height="340%"
+          width="340%"
+          x="-120%"
+          y="-120%"
+        >
           <feOffset in="SourceAlpha" result="shadowOffsetOuter1"/>
           <feGaussianBlur in="shadowOffsetOuter1" result="shadowBlurOuter1" stdDeviation="32"/>
           <feColorMatrix in="shadowBlurOuter1" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.696473053 0"/>
         </filter>
-        <linearGradient id="o" x1="0%" y1="50%" y2="50%">
+        <linearGradient
+          id="o"
+          x1="0%"
+          y1="50%"
+          y2="50%"
+        >
           <stop offset="0" stop-color="#fff" stop-opacity="0"/>
           <stop offset="1" stop-color="#fff"/>
         </linearGradient>
@@ -135,24 +217,49 @@
         <g transform="translate(94 23)">
           <use fill="#000" filter="url(#n)" xlink:href="#m"/>
           <g fill="#fff">
-            <circle cx="123" cy="255" fill-opacity=".4" r="3"/>
+            <circle
+              cx="123"
+              cy="255"
+              fill-opacity=".4"
+              r="3"
+            />
             <circle cx="2" cy="234" r="2"/>
             <circle cx="33" cy="65" r="3"/>
             <circle cx="122" cy="2" r="2"/>
             <circle cx="72" cy="144" r="2"/>
             <circle cx="282" cy="224" r="2"/>
-            <circle cx="373" cy="65" opacity=".4" r="3"/>
+            <circle
+              cx="373"
+              cy="65"
+              opacity=".4"
+              r="3"
+            />
             <circle cx="433" cy="255" r="3"/>
           </g>
-          <path d="m373.25 325.25a5 5 0 0 0 0-10h-75v10z" fill="url(#o)" opacity=".4" transform="matrix(.70710678 .70710678 -.70710678 .70710678 325.523078 -145.38023)"/>
+          <path
+            d="m373.25 325.25a5 5 0 0 0 0-10h-75v10z"
+            fill="url(#o)"
+            opacity=".4"
+            transform="matrix(.70710678 .70710678 -.70710678 .70710678 325.523078 -145.38023)"
+          />
           <g fill="#fff">
             <circle cx="363" cy="345" r="3"/>
             <circle cx="513" cy="115" r="3"/>
-            <circle cx="723" cy="5" opacity=".4" r="3"/>
+            <circle
+              cx="723"
+              cy="5"
+              opacity=".4"
+              r="3"
+            />
             <circle cx="422" cy="134" r="2"/>
             <circle cx="752" cy="204" r="2"/>
             <circle cx="672" cy="114" r="2"/>
-            <circle cx="853" cy="255" opacity=".4" r="3"/>
+            <circle
+              cx="853"
+              cy="255"
+              opacity=".4"
+              r="3"
+            />
             <circle cx="623" cy="225" r="3"/>
             <circle cx="823" cy="55" r="3"/>
             <circle cx="902" cy="144" r="2"/>
@@ -162,7 +269,12 @@
         <path d="m796 535a4 4 0 0 1 4 4v20h-8v-20a4 4 0 0 1 4-4z" fill="#486587"/>
         <path d="m798 535.54a4 4 0 0 0 -2 3.46v20h-4v-20a4 4 0 0 1 6-3.46zm48-.54a4 4 0 0 1 4 4v20h-8v-20a4 4 0 0 1 4-4z" fill="#071423"/>
         <path d="m846 559v-20a4 4 0 0 0 -2-3.46 4 4 0 0 1 6 3.46v20z" fill="#8dbcd2"/>
-        <path d="m554.67 131.48a9.46 9.46 0 0 1 13.33 0 9.46 9.46 0 0 0 13.33 0l13.33-13.24a28.39 28.39 0 0 1 40 0l10 9.93a14.2 14.2 0 0 0 20 0 14.2 14.2 0 0 1 20 0l.6.6a31.8 31.8 0 0 1 9.4 22.56h-146.66v-3.84c0-6.01 2.4-11.78 6.67-16.01zm196.33-123.23c11.07-11 28.93-11 40 0l10 9.94a14.19 14.19 0 0 0 20 0 14.19 14.19 0 0 1 20 0 16.36 16.36 0 0 0 21.3 1.5l8.7-6.47a33.47 33.47 0 0 1 40 0l4.06 3.03a39.6 39.6 0 0 1 15.94 31.75h-200c0-12.72 8.93-28.75 20-39.75zm-736.9 66.89.9-.9a21.29 21.29 0 0 1 30 0 21.29 21.29 0 0 0 30 0l10-9.93a35.48 35.48 0 0 1 50 0l15 14.9a14.2 14.2 0 0 0 20 0 14.2 14.2 0 0 1 20 0c6.4 6.35 10 15 10 24.02v5.77h-200c0-12.71 5.07-24.9 14.1-33.86z" fill="#fff" opacity=".07" transform="translate(54 301)"/>
+        <path
+          d="m554.67 131.48a9.46 9.46 0 0 1 13.33 0 9.46 9.46 0 0 0 13.33 0l13.33-13.24a28.39 28.39 0 0 1 40 0l10 9.93a14.2 14.2 0 0 0 20 0 14.2 14.2 0 0 1 20 0l.6.6a31.8 31.8 0 0 1 9.4 22.56h-146.66v-3.84c0-6.01 2.4-11.78 6.67-16.01zm196.33-123.23c11.07-11 28.93-11 40 0l10 9.94a14.19 14.19 0 0 0 20 0 14.19 14.19 0 0 1 20 0 16.36 16.36 0 0 0 21.3 1.5l8.7-6.47a33.47 33.47 0 0 1 40 0l4.06 3.03a39.6 39.6 0 0 1 15.94 31.75h-200c0-12.72 8.93-28.75 20-39.75zm-736.9 66.89.9-.9a21.29 21.29 0 0 1 30 0 21.29 21.29 0 0 0 30 0l10-9.93a35.48 35.48 0 0 1 50 0l15 14.9a14.2 14.2 0 0 0 20 0 14.2 14.2 0 0 1 20 0c6.4 6.35 10 15 10 24.02v5.77h-200c0-12.71 5.07-24.9 14.1-33.86z"
+          fill="#fff"
+          opacity=".07"
+          transform="translate(54 301)"
+        />
       </g>
     </svg>
   </div>
