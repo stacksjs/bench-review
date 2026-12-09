@@ -113,7 +113,12 @@ onMount(() => {
 <template>
   <View :class="ui.screen">
     <ScrollView class="flex-1" @refresh="refresh()" :refreshing="loading() && entries().length > 0">
-      <Text :if="countLine()" :class="ui.header" :text="countLine()" testID="education-count" />
+      <Text
+        :if="countLine()"
+        :class="ui.header"
+        :text="countLine()"
+        testID="education-count"
+      />
 
       <View :if="rows().length > 0" :class="ui.group" testID="education-list">
         <View :for="(row, index) in rows()" :key="row.key">
@@ -128,17 +133,35 @@ onMount(() => {
         </View>
       </View>
 
-      <View :if="loading() && !entries().length" class="mt-7" :class="ui.group" testID="education-loading">
+      <View
+        :if="loading() && !entries().length"
+        class="mt-7"
+        :class="ui.group"
+        testID="education-loading"
+      >
         <View :for="n in [1, 2]" :key="n" class="gap-2 px-4 py-3.5">
           <View class="h-3.5 w-1/2" :class="ui.skeleton" />
           <View class="h-3 w-2/3" :class="ui.skeleton" />
         </View>
       </View>
 
-      <View :if="nothing()" class="items-center mt-7 py-6" :class="ui.card" accessibilityRole="alert" testID="education-empty">
+      <View
+        :if="nothing()"
+        class="items-center mt-7 py-6"
+        :class="ui.card"
+        accessibilityRole="alert"
+        testID="education-empty"
+      >
         <Icon :name="offline() ? 'wifi-off' : 'graduation-cap'" class="h-7 w-7 text-[#c7c7cc] dark:text-[#48484a]" />
         <Text class="mt-3 text-center" :class="ui.subtitle" :text="reason()" />
-        <Pressable :if="failed()" id="education-retry" @press="refresh()" class="justify-center mt-2 min-h-[44px]" accessibilityRole="button" testID="education-retry">
+        <Pressable
+          :if="failed()"
+          id="education-retry"
+          @press="refresh()"
+          class="justify-center mt-2 min-h-[44px]"
+          accessibilityRole="button"
+          testID="education-retry"
+        >
           <Text class="text-[17px]" :class="ui.tint" text="Try again" />
         </Pressable>
       </View>

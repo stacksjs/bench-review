@@ -245,8 +245,18 @@ onMount(() => {
           <Icon name="building" class="h-9 w-9 text-white" />
         </View>
         <Text class="mt-3 mx-6 font-semibold text-[22px] text-black text-center dark:text-white" :text="name()" />
-        <Text :if="where()" class="mt-1 text-center" :class="ui.subtitle" :text="where()" />
-        <Text :if="street()" class="mt-0.5 mx-8 text-center" :class="ui.caption" :text="street()" />
+        <Text
+          :if="where()"
+          class="mt-1 text-center"
+          :class="ui.subtitle"
+          :text="where()"
+        />
+        <Text
+          :if="street()"
+          class="mt-0.5 mx-8 text-center"
+          :class="ui.caption"
+          :text="street()"
+        />
       </View>
 
       {{-- Three numbers, the same ones the web's "By the numbers" panel shows. --}}
@@ -283,13 +293,24 @@ onMount(() => {
             :accessibilityLabel="row.name"
             :testID="'court-judge-' + row.key"
           >
-            <Image :if="row.photo" :source="{ uri: row.photo }" class="h-11 w-11 rounded-full" resizeMode="cover" :accessibilityLabel="row.name" />
+            <Image
+              :if="row.photo"
+              :source="{ uri: row.photo }"
+              class="h-11 w-11 rounded-full"
+              resizeMode="cover"
+              :accessibilityLabel="row.name"
+            />
             <View :if="!row.photo" :class="ui.avatar">
               <Text :class="ui.avatarText" :text="row.mark" />
             </View>
             <View class="flex-1">
               <Text :class="ui.title" :text="row.name" />
-              <Text :if="row.detail" :numberOfLines="1" :class="ui.subtitle" :text="row.detail" />
+              <Text
+                :if="row.detail"
+                :numberOfLines="1"
+                :class="ui.subtitle"
+                :text="row.detail"
+              />
             </View>
             <Icon name="chevron-right" :class="ui.chevron" />
           </Pressable>
@@ -306,25 +327,67 @@ onMount(() => {
         </View>
       </View>
 
-      <View :if="nothing()" class="items-center py-6" :class="ui.card" accessibilityRole="alert" testID="court-empty">
+      <View
+        :if="nothing()"
+        class="items-center py-6"
+        :class="ui.card"
+        accessibilityRole="alert"
+        testID="court-empty"
+      >
         <Icon :name="offline() ? 'wifi-off' : 'person-standing'" class="h-7 w-7 text-[#c7c7cc] dark:text-[#48484a]" />
         <Text class="mt-3 text-center" :class="ui.subtitle" :text="reason()" />
-        <Pressable :if="failed()" id="court-retry" @press="refresh()" class="justify-center mt-2 min-h-[44px]" accessibilityRole="button" testID="court-retry">
+        <Pressable
+          :if="failed()"
+          id="court-retry"
+          @press="refresh()"
+          class="justify-center mt-2 min-h-[44px]"
+          accessibilityRole="button"
+          testID="court-retry"
+        >
           <Text class="text-[17px]" :class="ui.tint" text="Try again" />
         </Pressable>
       </View>
 
       <View :if="pages().length" class="flex-row items-center justify-center mb-10 mt-4">
-        <Pressable id="court-prev" @press="prevPage()" class="justify-center px-3 min-h-[44px]" accessibilityRole="button" accessibilityLabel="Previous page" testID="court-prev">
+        <Pressable
+          id="court-prev"
+          @press="prevPage()"
+          class="justify-center px-3 min-h-[44px]"
+          accessibilityRole="button"
+          accessibilityLabel="Previous page"
+          testID="court-prev"
+        >
           <Text :class="currentPage() > 1 ? ui.tint : ui.caption" text="Prev" />
         </Pressable>
         <View :for="item in pages()" :key="item.label + '-' + item.n">
-          <Text :if="item.gap" class="px-2" :class="ui.caption" text="…" />
-          <Pressable :if="!item.gap" :id="'court-page-' + item.label" @press="goToPage(item.n)" class="items-center justify-center px-3 min-h-[44px] rounded-[8px]" :class="item.active ? 'bg-[#2563eb]' : ''" accessibilityRole="button" :accessibilityState="{ selected: item.active }" :accessibilityLabel="item.active ? 'Page ' + item.label + ', current page' : 'Page ' + item.label" :testID="'court-page-' + item.label">
+          <Text
+            :if="item.gap"
+            class="px-2"
+            :class="ui.caption"
+            text="…"
+          />
+          <Pressable
+            :if="!item.gap"
+            :id="'court-page-' + item.label"
+            @press="goToPage(item.n)"
+            class="items-center justify-center px-3 min-h-[44px] rounded-[8px]"
+            :class="item.active ? 'bg-[#2563eb]' : ''"
+            accessibilityRole="button"
+            :accessibilityState="{ selected: item.active }"
+            :accessibilityLabel="item.active ? 'Page ' + item.label + ', current page' : 'Page ' + item.label"
+            :testID="'court-page-' + item.label"
+          >
             <Text :class="item.active ? 'text-white text-[15px]' : ui.tint" :text="item.label" />
           </Pressable>
         </View>
-        <Pressable id="court-next" @press="nextPage()" class="justify-center px-3 min-h-[44px]" accessibilityRole="button" accessibilityLabel="Next page" testID="court-next">
+        <Pressable
+          id="court-next"
+          @press="nextPage()"
+          class="justify-center px-3 min-h-[44px]"
+          accessibilityRole="button"
+          accessibilityLabel="Next page"
+          testID="court-next"
+        >
           <Text :class="currentPage() < lastPage() ? ui.tint : ui.caption" text="Next" />
         </Pressable>
       </View>
