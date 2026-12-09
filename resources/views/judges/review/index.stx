@@ -3,6 +3,15 @@
 @section('title', 'Write a Review - Bench Review')
 
 @section('content')
+<script server>
+  definePageMeta({ middleware: ['auth'] })
+</script>
+<script client>
+  // The static host serves this shell for every /judges/review/:id, and the
+  // static build cannot check the session: see requireSignIn in
+  // resources/stores/auth.ts.
+  useStore('auth').requireSignIn()
+</script>
 <div class="mt-16 mx-auto px-4 py-16 sm:px-6 lg:px-8 max-w-7xl">
   @include('Bench/ReviewForm')
 </div>

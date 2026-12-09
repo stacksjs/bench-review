@@ -22,9 +22,21 @@ async function source(file: string): Promise<string> {
 }
 
 describe('page gates', () => {
-  test('finds the gated and the guest pages', async () => {
+  // These stay behind sign-in: taking the gate off one of them fails here.
+  // /judges/review/:id was open on both sides while its note said it was
+  // gated.
+  test('the pages behind sign-in are gated, and the sign-in pages are for guests', async () => {
     const { auth, guest } = await pageGates(projectRoot)
-    expect(auth.map(page => page.url)).toEqual(expect.arrayContaining(['/profile', '/settings', '/review/1']))
+    expect(auth.map(page => page.url)).toEqual(expect.arrayContaining([
+      '/judges/review',
+      '/judges/review/1',
+      '/my-reviews',
+      '/notifications',
+      '/profile',
+      '/review',
+      '/review/1',
+      '/settings',
+    ]))
     expect(guest.map(page => page.url)).toEqual(expect.arrayContaining(['/login', '/register']))
   })
 
