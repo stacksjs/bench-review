@@ -100,18 +100,24 @@ export default {
     },
   },
 
-  // stx's client-script DOM guard (validateClientScript, run on every non-server
-  // <script> body at render). WARN-ONLY: failOnViolation stays false so it never
-  // throws in dev or prod — it only surfaces raw-DOM usage on the dev-server
-  // terminal. Flip to true once the app is e2e-verified clean of anything not
-  // allowlisted below.
+  // stx's client-script DOM guard: validateClientScript checks a script body
+  // for raw DOM calls and reports any whose rule is not allowlisted here.
   //
-  // allowPatterns is a rule-global substring match against each rule's message,
-  // so each entry grandfathers one prohibited pattern project-wide. The entries
-  // below are bench's DELIBERATE, documented deviations; the guard still catches
-  // every other prohibited pattern (document.cookie, innerHTML=, bare
-  // localStorage / location.assign, window.open, document.write, setInterval, …)
-  // — the categories bench does not use.
+  // stx does not apply it in this app. A client script the dev server rendered
+  // with a call that is not allowlisted printed no warning, and the static
+  // build does not pass `strict` on either. tests/unit/stx-dom-guard.test.ts
+  // applies it instead, with this list, to every client script in resources/
+  // and to the stores, and fails on any violation. failOnViolation stays false
+  // here: should a later stx apply this while rendering, a page must not fail
+  // to render over it.
+  //
+  // allowPatterns is a substring match against each rule's message, so each
+  // entry lets one rule through project-wide, and the test fails on an entry
+  // nothing needs any more. Not on the list, so the test fails on them: DOM
+  // selectors (querySelector, getElementById), document.createElement,
+  // addEventListener on document or window, document.activeElement,
+  // document.cookie, localStorage and setInterval. Use refs, signals,
+  // useEventListener and the stores instead.
   strict: {
     enabled: true,
     failOnViolation: false,
@@ -122,19 +128,11 @@ export default {
       'window.location',
       'window.history',
       'window.scrollTo',
-      'window.addEventListener',
       'window.prompt',
-      // Hydration / ref node reads — bench reads its mount nodes by id.
-      'getElementById',
       // Fire-once UI timers, all tracked and cancellable (audited: no leaks).
-      // setInterval is intentionally NOT allowlisted — poll loops must warn.
+      // setInterval is intentionally NOT allowlisted: poll loops must fail.
       'setTimeout',
       'clearTimeout',
-      // RichTextEditor wraps ts-medium-editor; DOM building is inherent to the
-      // third-party editor and cannot be expressed as directives.
-      'createElement',
-      'querySelector',
-      'document.addEventListener',
     ],
   },
 

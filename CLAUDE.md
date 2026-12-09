@@ -11,6 +11,7 @@
 - Use **stx** for templating — never write vanilla JS (`var`, `document.*`, `window.*`) in stx templates
 - Use **crosswind** as the default CSS framework which enables standard Tailwind-like utility classes
 - stx `<script>` tags should only contain stx-compatible code (signals, composables, directives)
+- `tests/unit/stx-dom-guard.test.ts` enforces this over every client script and every store with stx's own checker: no DOM selectors, no `document.createElement`, no `addEventListener` on document or window. Reach elements through refs, listen with `useEventListener`, and share state through stores. The few exceptions, each with its reason, are in `config/ui.ts` (`strict.allowPatterns`) and in that test
 
 ## Dependencies
 
