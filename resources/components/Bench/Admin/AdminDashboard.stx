@@ -129,7 +129,12 @@
       <p class="font-bold text-3xl" x-class="missingTotal() > 0 ? 'text-amber-600' : 'text-gray-900'" :text="missingCountLabel()"></p>
     </div>
 
-    <p :show="showDemandError" style="display:none" role="alert" class="mt-5 text-red-600 text-sm">{{ demandError }}</p>
+    <p
+      :show="showDemandError"
+      style="display:none"
+      role="alert"
+      class="mt-5 text-red-600 text-sm"
+    >{{ demandError }}</p>
 
     <ul :show="showDemandRows" style="display:none" class="mt-5 divide-gray-100 divide-y">
       <li :for="row in missingRows()" class="flex gap-4 items-center justify-between py-2.5">

@@ -129,7 +129,12 @@
             <p class="mt-1 font-semibold text-gray-900 text-sm">{{ row.authorName }}</p>
             <p class="mt-1 text-gray-700 text-sm whitespace-pre-line">{{ row.body }}</p>
             <p :show="row.hasReview" style="display:none" class="mt-2 text-xs">
-              <a x-href="row.reviewHref" target="_blank" rel="noopener" class="text-blue-700 underline underline-offset-2 hover:text-blue-900">{{ row.reviewTitle }}</a>
+              <a
+                x-href="row.reviewHref"
+                target="_blank"
+                rel="noopener"
+                class="text-blue-700 underline underline-offset-2 hover:text-blue-900"
+              >{{ row.reviewTitle }}</a>
             </p>
           </div>
           <div class="flex flex-shrink-0 gap-x-2 items-start">

@@ -180,7 +180,12 @@
             >View the profile this is about →</a>
             <p :show="row.hasSubmitter" style="display:none" class="mt-2 text-gray-500 text-xs">Submitted by {{ row.submitter }}</p>
             <p :show="row.hasSafeSource" style="display:none" class="mt-1 text-xs">
-              <a x-href="row.sourceUrl" target="_blank" rel="noopener noreferrer nofollow" class="text-blue-700 underline underline-offset-2 hover:text-blue-900">Source</a>
+              <a
+                x-href="row.sourceUrl"
+                target="_blank"
+                rel="noopener noreferrer nofollow"
+                class="text-blue-700 underline underline-offset-2 hover:text-blue-900"
+              >Source</a>
             </p>
             {{-- Not a link: the submitter typed something that is not an
                 http(s) URL, so it is shown verbatim for a human to judge
