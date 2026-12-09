@@ -69,7 +69,12 @@
             >
               <span class="font-semibold text-base">{{ faq.q }}</span>
               <span class="flex items-center ml-6 h-7">
-                <Icon name="chevron-down" size="24" class="duration-200 transition-transform" x-class="open() === idx ? 'rotate-180' : ''" />
+                <Icon
+                  name="chevron-down"
+                  size="24"
+                  class="duration-200 transition-transform"
+                  x-class="open() === idx ? 'rotate-180' : ''"
+                />
               </span>
             </button>
           </dt>

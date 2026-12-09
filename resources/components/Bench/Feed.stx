@@ -46,7 +46,12 @@
       <div class="flex items-center space-x-3">
         <StxLink x-to="`/judges/${review.judge.id}/profile`" class="font-semibold text-base text-gray-900 hover:underline">{{ review.judge.name }}</StxLink>
         <div class="flex items-center">
-          <Icon :for="star in stars" name="heroicons:star-solid" size="16" x-class="star <= review.rating ? 'text-amber-400' : 'text-gray-300'" />
+          <Icon
+            :for="star in stars"
+            name="heroicons:star-solid"
+            size="16"
+            x-class="star <= review.rating ? 'text-amber-400' : 'text-gray-300'"
+          />
         </div>
       </div>
       <div class="flex items-center space-x-4">
@@ -56,7 +61,12 @@
           class="inline-flex items-center text-sm duration-150 ease-in-out transition"
           x-class="isLiked() ? 'text-blue-600' : 'text-gray-500 hover:text-gray-600'"
         >
-          <Icon name="bookmark" size="20" class="mr-1.5 transition-colors" x-class="isLiked() ? 'text-blue-600' : 'text-gray-500 hover:text-gray-600'" />
+          <Icon
+            name="bookmark"
+            size="20"
+            class="mr-1.5 transition-colors"
+            x-class="isLiked() ? 'text-blue-600' : 'text-gray-500 hover:text-gray-600'"
+          />
           <span x-class="isLiked() ? 'text-blue-600' : 'hover:text-gray-600'">{{ review.likes }}</span>
         </button>
         <StxLink
