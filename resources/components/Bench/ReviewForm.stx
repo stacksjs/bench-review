@@ -539,7 +539,14 @@
         x-class="photoCount() >= 4 ? 'hidden' : ''"
         class="flex flex-col gap-2 items-center justify-center px-4 py-6 text-gray-500 text-sm bg-gray-50 hover:bg-gray-100 border border-dashed border-gray-200 rounded-lg hover:border-gray-300 transition-colors cursor-pointer"
       >
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75">
+        <svg
+          viewBox="0 0 24 24"
+          width="22"
+          height="22"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.75"
+        >
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5-5 5 5M12 15V5"/>
         </svg>
         <span class="font-medium">Choose photos to upload</span>
@@ -581,7 +588,13 @@
   <div :if="judge && !submitted" class="overflow-hidden bg-white border border-gray-200 rounded-2xl shadow-sm">
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between p-6 sm:p-8">
       <div class="flex gap-4 items-center">
-        <img alt="Judge" src="/images/avatars/default-user.svg" class="object-cover h-16 w-16 ring-2 ring-gray-100 rounded-full grayscale filter" x-src="judge().photo || '/images/avatars/default-user.svg'" x-alt="judge().name || 'Judge'" />
+        <img
+          alt="Judge"
+          src="/images/avatars/default-user.svg"
+          class="object-cover h-16 w-16 ring-2 ring-gray-100 rounded-full grayscale filter"
+          x-src="judge().photo || '/images/avatars/default-user.svg'"
+          x-alt="judge().name || 'Judge'"
+        />
         <div class="min-w-0">
           <h3 class="font-semibold text-gray-900 text-lg">{{ judge().name }}</h3>
           <p class="text-gray-500 text-sm">{{ judge().court }}</p>
@@ -619,12 +632,72 @@
             x-disabled="!judge"
             placeholder="Brief summary of your experience"
             class="block px-3 py-2 w-full text-gray-900 text-sm placeholder:text-gray-400 bg-white border rounded-md focus:outline-none shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
-            {{-- The error branch carries its own focus utilities. It used to
-                carry none, and the static class removes the outline, so a
-                field flagged invalid had NO focus indicator at all — at the
-                exact moment a keyboard user is being sent back to fix it
-                (WCAG 2.4.7). Widening the ring on focus, rather than only
-                recolouring it, keeps the cue off colour alone. --}}
+            {{--
+            The
+            error
+            branch
+            carries
+            its
+            own
+            focus
+            utilities.
+            It
+            used
+            to
+            carry
+            none,
+            and
+            the
+            static
+            class
+            removes
+            the
+            outline,
+            so
+            a
+            field
+            flagged
+            invalid
+            had
+            NO
+            focus
+            indicator
+            at
+            all
+            —
+            at
+            the
+            exact
+            moment
+            a
+            keyboard
+            user
+            is
+            being
+            sent
+            back
+            to
+            fix
+            it
+            (WCAG
+            2.4.7).
+            Widening
+            the
+            ring
+            on
+            focus,
+            rather
+            than
+            only
+            recolouring
+            it,
+            keeps
+            the
+            cue
+            off
+            colour
+            alone.
+            --}}
             x-class="titleError() ? 'border-red-500 ring-2 ring-red-300 focus:ring-4 focus:ring-red-400' : 'border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200'"
           >
         </div>
@@ -770,7 +843,24 @@
             ? 'bg-blue-600 hover:bg-blue-700'
             : 'bg-gray-300 cursor-not-allowed'
         ]"
-      ><svg :if="reviewsStore.submitting()" class="-ml-0.5 mr-2 h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" class="opacity-25"></circle><path d="M4 12a8 8 0 018-8" stroke="currentColor" stroke-width="3" stroke-linecap="round"></path></svg><span>{{ reviewsStore.submitting() ? 'Submitting…' : 'Submit Review' }}</span></button>
+      ><svg
+        :if="reviewsStore.submitting()"
+        class="-ml-0.5 mr-2 h-4 w-4 animate-spin"
+        viewBox="0 0 24 24"
+        fill="none"
+      ><circle
+        cx="12"
+        cy="12"
+        r="10"
+        stroke="currentColor"
+        stroke-width="3"
+        class="opacity-25"
+      ></circle><path
+        d="M4 12a8 8 0 018-8"
+        stroke="currentColor"
+        stroke-width="3"
+        stroke-linecap="round"
+      ></path></svg><span>{{ reviewsStore.submitting() ? 'Submitting…' : 'Submit Review' }}</span></button>
     </div>
   </div>
 
