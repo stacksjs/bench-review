@@ -130,27 +130,22 @@
 
   // Reading-progress effect — kept in this component because the bar
   // is part of the article chrome. Uses requestAnimationFrame to keep
-  // the scroll handler cheap. Cleanup via onDestroy so SPA nav away
-  // from the article tears down the listener.
-  onMount(() => {
-    if (typeof window === 'undefined') return
-    let ticking = false
-    const update = (): void => {
-      const doc = document.documentElement
-      const max = doc.scrollHeight - window.innerHeight
-      const ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0
-      readingProgress.set(Math.round(ratio * 100))
-      ticking = false
-    }
-    const onScroll = (): void => {
-      if (ticking) return
-      ticking = true
-      requestAnimationFrame(update)
-    }
-    update()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    onDestroy(() => window.removeEventListener('scroll', onScroll))
-  })
+  // the scroll handler cheap. useEventListener removes the listener
+  // when an SPA navigation leaves the article.
+  let progressTicking = false
+  function updateProgress(): void {
+    const doc = document.documentElement
+    const max = doc.scrollHeight - window.innerHeight
+    const ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0
+    readingProgress.set(Math.round(ratio * 100))
+    progressTicking = false
+  }
+  useEventListener('scroll', () => {
+    if (progressTicking) return
+    progressTicking = true
+    requestAnimationFrame(updateProgress)
+  }, { passive: true })
+  onMount(updateProgress)
 
   async function toggleLike(): Promise<void> {
     if (likePending()) return

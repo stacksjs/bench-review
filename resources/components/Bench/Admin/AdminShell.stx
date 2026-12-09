@@ -13,11 +13,8 @@
 
   const adminName = derived<string>(() => adminStore.currentUser()?.name || authStore.user()?.name || 'Admin')
 
-  // Drives the active link styling. Bare `window.location` (not
-  // `location`) per the bare-globals shadowing memory.
-  const currentPath = state<string>(
-    typeof window !== 'undefined' ? window.location.pathname : '/admin',
-  )
+  // Drives the active link styling.
+  const currentPath = state<string>(useRoute().path)
 
   // Keep currentPath in lock-step with the URL across SPA navigation.
   // AdminShell sits inside `layouts/admin` and STAYS MOUNTED as the
@@ -36,19 +33,11 @@
   // window state discarded). So in production these listeners fire for
   // `popstate` only, and each page load registers them once.
   //
-  // onDestroy either way: it is correct in both environments, and in dev
-  // — where the body DOES re-run per navigation, which is why
-  // BenchHeader guards its own global listener with a window flag —
-  // it is what stops a syncPath pile-up. stx-standards 6.7.
-  if (typeof window !== 'undefined') {
-    const syncPath = (): void => currentPath.set(window.location.pathname)
-    window.addEventListener('stx:navigate', syncPath)
-    window.addEventListener('popstate', syncPath)
-    onDestroy(() => {
-      window.removeEventListener('stx:navigate', syncPath)
-      window.removeEventListener('popstate', syncPath)
-    })
-  }
+  // useEventListener removes both when the component is destroyed, so they
+  // never outlive the shell. stx-standards 6.7.
+  const syncPath = (): void => currentPath.set(useRoute().path)
+  useEventListener('stx:navigate', syncPath)
+  useEventListener('popstate', syncPath)
 
   function isActive(path: string): boolean {
     const cur = currentPath()
@@ -83,13 +72,13 @@
     // page keeps no token of its own, so nothing else here could tell a valid
     // admin session apart after a hard reload of /admin.
     if (!authStore.isAuthenticated()) {
-      if (typeof window !== 'undefined' && window.location.pathname !== '/admin/login')
+      if (useRoute().path !== '/admin/login')
         navigate('/admin/login', true)
       return
     }
 
     const ok = await adminStore.fetchMe()
-    if (!ok && typeof window !== 'undefined' && window.location.pathname !== '/admin/login')
+    if (!ok && useRoute().path !== '/admin/login')
       navigate('/admin/login', true)
   }
   bootstrap()
