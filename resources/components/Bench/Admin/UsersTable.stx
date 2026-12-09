@@ -178,7 +178,15 @@
         <tr :show="!store.loading() && store.users().length === 0" style="display:none">
           <td colspan="5" class="px-6 py-16 text-center">
             <div class="flex items-center justify-center mb-4 mx-auto h-12 w-12 bg-gray-50 rounded-full">
-              <svg class="h-6 w-6 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <svg
+                class="h-6 w-6 text-gray-400"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
                 <path d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6 5.87a4 4 0 100-8 4 4 0 000 8zm0 0a4 4 0 014 4M5 8a3 3 0 116 0 3 3 0 01-6 0zm10 0a3 3 0 116 0 3 3 0 01-6 0z" />
               </svg>
             </div>
@@ -256,19 +264,56 @@
       <div class="space-y-4">
         <div>
           <label for="edit-name" class="block font-medium text-gray-900 text-sm">Name</label>
-          <input id="edit-name" type="text" x-model="editingName" class="block mt-1 px-3 py-2 w-full sm:text-sm bg-white border border-gray-400 rounded-md focus:border-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-600">
+          <input
+            id="edit-name"
+            type="text"
+            x-model="editingName"
+            class="block mt-1 px-3 py-2 w-full sm:text-sm bg-white border border-gray-400 rounded-md focus:border-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-600"
+          >
         </div>
         <div>
           <label for="edit-email" class="block font-medium text-gray-900 text-sm">Email</label>
-          <input id="edit-email" type="email" x-model="editingEmail" class="block mt-1 px-3 py-2 w-full sm:text-sm bg-white border border-gray-400 rounded-md focus:border-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-600">
+          <input
+            id="edit-email"
+            type="email"
+            x-model="editingEmail"
+            class="block mt-1 px-3 py-2 w-full sm:text-sm bg-white border border-gray-400 rounded-md focus:border-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-600"
+          >
         </div>
         <div
           role="alert"
           class="px-3 py-2 text-red-800 text-sm bg-red-50 border border-red-200 rounded-md"
           x-class="editError() ? '' : 'hidden'">{{ editError() }}</div>
         <div class="flex gap-x-2 justify-end">
-          <button type="button" @click="cancelEdit()" x-disabled="saving" class="px-3 py-1.5 font-medium text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-300 rounded disabled:opacity-50 disabled:cursor-not-allowed">Cancel</button>
-          <button type="button" @click="saveEdit()" x-disabled="saving" class="inline-flex items-center justify-center px-3 py-1.5 font-medium text-sm text-white bg-blue-600 hover:bg-blue-700 rounded disabled:opacity-50 disabled:cursor-not-allowed"><svg :if="saving()" class="-ml-0.5 mr-2 h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" class="opacity-25"></circle><path d="M4 12a8 8 0 018-8" stroke="currentColor" stroke-width="3" stroke-linecap="round"></path></svg><span>{{ saving() ? 'Saving…' : 'Save' }}</span></button>
+          <button
+            type="button"
+            @click="cancelEdit()"
+            x-disabled="saving"
+            class="px-3 py-1.5 font-medium text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-300 rounded disabled:opacity-50 disabled:cursor-not-allowed"
+          >Cancel</button>
+          <button
+            type="button"
+            @click="saveEdit()"
+            x-disabled="saving"
+            class="inline-flex items-center justify-center px-3 py-1.5 font-medium text-sm text-white bg-blue-600 hover:bg-blue-700 rounded disabled:opacity-50 disabled:cursor-not-allowed"
+          ><svg
+            :if="saving()"
+            class="-ml-0.5 mr-2 h-4 w-4 animate-spin"
+            viewBox="0 0 24 24"
+            fill="none"
+          ><circle
+            cx="12"
+            cy="12"
+            r="10"
+            stroke="currentColor"
+            stroke-width="3"
+            class="opacity-25"
+          ></circle><path
+            d="M4 12a8 8 0 018-8"
+            stroke="currentColor"
+            stroke-width="3"
+            stroke-linecap="round"
+          ></path></svg><span>{{ saving() ? 'Saving…' : 'Save' }}</span></button>
         </div>
       </div>
     </div>

@@ -196,23 +196,49 @@
     <div class="grid gap-3 sm:grid-cols-2 mt-3">
       <div>
         <label for="new-judge-name" class="block font-medium text-gray-700 text-xs">Name</label>
-        <input id="new-judge-name" x-model="draftName" type="text" class="block mt-1 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
+        <input
+          id="new-judge-name"
+          x-model="draftName"
+          type="text"
+          class="block mt-1 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+        >
       </div>
       <div>
         <label for="new-judge-court" class="block font-medium text-gray-700 text-xs">Courthouse id</label>
-        <input id="new-judge-court" x-model="draftCourt" type="text" class="block mt-1 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
+        <input
+          id="new-judge-court"
+          x-model="draftCourt"
+          type="text"
+          class="block mt-1 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+        >
       </div>
       <div>
         <label for="new-judge-jurisdiction" class="block font-medium text-gray-700 text-xs">Jurisdiction</label>
-        <input id="new-judge-jurisdiction" x-model="draftJurisdiction" type="text" placeholder="federal / state" class="block mt-1 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
+        <input
+          id="new-judge-jurisdiction"
+          x-model="draftJurisdiction"
+          type="text"
+          placeholder="federal / state"
+          class="block mt-1 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+        >
       </div>
       <div>
         <label for="new-judge-state" class="block font-medium text-gray-700 text-xs">State</label>
-        <input id="new-judge-state" x-model="draftState" type="text" class="block mt-1 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
+        <input
+          id="new-judge-state"
+          x-model="draftState"
+          type="text"
+          class="block mt-1 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+        >
       </div>
     </div>
     <div class="flex gap-x-2 mt-3">
-      <button type="button" @click="save()" x-disabled="saving" class="px-3 py-1.5 font-semibold text-white text-xs bg-blue-600 hover:bg-blue-700 rounded disabled:opacity-50">{{ saving() ? 'Saving…' : 'Add judge' }}</button>
+      <button
+        type="button"
+        @click="save()"
+        x-disabled="saving"
+        class="px-3 py-1.5 font-semibold text-white text-xs bg-blue-600 hover:bg-blue-700 rounded disabled:opacity-50"
+      >{{ saving() ? 'Saving…' : 'Add judge' }}</button>
       <button type="button" @click="editingId.set(0)" class="px-3 py-1.5 font-medium text-gray-700 text-xs bg-white hover:bg-gray-50 border border-gray-300 rounded">Cancel</button>
     </div>
   </div>
@@ -252,7 +278,12 @@
           <div class="grid gap-3 sm:grid-cols-2">
             <div>
               <label class="block font-medium text-gray-700 text-xs">Name</label>
-              <input x-model="draftName" type="text" aria-label="Judge name" class="block mt-1 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
+              <input
+                x-model="draftName"
+                type="text"
+                aria-label="Judge name"
+                class="block mt-1 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+              >
             </div>
             <div>
               <label class="block font-medium text-gray-700 text-xs">Status</label>
@@ -264,24 +295,49 @@
             </div>
             <div>
               <label class="block font-medium text-gray-700 text-xs">Jurisdiction</label>
-              <input x-model="draftJurisdiction" type="text" aria-label="Jurisdiction" class="block mt-1 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
+              <input
+                x-model="draftJurisdiction"
+                type="text"
+                aria-label="Jurisdiction"
+                class="block mt-1 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+              >
             </div>
             <div>
               <label class="block font-medium text-gray-700 text-xs">State</label>
-              <input x-model="draftState" type="text" aria-label="State" class="block mt-1 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
+              <input
+                x-model="draftState"
+                type="text"
+                aria-label="State"
+                class="block mt-1 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+              >
             </div>
             <div>
               <label class="block font-medium text-gray-700 text-xs">Appointed year</label>
-              <input x-model="draftAppointed" type="text" aria-label="Appointed year" class="block mt-1 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
+              <input
+                x-model="draftAppointed"
+                type="text"
+                aria-label="Appointed year"
+                class="block mt-1 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+              >
             </div>
             <div>
               <label class="block font-medium text-gray-700 text-xs">Courthouse id</label>
-              <input x-model="draftCourt" type="text" aria-label="Courthouse id" class="block mt-1 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200">
+              <input
+                x-model="draftCourt"
+                type="text"
+                aria-label="Courthouse id"
+                class="block mt-1 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+              >
             </div>
           </div>
 
           <div class="flex flex-wrap gap-x-2 gap-y-2 mt-3">
-            <button type="button" @click="save()" x-disabled="saving" class="px-3 py-1.5 font-semibold text-white text-xs bg-blue-600 hover:bg-blue-700 rounded disabled:opacity-50">{{ saving() ? 'Saving…' : 'Save changes' }}</button>
+            <button
+              type="button"
+              @click="save()"
+              x-disabled="saving"
+              class="px-3 py-1.5 font-semibold text-white text-xs bg-blue-600 hover:bg-blue-700 rounded disabled:opacity-50"
+            >{{ saving() ? 'Saving…' : 'Save changes' }}</button>
             <button type="button" @click="editingId.set(0)" class="px-3 py-1.5 font-medium text-gray-700 text-xs bg-white hover:bg-gray-50 border border-gray-300 rounded">Close</button>
           </div>
 
@@ -292,7 +348,13 @@
             <p class="font-semibold text-gray-700 text-xs tracking-wide uppercase">Merge a duplicate into this profile</p>
             <p class="mt-0.5 text-gray-500 text-xs">Everything on the other profile moves here and that profile is deleted. Reviewers with a live review of both, or two verified claimants, block the merge.</p>
             <div class="flex flex-wrap gap-2 items-center mt-2">
-              <input x-model="mergeSourceId" type="text" placeholder="Duplicate judge id" aria-label="Duplicate judge id" class="block px-3 py-2 w-48 text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-200">
+              <input
+                x-model="mergeSourceId"
+                type="text"
+                placeholder="Duplicate judge id"
+                aria-label="Duplicate judge id"
+                class="block px-3 py-2 w-48 text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-200"
+              >
               <button type="button" @click="merge()" class="px-3 py-1.5 font-semibold text-white text-xs bg-red-600 hover:bg-red-700 rounded">Merge into #{{ judge.id }}</button>
             </div>
           </div>
@@ -304,8 +366,18 @@
   <div class="flex items-center justify-between">
     <p class="text-gray-500 text-sm">Page <span>{{ store.page() }}</span> of <span>{{ store.totalPages() }}</span></p>
     <div class="flex gap-x-2">
-      <button type="button" @click="prevPage()" x-disabled="store.page() <= 1" class="px-3 py-1.5 font-medium text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-300 rounded disabled:opacity-50 disabled:cursor-not-allowed">Previous</button>
-      <button type="button" @click="nextPage()" x-disabled="store.page() >= store.totalPages()" class="px-3 py-1.5 font-medium text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-300 rounded disabled:opacity-50 disabled:cursor-not-allowed">Next</button>
+      <button
+        type="button"
+        @click="prevPage()"
+        x-disabled="store.page() <= 1"
+        class="px-3 py-1.5 font-medium text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-300 rounded disabled:opacity-50 disabled:cursor-not-allowed"
+      >Previous</button>
+      <button
+        type="button"
+        @click="nextPage()"
+        x-disabled="store.page() >= store.totalPages()"
+        class="px-3 py-1.5 font-medium text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-300 rounded disabled:opacity-50 disabled:cursor-not-allowed"
+      >Next</button>
     </div>
   </div>
 </div>

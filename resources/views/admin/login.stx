@@ -135,7 +135,12 @@
           admin panel any more, because the panel is where someone can see
           which real person wrote an anonymous review of a named judge
           (bench-review#56). --}}
-      <form @submit.prevent="submitAdminCode()" class="space-y-6" :show="codeStep" style="display:none">
+      <form
+        @submit.prevent="submitAdminCode()"
+        class="space-y-6"
+        :show="codeStep"
+        style="display:none"
+      >
         <p class="text-gray-600 text-sm">{{ sentTo() }}</p>
 
         <div>

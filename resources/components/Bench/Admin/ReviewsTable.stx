@@ -388,7 +388,15 @@
       style="display:none"
     >
       <div class="flex items-center justify-center mb-4 mx-auto h-12 w-12 bg-gray-50 rounded-full">
-        <svg class="h-6 w-6 text-gray-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <svg
+          class="h-6 w-6 text-gray-400"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
           <path d="M9 12h6m-6 4h6M7 4h10a2 2 0 012 2v12a2 2 0 01-2 2H7a2 2 0 01-2-2V6a2 2 0 012-2z" />
         </svg>
       </div>
@@ -472,11 +480,58 @@
                 x-href="photo.full_url"
                 target="_blank"
                 rel="noopener noreferrer"
-                {{-- flex-none, or the thumbnail collapses. As a shrinkable child of
-                    the wrapping flex row it shrinks to min-content, and
-                    min-content for an image that has not loaded yet is zero —
-                    measured at 2px wide (the borders) with a correct 64px
-                    height, which is a confusing shape to debug later. --}}
+                {{--
+                flex-none,
+                or
+                the
+                thumbnail
+                collapses.
+                As
+                a
+                shrinkable
+                child
+                of
+                the
+                wrapping
+                flex
+                row
+                it
+                shrinks
+                to
+                min-content,
+                and
+                min-content
+                for
+                an
+                image
+                that
+                has
+                not
+                loaded
+                yet
+                is
+                zero
+                —
+                measured
+                at
+                2px
+                wide
+                (the
+                borders)
+                with
+                a
+                correct
+                64px
+                height,
+                which
+                is
+                a
+                confusing
+                shape
+                to
+                debug
+                later.
+                --}}
                 class="block overflow-hidden flex-none h-16 w-16 bg-gray-100 border border-gray-200 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2"
               >
                 {{-- Static src as well as the binding. An <img> whose only
@@ -485,7 +540,13 @@
                     boots, and in some browsers a request back at the page
                     URL. Gate check 2 catches it; same pattern as
                     ProfileHeader's avatar. --}}
-                <img src="/images/avatars/default-user.svg" x-src="photo.thumb_url" alt="Photo attached to this review" loading="lazy" class="object-cover h-full w-full" />
+                <img
+                  src="/images/avatars/default-user.svg"
+                  x-src="photo.thumb_url"
+                  alt="Photo attached to this review"
+                  loading="lazy"
+                  class="object-cover h-full w-full"
+                />
               </a>
             </div>
           </div>
@@ -610,7 +671,24 @@
                 x-disabled="savingResponse"
                 class="inline-flex items-center justify-center px-3 py-1.5 font-semibold text-white text-xs bg-blue-600 hover:bg-blue-700 rounded disabled:opacity-50"
               >
-                <svg :if="savingResponse()" class="-ml-0.5 mr-2 h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" class="opacity-25"></circle><path d="M4 12a8 8 0 018-8" stroke="currentColor" stroke-width="3" stroke-linecap="round"></path></svg>
+                <svg
+                  :if="savingResponse()"
+                  class="-ml-0.5 mr-2 h-4 w-4 animate-spin"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                ><circle
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  stroke="currentColor"
+                  stroke-width="3"
+                  class="opacity-25"
+                ></circle><path
+                  d="M4 12a8 8 0 018-8"
+                  stroke="currentColor"
+                  stroke-width="3"
+                  stroke-linecap="round"
+                ></path></svg>
                 <span>{{ savingResponse() ? 'Saving…' : 'Save response' }}</span>
               </button>
               <button
