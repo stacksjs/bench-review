@@ -322,15 +322,36 @@ onMount(() => {
   <View :class="ui.screen">
     <ScrollView class="flex-1" @refresh="refresh()" :refreshing="loading() && reviews().length > 0">
       <View class="flex-row gap-2 items-center mt-2 mx-4">
-        <Pressable id="reviews-sort-recent" @press="sortBy('recent')" class="items-center justify-center px-3 min-h-[44px] rounded-[8px]" :class="sort() === 'recent' ? 'bg-[#2563eb]' : ''" accessibilityRole="button" accessibilityLabel="Sort by most recent" testID="reviews-sort-recent">
+        <Pressable
+          id="reviews-sort-recent"
+          @press="sortBy('recent')"
+          class="items-center justify-center px-3 min-h-[44px] rounded-[8px]"
+          :class="sort() === 'recent' ? 'bg-[#2563eb]' : ''"
+          accessibilityRole="button"
+          accessibilityLabel="Sort by most recent"
+          testID="reviews-sort-recent"
+        >
           <Text :class="sort() === 'recent' ? 'text-white text-[15px]' : ui.tint" text="Recent" />
         </Pressable>
-        <Pressable id="reviews-sort-helpful" @press="sortBy('helpful')" class="items-center justify-center px-3 min-h-[44px] rounded-[8px]" :class="sort() === 'helpful' ? 'bg-[#2563eb]' : ''" accessibilityRole="button" accessibilityLabel="Sort by most helpful" testID="reviews-sort-helpful">
+        <Pressable
+          id="reviews-sort-helpful"
+          @press="sortBy('helpful')"
+          class="items-center justify-center px-3 min-h-[44px] rounded-[8px]"
+          :class="sort() === 'helpful' ? 'bg-[#2563eb]' : ''"
+          accessibilityRole="button"
+          accessibilityLabel="Sort by most helpful"
+          testID="reviews-sort-helpful"
+        >
           <Text :class="sort() === 'helpful' ? 'text-white text-[15px]' : ui.tint" text="Helpful" />
         </Pressable>
       </View>
 
-      <Text :if="countLine()" :class="ui.header" :text="countLine()" testID="reviews-count" />
+      <Text
+        :if="countLine()"
+        :class="ui.header"
+        :text="countLine()"
+        testID="reviews-count"
+      />
 
       <View :if="notice()" class="mb-2 mx-4 px-3 py-2 bg-[#fff0f0] dark:bg-[#2c1618] rounded-[10px]" testID="reviews-notice">
         <Text :class="ui.danger" :text="notice()" />
@@ -349,13 +370,29 @@ onMount(() => {
           >
             <View class="flex-row gap-2 items-center">
               <Text class="text-[#f59e0b] text-[15px]" :text="row.stars" />
-              <Text :numberOfLines="1" class="flex-1" :class="ui.caption" :text="row.byline" />
+              <Text
+                :numberOfLines="1"
+                class="flex-1"
+                :class="ui.caption"
+                :text="row.byline"
+              />
             </View>
             <Text :numberOfLines="2" :class="ui.titleStrong" :text="row.title" />
-            <Text :if="row.snippet" :numberOfLines="3" :class="ui.subtitle" :text="row.snippet" />
+            <Text
+              :if="row.snippet"
+              :numberOfLines="3"
+              :class="ui.subtitle"
+              :text="row.snippet"
+            />
             <View class="flex-row gap-1 items-center mt-0.5">
               <Text :numberOfLines="1" :class="ui.tint" :text="row.judgeName" />
-              <Text :if="row.where" :numberOfLines="1" class="flex-1" :class="ui.caption" :text="'· ' + row.where" />
+              <Text
+                :if="row.where"
+                :numberOfLines="1"
+                class="flex-1"
+                :class="ui.caption"
+                :text="'· ' + row.where"
+              />
             </View>
           </Pressable>
 
@@ -414,7 +451,12 @@ onMount(() => {
         </View>
       </View>
 
-      <View :if="showSkeleton()" class="mt-7" :class="ui.group" testID="reviews-loading">
+      <View
+        :if="showSkeleton()"
+        class="mt-7"
+        :class="ui.group"
+        testID="reviews-loading"
+      >
         <View :for="n in [1, 2, 3]" :key="n" class="gap-2 px-4 py-4">
           <View class="h-3 w-1/4" :class="ui.skeleton" />
           <View class="h-3.5 w-2/3" :class="ui.skeleton" />
@@ -422,25 +464,67 @@ onMount(() => {
         </View>
       </View>
 
-      <View :if="nothing()" class="items-center mt-7 py-6" :class="ui.card" accessibilityRole="alert" testID="reviews-empty">
+      <View
+        :if="nothing()"
+        class="items-center mt-7 py-6"
+        :class="ui.card"
+        accessibilityRole="alert"
+        testID="reviews-empty"
+      >
         <Icon :name="offline() ? 'wifi-off' : 'message-square'" class="h-7 w-7 text-[#c7c7cc] dark:text-[#48484a]" />
         <Text class="mt-3 text-center" :class="ui.subtitle" :text="reason()" />
-        <Pressable :if="failed()" id="reviews-retry" @press="refresh()" class="justify-center mt-2 min-h-[44px]" accessibilityRole="button" testID="reviews-retry">
+        <Pressable
+          :if="failed()"
+          id="reviews-retry"
+          @press="refresh()"
+          class="justify-center mt-2 min-h-[44px]"
+          accessibilityRole="button"
+          testID="reviews-retry"
+        >
           <Text class="text-[17px]" :class="ui.tint" text="Try again" />
         </Pressable>
       </View>
 
       <View :if="pages().length" class="flex-row items-center justify-center mb-10 mt-4">
-        <Pressable id="reviews-prev" @press="prevPage()" class="justify-center px-3 min-h-[44px]" accessibilityRole="button" accessibilityLabel="Previous page" testID="reviews-prev">
+        <Pressable
+          id="reviews-prev"
+          @press="prevPage()"
+          class="justify-center px-3 min-h-[44px]"
+          accessibilityRole="button"
+          accessibilityLabel="Previous page"
+          testID="reviews-prev"
+        >
           <Text :class="currentPage() > 1 ? ui.tint : ui.caption" text="Prev" />
         </Pressable>
         <View :for="item in pages()" :key="item.label + '-' + item.n">
-          <Text :if="item.gap" class="px-2" :class="ui.caption" text="…" />
-          <Pressable :if="!item.gap" :id="'reviews-page-' + item.label" @press="goToPage(item.n)" class="items-center justify-center px-3 min-h-[44px] rounded-[8px]" :class="item.active ? 'bg-[#2563eb]' : ''" accessibilityRole="button" :accessibilityState="{ selected: item.active }" :accessibilityLabel="item.active ? 'Page ' + item.label + ', current page' : 'Page ' + item.label" :testID="'reviews-page-' + item.label">
+          <Text
+            :if="item.gap"
+            class="px-2"
+            :class="ui.caption"
+            text="…"
+          />
+          <Pressable
+            :if="!item.gap"
+            :id="'reviews-page-' + item.label"
+            @press="goToPage(item.n)"
+            class="items-center justify-center px-3 min-h-[44px] rounded-[8px]"
+            :class="item.active ? 'bg-[#2563eb]' : ''"
+            accessibilityRole="button"
+            :accessibilityState="{ selected: item.active }"
+            :accessibilityLabel="item.active ? 'Page ' + item.label + ', current page' : 'Page ' + item.label"
+            :testID="'reviews-page-' + item.label"
+          >
             <Text :class="item.active ? 'text-white text-[15px]' : ui.tint" :text="item.label" />
           </Pressable>
         </View>
-        <Pressable id="reviews-next" @press="nextPage()" class="justify-center px-3 min-h-[44px]" accessibilityRole="button" accessibilityLabel="Next page" testID="reviews-next">
+        <Pressable
+          id="reviews-next"
+          @press="nextPage()"
+          class="justify-center px-3 min-h-[44px]"
+          accessibilityRole="button"
+          accessibilityLabel="Next page"
+          testID="reviews-next"
+        >
           <Text :class="currentPage() < lastPage() ? ui.tint : ui.caption" text="Next" />
         </Pressable>
       </View>
