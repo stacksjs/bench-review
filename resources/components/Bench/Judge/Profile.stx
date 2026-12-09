@@ -114,8 +114,18 @@
 
   <p class="mt-6 text-gray-500 text-xs">
     Education is sourced from
-    <a href="https://www.courtlistener.com/person/" class="font-medium text-blue-600 underline hover:text-blue-700" rel="noopener noreferrer" target="_blank">CourtListener</a>.
+    <a
+      href="https://www.courtlistener.com/person/"
+      class="font-medium text-blue-600 underline hover:text-blue-700"
+      rel="noopener noreferrer"
+      target="_blank"
+    >CourtListener</a>.
     Appointment history and financial disclosures for federal judges are published by the
-    <a href="https://www.fjc.gov/history/judges" class="font-medium text-blue-600 underline hover:text-blue-700" rel="noopener noreferrer" target="_blank">Federal Judicial Center</a>.
+    <a
+      href="https://www.fjc.gov/history/judges"
+      class="font-medium text-blue-600 underline hover:text-blue-700"
+      rel="noopener noreferrer"
+      target="_blank"
+    >Federal Judicial Center</a>.
   </p>
 </div>

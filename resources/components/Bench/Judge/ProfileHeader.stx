@@ -197,7 +197,13 @@
   <div class="mx-auto px-4 py-10 sm:px-6 lg:px-8 max-w-7xl">
     <div class="flex gap-x-8 items-center justify-between mx-auto lg:mx-0 max-w-2xl lg:max-w-none">
       <div class="flex gap-x-6 items-center">
-        <img src="/images/avatars/default-user.svg" alt="Judge" x-src="judgeImage" x-alt="judgeName" class="object-cover flex-none size-16 ring-1 ring-gray-900/10 rounded-full grayscale filter">
+        <img
+          src="/images/avatars/default-user.svg"
+          alt="Judge"
+          x-src="judgeImage"
+          x-alt="judgeName"
+          class="object-cover flex-none size-16 ring-1 ring-gray-900/10 rounded-full grayscale filter"
+        >
         <h1>
           <div class="text-gray-500 text-sm/6">Judge <span class="text-gray-700">{{ `#${judgeId}` }}</span></div>
           <div class="mt-1 font-semibold text-base text-gray-900">{{ judgeName }}</div>
@@ -236,7 +242,14 @@
               being told it was collapsed. aria-haspopup is gone with the
               menu roles below: the panel is a disclosure, not an ARIA menu,
               and haspopup="true" means specifically "menu". --}}
-          <button type="button" class="block -m-3 p-3" @click="menuOpen.set(!menuOpen())" id="more-menu-button" aria-expanded="false" x-aria-expanded="menuOpen() ? 'true' : 'false'">
+          <button
+            type="button"
+            class="block -m-3 p-3"
+            @click="menuOpen.set(!menuOpen())"
+            id="more-menu-button"
+            aria-expanded="false"
+            x-aria-expanded="menuOpen() ? 'true' : 'false'"
+          >
             <span class="sr-only">More</span>
             <Icon name="ellipsis-vertical" size="20" class="text-gray-500" />
           </button>
@@ -256,7 +269,12 @@
               container programmatically, so it was suppressing an indicator
               that could only have helped. --}}
           <div :if="menuOpen" class="absolute right-0 z-10 mt-0.5 py-2 w-32 bg-white ring-1 ring-gray-900/5 rounded-md shadow-lg origin-top-right" aria-labelledby="more-menu-button">
-            <button type="button" class="block px-3 py-1 w-full text-gray-900 text-left text-sm/6 focus-visible:bg-gray-50 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-[-2px]" id="more-menu-item-0" @click="shareProfile()">Share Profile</button>
+            <button
+              type="button"
+              class="block px-3 py-1 w-full text-gray-900 text-left text-sm/6 focus-visible:bg-gray-50 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-[-2px]"
+              id="more-menu-item-0"
+              @click="shareProfile()"
+            >Share Profile</button>
             <StxLink to="/review" class="block px-3 py-1 text-gray-900 text-sm/6 focus-visible:bg-gray-50 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-[-2px]" id="more-menu-item-1">Write Review</StxLink>
           </div>
         </div>
