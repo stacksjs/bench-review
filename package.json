@@ -29,7 +29,8 @@
     "preview:ios:local": "MOBILE_URL=http://localhost:4000/reviews ./buddy build:ios && bun scripts/trim-ios-permissions.ts",
     "preview:ios:production": "MOBILE_URL=https://benchreview.org/reviews ./buddy build:ios && bun scripts/trim-ios-permissions.ts",
     "lint:flows": "bun scripts/lint-maestro-flows.ts",
-    "lint:attributes": "bun scripts/stx-attributes.ts"
+    "lint:attributes": "bun scripts/stx-attributes.ts",
+    "check:signed-in": "bun scripts/check-signed-in.ts"
   },
   "dependencies": {
     "@stacksjs/components": "^0.2.170",
