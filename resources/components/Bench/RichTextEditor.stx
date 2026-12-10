@@ -1,775 +1,211 @@
 <script client>
-  // Plain-div + script implementation. We can't use a `<rich-text-editor>`
-  // custom element here because stx's component resolver intercepts any
-  // hyphenated tag at parse time and tries to load `rich-text-editor.stx`
-  // from disk — that's an unwinnable name collision between the Web
-  // Components spec ("custom element names MUST contain a hyphen") and
-  // stx's auto-component resolution. So the host is a plain `<div>` with
-  // a `data-richtext-host` marker attribute that stx ignores.
-  //
-  // The two imports below are the only thing stx still does for us:
-  //   - The JS import is resolved + bundled by Bun.build so `MediumEditor`
-  //     lands as inlined code (no `import` in the emitted script body).
-  //   - The CSS import goes through stx's vendor-CSS extractor and emits
-  //     as a sibling `<style data-stx-vendor>` block wrapped in
-  //     `@layer vendor { … }`.
-  //
-  // CSS imports — three files, intentional:
-  //
-  //   1. `medium-editor-compiled.css` — the canonical Placeholder rule
-  //      (`.medium-editor-placeholder:after`) PLUS positioning/visibility
-  //      machinery for the toolbar (`position: absolute; visibility: hidden;
-  //      z-index: 2000`). Without this the placeholder never shows and the
-  //      toolbar has no z-stack. Do NOT swap for `medium-editor.css` — that
-  //      one only ships the `:empty:before` placeholder which never fires
-  //      once MediumEditor inserts its trailing `<br>`.
-  //
-  //   2. Toolbar visual chrome (background, borders, button styles,
-  //      hover states) is supplied entirely by our own CSS in the
-  //      @push('styles') block below — we deliberately do NOT import
-  //      any of the library's `themes/*.css`. The `beagle` theme was
-  //      tried earlier and is what kept stamping `border-radius: 50px`
-  //      and `background: #000` via the vendor layer no matter how
-  //      many times we tried to override them. Dropping the import
-  //      is cleaner than fighting vendor-layer specificity for every
-  //      property.
-  //
-  // Bun.build inlines the JS import; the CSS import runs through stx's
-  // vendor-CSS extractor and emits as a sibling `<style data-stx-vendor>`
-  // block wrapped in `@layer vendor { … }`.
-  import { MediumEditor } from 'ts-medium-editor'
-  import 'ts-medium-editor/css/medium-editor-compiled.css'
+  import type { CustomToolbarButton, WysiwygEditorInstance } from 'ts-wysiwyg'
+  import { createWysiwyg } from 'ts-wysiwyg'
 
-  // Compose-draft signal. Backed by `localStorage` via stx's
-  // `useLocalStorage` composable: initial value seeds from storage,
-  // every `.set()` writes through, cleanup on scope destroy is
-  // automatic. Single key for the whole RichTextEditor scope — the
-  // form has one host. (Multi-host pages would need per-host state;
-  // we don't have any.)
   const composeDraft = useLocalStorage<string>('bench-review:compose-draft', '')
 
-  // SVG icons keyed by `data-action` value. The library's default
-  // button content is plaintext (`B`, `I`, `H2`, `🔗`, `""`, `•`, `1.`)
-  // which looks like a 1990s textarea toolbar. We swap each button's
-  // innerHTML for a Lucide-style 16x16 stroke icon (1.75 stroke width
-  // matches a friendly modern UI density) after MediumEditor finishes
-  // wiring up its action handlers. Action handlers fire on `click`
-  // anywhere inside the button, so the SVG can stay event-passive
-  // (no `pointer-events: none` needed) — the click reaches the
-  // button itself, and the data-action attribute drives the action.
-  const TOOLBAR_ICONS = {
+  const TOOLBAR_ICONS: Record<string, string> = {
     bold: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5h6.5a3.5 3.5 0 0 1 0 7H7z"/><path d="M7 12h7.5a3.5 3.5 0 0 1 0 7H7z"/></svg>',
     italic: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="4" x2="10" y2="4"/><line x1="14" y1="20" x2="5" y2="20"/><line x1="15" y1="4" x2="9" y2="20"/></svg>',
-    underline: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4v6a6 6 0 0 0 12 0V4"/><line x1="4" y1="20" x2="20" y2="20"/></svg>',
-    strikethrough: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4H9a3 3 0 0 0-2.83 4"/><path d="M14 12a4 4 0 0 1 0 8H6"/><line x1="4" y1="12" x2="20" y2="12"/></svg>',
-    anchor: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
+    link: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
     h2: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h8"/><path d="M4 18V6"/><path d="M12 18V6"/><path d="M21 18h-4c0-4 4-3 4-6 0-2-2-2-4-1"/></svg>',
     h3: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h8"/><path d="M4 18V6"/><path d="M12 18V6"/><path d="M17.5 10.5a2 2 0 1 1 2 3.5 2 2 0 1 1-2 3.5"/></svg>',
-    quote: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1v2c0 1 0 1 1 1z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 .985 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1v2c0 1 0 1 1 1z"/></svg>',
-    unorderedlist: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>',
-    orderedlist: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="10" y1="6" x2="21" y2="6"/><line x1="10" y1="12" x2="21" y2="12"/><line x1="10" y1="18" x2="21" y2="18"/><path d="M4 6h1v4"/><path d="M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></svg>',
-    pre: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>',
+    blockquote: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1v2c0 1 0 1 1 1z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 .985 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1v2c0 1 0 1 1 1z"/></svg>',
+    bulletList: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>',
+    orderedList: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="10" y1="6" x2="21" y2="6"/><line x1="10" y1="12" x2="21" y2="12"/><line x1="10" y1="18" x2="21" y2="18"/><path d="M4 6h1v4"/><path d="M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></svg>',
     justifyLeft: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>',
     justifyCenter: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>',
     justifyRight: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="9" y1="12" x2="21" y2="12"/><line x1="6" y1="18" x2="21" y2="18"/></svg>',
   }
 
-  // Friendly tooltip labels — these become the button's `title`
-  // attribute. The library sets its own titles (e.g. "Bold", "Italic")
-  // but they're terse; we add keyboard shortcuts to make the
-  // discoverability bump worthwhile.
-  const TOOLBAR_TITLES = {
+  const TOOLBAR_TITLES: Record<string, string> = {
     bold: 'Bold (⌘B)',
     italic: 'Italic (⌘I)',
-    underline: 'Underline (⌘U)',
-    strikethrough: 'Strikethrough',
-    anchor: 'Link (⌘K)',
+    link: 'Link (⌘K)',
     h2: 'Heading 2',
     h3: 'Heading 3',
-    quote: 'Quote',
-    unorderedlist: 'Bullet list',
-    orderedlist: 'Numbered list',
-    pre: 'Code block',
-    justifyLeft: 'Align left',
-    justifyCenter: 'Align center',
-    justifyRight: 'Align right',
+    blockquote: 'Quote',
+    bulletList: 'Bullet list',
+    orderedList: 'Numbered list',
   }
 
-  function applyToolbarIcons(toolbarEl: HTMLElement): void {
+  const alignButtons: CustomToolbarButton[] = [
+    {
+      name: 'justifyLeft',
+      label: 'Align left',
+      icon: TOOLBAR_ICONS.justifyLeft,
+      toggle: true,
+      isActive: state => state.align === 'left',
+      action: editor => editor.setAlign('left'),
+    },
+    {
+      name: 'justifyCenter',
+      label: 'Align center',
+      icon: TOOLBAR_ICONS.justifyCenter,
+      toggle: true,
+      isActive: state => state.align === 'center',
+      action: editor => editor.setAlign('center'),
+    },
+    {
+      name: 'justifyRight',
+      label: 'Align right',
+      icon: TOOLBAR_ICONS.justifyRight,
+      toggle: true,
+      isActive: state => state.align === 'right',
+      action: editor => editor.setAlign('right'),
+    },
+  ]
+
+  function applyToolbarIcons(toolbarEl: HTMLElement | null): void {
     if (!toolbarEl) return
-    toolbarEl.querySelectorAll('button[data-action]').forEach((btn) => {
+    toolbarEl.querySelectorAll<HTMLButtonElement>('button[data-action]').forEach((btn) => {
       const action = btn.getAttribute('data-action')
       if (!action) return
       const icon = TOOLBAR_ICONS[action]
-      if (icon) {
-        btn.innerHTML = icon
-        btn.setAttribute('aria-label', TOOLBAR_TITLES[action] || action)
-        btn.title = TOOLBAR_TITLES[action] || action
+      if (icon) btn.innerHTML = icon
+      const title = TOOLBAR_TITLES[action]
+      if (title) {
+        btn.setAttribute('aria-label', title)
+        btn.title = title
       }
     })
   }
 
-  // Caret-stickiness fix for inline formats (bold/italic/underline/
-  // strikethrough). Without this, the Google-Docs-style behaviour is
-  // wrong: with the caret inside a <b> and no selection, pressing the
-  // Bold button (or ⌘B) turns the button OFF visually, but the caret
-  // is still inside the <b> — so the next typed character inherits
-  // bold and MediumEditor re-flips the button to ACTIVE. The format
-  // "won't turn off".
-  //
-  // Fix: after the button's own click handler runs (microtask later),
-  // if the toolbar shows the format is now INACTIVE and the selection
-  // is collapsed inside a matching ancestor element, move the caret
-  // OUT of that ancestor — so the next typed character lands in the
-  // ancestor's parent (no formatting inheritance, toolbar stays off).
-  // When the user has actually selected text, browser's execCommand
-  // already wraps/unwraps correctly, so we no-op on non-collapsed
-  // selections.
-  const FORMAT_TAGS = {
-    bold: ['B', 'STRONG'],
-    italic: ['I', 'EM'],
-    underline: ['U'],
-    strikethrough: ['S', 'STRIKE', 'DEL'],
+  interface MountedRichText {
+    handle: { setContent: (html: string) => void, html: () => string, isMounted: () => boolean }
+    teardown: () => void
   }
 
-  // Map data-action → execCommand name. The button's data-action
-  // attribute is usually the action name verbatim (bold, italic,
-  // justifyLeft, etc.); listed explicitly here so we don't trust
-  // accidental name drift.
-  const ACTION_TO_COMMAND = {
-    bold: 'bold',
-    italic: 'italic',
-    underline: 'underline',
-    strikethrough: 'strikethrough',
-    justifyLeft: 'justifyLeft',
-    justifyCenter: 'justifyCenter',
-    justifyRight: 'justifyRight',
-  }
+  function mountRichTextHost(host: HTMLElement): MountedRichText | null {
+    if ((host as HTMLElement & { __richtextMounted?: boolean }).__richtextMounted) return null
+    ;(host as HTMLElement & { __richtextMounted?: boolean }).__richtextMounted = true
 
-  function attachCaretFixHandlers(toolbarEl: HTMLElement, editable: HTMLElement): void {
-    if (!toolbarEl) return
-    toolbarEl.querySelectorAll('button[data-action]').forEach((btn) => {
-      if (btn.__benchClickPatched) return
-      btn.__benchClickPatched = true
-      const action = btn.getAttribute('data-action')
-      const cmd = ACTION_TO_COMMAND[action]
-      if (!cmd) return
-      const tags = FORMAT_TAGS[action]
-
-      // Two post-click fixes on top of the library's handler:
-      //
-      //   (a) Button-active sync. The library's `isSelectionFormatted`
-      //       walks ancestor tags (<B>/<EM>/<U>) and has no case for
-      //       alignment commands. That can't see the browser's pending-
-      //       format bit on a collapsed caret (toggling Italic OFF
-      //       while still inside <em> leaves <em> as an ancestor, so
-      //       the library re-lights the button even though the next
-      //       typed character will be plain). And it can never light
-      //       the alignment buttons since none of {justifyLeft,
-      //       justifyCenter, justifyRight} appear in its switch.
-      //       `document.queryCommandState` is the source of truth here
-      //       — it reads the pending-format bit for inline formats and
-      //       the current block alignment for justify commands.
-      //
-      //   (b) Caret-stickiness fix for inline formats. If the format
-      //       just turned OFF and the caret is still inside a matching
-      //       ancestor (<b>/<strong>/<i>/<em>/<u>/<s>), the next typed
-      //       character would inherit the format and the button would
-      //       re-light. Move the caret outside the ancestor so the
-      //       next keystroke lands in unformatted territory. Block-
-      //       level justify doesn't carry this stickiness — alignment
-      //       applies to the whole paragraph, not the caret position.
-      //
-      // Use setTimeout(20) so we run AFTER the library's setTimeout(10)
-      // updateButtonStates() — otherwise the library's bad decision
-      // overwrites our good one.
-      btn.addEventListener('click', () => {
-        setTimeout(() => {
-          let isOn = false
-          try { isOn = document.queryCommandState(cmd) }
-          catch { isOn = false }
-          if (isOn) btn.classList.add('medium-editor-button-active')
-          else btn.classList.remove('medium-editor-button-active')
-
-          // Caret-stickiness only applies to inline formats with a
-          // collapsed selection that just turned OFF.
-          if (!tags || isOn) return
-          const sel = window.getSelection()
-          if (!sel || sel.rangeCount === 0) return
-          const range = sel.getRangeAt(0)
-          if (!range.collapsed) return
-
-          let node = range.startContainer
-          let parent = node.nodeType === 3 ? node.parentElement : node
-          while (parent && parent !== editable) {
-            if (tags.includes(parent.tagName)) {
-              const out = document.createRange()
-              out.setStartAfter(parent)
-              out.collapse(true)
-              sel.removeAllRanges()
-              sel.addRange(out)
-              return
-            }
-            parent = parent.parentElement
-          }
-        }, 20)
-      })
-    })
-  }
-
-  // Block-format buttons (H2 / H3 / Quote) are BROKEN in this fork: the
-  // built-in buttons fire actions `append-h2` / `append-h3` /
-  // `append-blockquote`, but the editor's `execAction` switch only has
-  // cases for the bare names (`h2` / `h3` / `quote`). The `append-*`
-  // names fall through to `execCommand('append-blockquote', …)` — not a
-  // real command — and silently no-op. (Bold/italic/lists/justify work
-  // because their action names ARE valid execCommand names; the slash
-  // menu works because it calls formatBlock directly.) Apply the block
-  // format ourselves on click. The library's no-op handler still runs,
-  // harmlessly. data-action on the DOM button is the button NAME
-  // (h2/h3/quote) — that's also why the icon swap keys off it.
-  const BLOCK_ACTION_TO_TAG = {
-    h2: 'h2',
-    h3: 'h3',
-    quote: 'blockquote',
-  }
-  function closestBlockTag(editable: HTMLElement): string {
-    const sel = window.getSelection()
-    if (!sel || sel.rangeCount === 0) return ''
-    const node = sel.getRangeAt(0).startContainer
-    let el = node.nodeType === 3 ? node.parentElement : node
-    while (el && el !== editable) {
-      const t = el.tagName
-      if (t === 'H1' || t === 'H2' || t === 'H3' || t === 'H4' || t === 'BLOCKQUOTE' || t === 'PRE' || t === 'P' || t === 'DIV')
-        return t
-      el = el.parentElement
-    }
-    return ''
-  }
-  function attachBlockFormatHandlers(toolbarEl: HTMLElement, editable: HTMLElement): void {
-    if (!toolbarEl) return
-    toolbarEl.querySelectorAll('button[data-action]').forEach((btn) => {
-      if (btn.__benchBlockPatched) return
-      const tag = BLOCK_ACTION_TO_TAG[btn.getAttribute('data-action')]
-      if (!tag) return
-      btn.__benchBlockPatched = true
-      const upper = tag.toUpperCase()
-      btn.addEventListener('click', (event) => {
-        // Take over completely: stop the toolbar's delegated (bubble)
-        // click handler so the library's broken `append-*` path never
-        // runs — guarantees a single, correct formatBlock with no
-        // double-toggle, regardless of the library's internal routing.
-        // (Toolbar buttons preventDefault their mousedown, so the
-        // editable keeps focus + selection and formatBlock applies.)
-        event.preventDefault()
-        event.stopImmediatePropagation()
-        // Toggle: if the caret's block is already this tag, drop back to
-        // a plain paragraph; otherwise apply the block format.
-        const isActive = closestBlockTag(editable) === upper
-        document.execCommand('formatBlock', false, isActive ? 'p' : tag)
-        // Sync the active highlight, and fire a change so draft autosave
-        // / validation see the new content.
-        setTimeout(() => {
-          if (closestBlockTag(editable) === upper) btn.classList.add('medium-editor-button-active')
-          else btn.classList.remove('medium-editor-button-active')
-          editable.dispatchEvent(new Event('input', { bubbles: true }))
-        }, 20)
-      })
-    })
-  }
-
-  // The library builds its toolbar at runtime, so no ref can name it: ask
-  // the toolbar extension for its element instead.
-  function toolbarOf(editor: any): HTMLElement | null {
-    return editor?.getExtensionByName?.('toolbar')?.getToolbarElement?.() ?? null
-  }
-
-  // Returns the handle the including form reaches this editor through (see
-  // resources/stores/richtext.ts), or null when the host already has one.
-  function mountRichTextHost(host: HTMLElement, editable: HTMLElement): { setContent: (html: string) => void, html: () => string, isMounted: () => boolean } | null {
-    // Idempotency guard: onMount can run twice for one host, and a second
-    // MediumEditor on the same element would double every toolbar.
-    if (host.__richtextMounted) return null
-    host.__richtextMounted = true
-
-    // `data-no-draft` opts out of the localStorage compose-draft
-    // persistence. Used by the article-edit flow where the editor
-    // shouldn't restore from / save to the same key the new-review
-    // submission form uses — otherwise editing an existing article
-    // would clobber an in-progress new-review draft. The attribute
-    // can sit on the host itself OR any ancestor: callers that
-    // `@include('Bench/RichTextEditor')` can't override the host's
-    // attributes (the markup is fixed inside this component), but
-    // they CAN wrap the include in a `<div data-no-draft>` and the
-    // closest() check picks it up.
-    const noDraft = !!host.closest('[data-no-draft]')
-
-    // Host needs `position: relative` so the toolbar's `position: absolute`
-    // anchors to the host's bounding box (otherwise it'd anchor to the
-    // nearest positioned ancestor — typically body — and float outside
-    // the editor frame). The CSS rule for `[data-richtext-host]` in
-    // `@push('styles')` below already sets this, but assigning inline
-    // makes it survive style-precedence weirdness from main.css resets.
-    host.style.position = 'relative'
-
+    const noDraft = Boolean(host.closest('[data-no-draft]'))
     const placeholderText = host.getAttribute('data-placeholder') || 'Tell your story…'
+    const initialHtml = !noDraft && composeDraft() ? composeDraft() : ''
 
-    // Restore prior draft BEFORE constructing the editor — once
-    // MediumEditor takes over the element, setting innerHTML through
-    // its own API would fire a spurious `editableInput` event.
-    // Skipped when the host opts out via `data-no-draft` (article-
-    // edit flow seeds content after mount through the handle this
-    // editor puts in the richtext store).
-    if (!noDraft && composeDraft()) editable.innerHTML = composeDraft()
-
-    const editor = new MediumEditor(editable, {
-      // Append the toolbar inside the host (default would be
-      // `document.body`). Keeping it inside the host means it scrolls
-      // with the editor card and stays scoped to the editor's stacking
-      // context — no floating-element-outside-the-card weirdness.
-      elementsContainer: host,
-      placeholder: {
-        text: placeholderText,
-        hideOnClick: true,
-      },
-      toolbar: {
-        buttons: ['bold', 'italic', 'anchor', 'h2', 'h3', 'quote', 'unorderedlist', 'orderedlist', 'justifyLeft', 'justifyCenter', 'justifyRight'],
-        // `static: true` makes the toolbar always-visible at the top of
-        // the editable area, like a standard WYSIWYG editor. This is
-        // what "show toolbar in the textarea" actually means in
-        // practice — a persistent strip of formatting buttons, not a
-        // floating-on-selection bubble. The library appends the
-        // toolbar AFTER the editable in DOM order; CSS `flex order`
-        // (see `@push('styles')` below) flips them visually so the
-        // toolbar shows above the typing area.
-        static: true,
-      },
-      anchor: {
-        linkValidation: true,
-        targetCheckbox: true,
-      },
-      paste: {
-        cleanPastedHTML: true,
-        forcePlainText: false,
-      },
-      autoLink: true,
-      targetBlank: true,
-      spellcheck: true,
-      markdownShortcuts: true,
-      slashCommands: true,
-      taskList: true,
-      tables: true,
-    })
-
-    // Name the editable, and say what it is. It is a div, which a
-    // `label for=` cannot name, and its visible label lives in the
-    // including form: a caller instead marks an ancestor with
-    // `data-richtext-label="<id of the visible label>"` and we wire
-    // aria-labelledby here. Without it a screen reader reaches an unnamed
-    // editing region and announces nothing about what it is for
-    // (bench-review#58).
-    //
-    // Set AFTER the constructor so the library's own attribute writes do not
-    // clobber these, and only filled in where missing, so a future
-    // MediumEditor that sets role itself stays authoritative.
-    const labelHost = host.closest('[data-richtext-label]')
-    const labelId = labelHost ? labelHost.getAttribute('data-richtext-label') : ''
-    if (labelId)
-      editable.setAttribute('aria-labelledby', labelId)
-    else if (!editable.getAttribute('aria-label'))
-      editable.setAttribute('aria-label', placeholderText)
-    if (!editable.getAttribute('role'))
-      editable.setAttribute('role', 'textbox')
-    editable.setAttribute('aria-multiline', 'true')
     let saveTimer: ReturnType<typeof setTimeout> | null = null
+    let editor: WysiwygEditorInstance | null = null
 
-    // Swap each toolbar button's plaintext content for a modern SVG
-    // icon. Done after `new MediumEditor(…)` returns so the toolbar
-    // and its buttons exist in the DOM. We also re-apply on the next
-    // animation frame as a safety net for the (rare) case where
-    // MediumEditor lazily adds buttons after init.
-    applyToolbarIcons(toolbarOf(editor))
-    attachCaretFixHandlers(toolbarOf(editor), editable)
-    attachBlockFormatHandlers(toolbarOf(editor), editable)
-    requestAnimationFrame(() => {
-      applyToolbarIcons(toolbarOf(editor))
-      attachCaretFixHandlers(toolbarOf(editor), editable)
-      attachBlockFormatHandlers(toolbarOf(editor), editable)
-    })
-
-    // Keyboard shortcuts (⌘B / ⌘I / ⌘U) bypass the toolbar buttons
-    // entirely, so the active-state + caret-fix need a separate hook
-    // for them. Run after the browser's execCommand has processed
-    // the shortcut.
-    editable.addEventListener('keydown', (e) => {
-      if (!(e.metaKey || e.ctrlKey)) return
-      const k = e.key.toLowerCase()
-      const action = k === 'b' ? 'bold' : k === 'i' ? 'italic' : k === 'u' ? 'underline' : null
-      if (!action) return
-      const tags = FORMAT_TAGS[action]
-      const cmd = ACTION_TO_COMMAND[action]
-      Promise.resolve().then(() => {
-        const sel = window.getSelection()
-        if (!sel || sel.rangeCount === 0) return
-        const range = sel.getRangeAt(0)
-        if (!range.collapsed) return
-        const btn = toolbarOf(editor)?.querySelector(`button[data-action="${action}"]`)
-        let isOn = false
-        try { isOn = document.queryCommandState(cmd) }
-        catch { isOn = false }
-        if (btn) {
-          if (isOn) btn.classList.add('medium-editor-button-active')
-          else btn.classList.remove('medium-editor-button-active')
-        }
-        if (isOn) return // Pending-ON: leave caret where it is.
-        let node = range.startContainer
-        let parent = node.nodeType === 3 ? node.parentElement : node
-        while (parent && parent !== editable) {
-          if (tags.includes(parent.tagName)) {
-            const newRange = document.createRange()
-            newRange.setStartAfter(parent)
-            newRange.collapse(true)
-            sel.removeAllRanges()
-            sel.addRange(newRange)
-            return
-          }
-          parent = parent.parentElement
-        }
-      })
-    })
-
-    function emitChange(): void {
-      // Read `editable.innerHTML` directly. `ts-medium-editor`'s
-      // `editor.getContent()` and its `editableInput` subscription
-      // both silently no-op on this build, so the DOM is ground truth.
-      const html = editable.innerHTML || ''
-
-      // Debounced draft autosave via the useLocalStorage signal —
-      // setting it writes through to localStorage on a single effect.
-      // Trimmed empty-state sentinel is stored as '' so the next mount
-      // doesn't try to "restore" a meaningless <p><br></p>.
-      // Skipped when the host opted out via `data-no-draft`.
+    function dispatchChange(html: string, isEmpty: boolean): void {
       if (!noDraft) {
         if (saveTimer) clearTimeout(saveTimer)
         saveTimer = setTimeout(() => {
-          const trimmed = (html || '').trim()
-          composeDraft.set(trimmed && trimmed !== '<p><br></p>' ? html : '')
+          composeDraft.set(isEmpty ? '' : html)
         }, 500)
       }
-
-      // Bubbling CustomEvent — parents listen via @richtext-change.
       host.dispatchEvent(new CustomEvent('richtext-change', {
         bubbles: true,
         detail: { html },
       }))
     }
 
-    // Native `input` on a contenteditable fires for every keystroke /
-    // paste / drop / IME composition end. `blur` catches paste-and-
-    // click-away. Together they cover every input path without going
-    // through MediumEditor's `editor.subscribe('editableInput', ...)`
-    // pubsub — which was tried and silently no-op'd on this build.
-    editable.addEventListener('input', emitChange)
-    editable.addEventListener('blur', emitChange)
+    host.replaceChildren()
+    editor = createWysiwyg({
+      element: host,
+      mode: 'toolbar',
+      format: 'html',
+      defaultValue: initialHtml,
+      placeholder: placeholderText,
+      slashCommands: true,
+      markdownShortcuts: true,
+      anchorPreview: true,
+      spellcheck: true,
+      toolbar: ['bold', 'italic', 'link', 'h2', 'h3', 'blockquote', 'bulletList', 'orderedList', ...alignButtons],
+      onChange(payload) {
+        dispatchChange(payload.html, payload.isEmpty)
+      },
+    })
 
-    // If we restored a draft, fire one onChange so any derived UI
-    // (character count, validation, enable-submit) starts in the
-    // correct state from frame 1. Suppressed when noDraft — the
-    // article-edit flow seeds content imperatively (via setContent)
-    // and dispatches its own change event after that.
-    if (!noDraft && composeDraft()) {
+    editor.surface.classList.add('px-3', 'py-2', 'min-h-[200px]', 'outline-none')
+
+    const labelHost = host.closest('[data-richtext-label]')
+    const labelId = labelHost ? labelHost.getAttribute('data-richtext-label') : ''
+    if (labelId) {
+      editor.surface.removeAttribute('aria-label')
+      editor.surface.setAttribute('aria-labelledby', labelId)
+    }
+    else {
+      editor.surface.setAttribute('aria-label', placeholderText)
+    }
+
+    applyToolbarIcons(editor.toolbarElement)
+
+    if (initialHtml) {
       host.dispatchEvent(new CustomEvent('richtext-change', {
         bubbles: true,
-        detail: { html: composeDraft() },
+        detail: { html: initialHtml },
       }))
     }
 
-    // What the including form gets. setContent ends with a change event,
-    // so the form's own copy of the content follows what the editor shows.
-    return {
+    const activeEditor = editor
+    const handle = {
       setContent(html: string): void {
-        if (typeof editor.setContent === 'function') editor.setContent(html)
-        else editable.innerHTML = html
-        emitChange()
+        activeEditor.setHtml(html)
+        dispatchChange(activeEditor.getHtml(), activeEditor.isEmpty())
       },
-      html: () => editable.innerHTML || '',
-      isMounted: () => editable.isConnected,
+      html: () => activeEditor.getHtml(),
+      isMounted: () => activeEditor.surface.isConnected,
     }
+
+    const teardown = (): void => {
+      if (saveTimer) {
+        clearTimeout(saveTimer)
+        saveTimer = null
+      }
+      activeEditor.destroy()
+      ;(host as HTMLElement & { __richtextMounted?: boolean }).__richtextMounted = false
+    }
+
+    return { handle, teardown }
   }
 
-  // The host and the editable come from the template below. stx hydrates
-  // this component when its markup is in the page, including when an
-  // including form shows it later through :if (once a judge is picked),
-  // so there is nothing to watch for.
   const richtextStore = useStore('richtext')
   const richtextHost = useRef('richtext-host')
-  const richtextEditable = useRef('richtext-editable')
+
   onMount(() => {
     const host = richtextHost.value as HTMLElement | null
-    const editable = richtextEditable.value as HTMLElement | null
-    const handle = host && editable ? mountRichTextHost(host, editable) : null
-    if (!handle) return
-    richtextStore.editor.set(handle)
-    // Returned, so stx runs it when this component is destroyed: the form on
-    // the next page must not reach an editor that has left.
+    const mounted = host ? mountRichTextHost(host) : null
+    if (!mounted) return
+    richtextStore.editor.set(mounted.handle)
     return () => {
-      if (richtextStore.editor() === handle) richtextStore.editor.set(null)
+      if (richtextStore.editor() === mounted.handle) richtextStore.editor.set(null)
+      mounted.teardown()
     }
   })
 </script>
 
-{{-- Plain div host (NOT a custom element): stx's component resolver
-    intercepts hyphenated tags at parse time, so `<rich-text-editor>`
-    would 404 looking for `rich-text-editor.stx`. The styles below key off
-    `data-richtext-host`; the script reaches both elements through refs. --}}
+{{-- Plain div host powered by ts-wysiwyg in static toolbar + slash-command mode. --}}
 <div
   ref="richtext-host"
   data-richtext-host
   data-placeholder="Share your experience. Type / for blocks, or just start writing…"
   class="block">
-  <div ref="richtext-editable" class="px-3 py-2 min-h-[200px] outline-none medium-editor-element"></div>
 </div>
 
 @push('styles')
 <style>
 [data-richtext-host] {
-  /* Flex column so we can use `order` to put the static toolbar
-   * visually above the editable, even though MediumEditor appends
-   * the toolbar AFTER the editable in DOM order (see umd.js:4057). */
   display: flex;
   flex-direction: column;
   position: relative;
 }
 
-/* Static toolbar pinned at top of the host. The `data-static-toolbar="true"`
- * attribute is set by MediumEditor when `static: true` is passed; selecting
- * via that attribute (rather than just `.medium-editor-toolbar`) keeps
- * non-static toolbars unaffected if we ever bring back the floating mode. */
-[data-richtext-host] > .medium-editor-toolbar[data-static-toolbar="true"] {
-  order: 0;
-  margin: 0;
-}
-
-[data-richtext-host] > .medium-editor-element {
-  order: 1;
-}
-
-/* Surgical override of medium-editor.css chrome that conflicts with
- * the outer wrapper's `ring-1 focus-within:ring-2` styling. Leaves
- * padding/min-height/font/color alone: those are owned by the utility
- * classes on the editable div (or inherit from the wrapper). */
-.medium-editor-element {
-  outline: none;
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.medium-editor-element:focus {
-  border: 0;
-  box-shadow: none;
-}
-
-/* Prose styles for the content inside the editor — these are
- * project-specific (matches bench-review's neutral, muted palette)
- * and intentionally NOT in the library wrapper. Tune per consumer. */
-.medium-editor-element p:first-child {
-  margin-top: 0;
-}
-
-.medium-editor-element > * + * {
-  margin-top: 0.75em;
-}
-
-.medium-editor-element h2 {
-  font-size: 1.25em;
-  font-weight: 600;
-  line-height: 1.3;
-}
-
-.medium-editor-element h3 {
-  font-size: 1.125em;
-  font-weight: 600;
-}
-
-.medium-editor-element ul,
-.medium-editor-element ol {
-  padding-left: 1.25rem;
-}
-
-.medium-editor-element ul {
-  list-style-type: disc;
-}
-
-.medium-editor-element ol {
-  list-style-type: decimal;
-}
-
-.medium-editor-element blockquote {
-  padding-left: 1rem;
-  border-left: 3px solid rgba(13, 13, 13, 0.1);
-  color: #6b7280;
-  font-style: italic;
-}
-
-.medium-editor-element a {
-  color: #4b5563;
-  text-decoration: underline;
-}
-
-.medium-editor-element pre {
-  background: #f8f9fa;
-  border: 1px solid #e9ecef;
-  border-radius: 6px;
-  padding: 0.75rem 1rem;
-  font-family: 'SF Mono', Monaco, Menlo, Consolas, monospace;
-  font-size: 0.85em;
-  line-height: 1.55;
-  overflow-x: auto;
-}
-
-.medium-editor-element pre > code {
-  display: block;
-  white-space: pre;
-  background: transparent;
-  padding: 0;
-}
-
-.medium-editor-element table.medium-editor-table {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 0.75rem 0;
-  font-size: 0.95em;
-}
-
-.medium-editor-element table.medium-editor-table td {
-  border: 1px solid #e5e7eb;
-  padding: 0.45rem 0.6rem;
-  min-width: 60px;
-  vertical-align: top;
-}
-
-.medium-editor-element ul.medium-editor-task-list {
-  list-style: none;
-  padding-left: 0.25rem;
-  margin: 0.5rem 0;
-}
-
-.medium-editor-element li.medium-editor-task-item {
+.wysiwyg-toolbar {
+  position: relative;
   display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
-  padding: 0.15rem 0;
-}
-
-.medium-editor-element li.medium-editor-task-item > input[type="checkbox"] {
-  margin-top: 0.4rem;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.medium-editor-element li.medium-editor-task-item[data-checked="true"] > .task-text {
-  color: #9ca3af;
-  text-decoration: line-through;
-}
-
-.medium-editor-slash-menu {
-  font-family: inherit;
-}
-
-/* ─────────────────────────────────────────────────────────────────────
- * Toolbar chrome — INLINED ON PURPOSE.
- *
- * The library ships its toolbar visuals in `themes/*.css` files which
- * we'd normally pull in via vendor-CSS extraction. But that path has
- * one too many moving pieces (Bun.resolveSync wildcard exports +
- * stx's vendor extractor + CSS-layer ordering + Tailwind preflight)
- * and a single failure in any of them yields exactly the symptom we
- * had: toolbar mounts as raw inline buttons, no positioning, no
- * chrome. Inlining the minimum positioning + chrome rules below
- * removes those dependencies so the toolbar is guaranteed to render
- * correctly regardless of framework state.
- *
- * Visual choice: black-pill (beagle-style) — matches the Medium
- * editor aesthetic against the page's light, neutral palette.
- * ───────────────────────────────────────────────────────────────── */
-
-/* Floating-mode toolbar (kept for completeness — only kicks in if
- * `static: false` is set on a future consumer). Hidden by default,
- * visible when `medium-editor-toolbar-active` class is added by the
- * library on selection. */
-.medium-editor-toolbar:not([data-static-toolbar="true"]) {
-  position: absolute;
-  top: 0;
-  left: 0;
-  visibility: hidden;
-  z-index: 2000;
-  background-color: #111827;
-  border: 1px solid #1f2937;
-  border-radius: 9999px;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18), 0 2px 4px rgba(0, 0, 0, 0.12);
-  padding: 2px;
-  font-family: inherit;
-  font-size: 14px;
-  white-space: nowrap;
-}
-
-.medium-editor-toolbar:not([data-static-toolbar="true"]).medium-editor-toolbar-active {
-  visibility: visible;
-}
-
-/* Static-mode toolbar — full-width strip at the top of the editor.
- * Flex layout for the button row, subtle bottom border to separate
- * it from the typing area. `!important` on `position`/`display`/
- * `visibility` overrides the inline styles MediumEditor sets in JS
- * (umd.js:4046-4048) — those say `position: static; display: block;
- * visibility: visible` which is mostly what we want, but `display:
- * block` would prevent flex layout of the buttons. Override with
- * `flex` and keep the visibility/position assertions for safety.
- *
- * Border-radius matches the wrapper's `rounded-lg` (0.5rem = 8px)
- * MINUS the wrapper's 1px border, so the toolbar's painted corners
- * sit *inside* the wrapper's border instead of being clipped under
- * it by `overflow-hidden`. Explicit radius is a belt-and-suspenders
- * against rendering edge cases where rounded clipping leaves a
- * 1-2px anti-aliased halo at the corners (a real Safari/Chrome bug
- * with `border-radius` + `overflow: hidden` + child backgrounds). */
-.medium-editor-toolbar[data-static-toolbar="true"] {
-  position: static !important;
-  display: flex !important;
-  visibility: visible !important;
   align-items: center;
   flex-wrap: wrap;
-  gap: 2px;
+  gap: 0.25rem;
   background-color: #f9fafb;
   border-bottom: 1px solid #e5e7eb;
   padding: 6px 8px;
   font-family: inherit;
   font-size: 14px;
+  user-select: none;
 }
 
-/* `ts-medium-editor` appends buttons directly under the toolbar div —
- * NO `<ul><li>` wrapping like the original `medium-editor` does (see
- * umd.js:4078 `this.toolbar.appendChild(button)`). The selectors here
- * target buttons as direct toolbar children, not nested in lists.
- * Hidden any defensive ul/li reset in case a custom-button consumer
- * ever uses one.
- *
- * Button chrome — neutral light buttons that match the surrounding
- * form. Hover/active states are darker but still light-palette to
- * avoid the visual jolt of black-on-white toolbar inside a white
- * card. Glyph styles (.medium-editor-action-bold/italic/underline)
- * are inherited from the shared rules below. */
-.medium-editor-toolbar ul,
-.medium-editor-toolbar li {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.medium-editor-toolbar > button,
-.medium-editor-toolbar .medium-editor-action {
+.wysiwyg-toolbar .wysiwyg-toolbar-btn {
   background: transparent;
   border: 1px solid transparent;
   border-radius: 6px;
@@ -786,158 +222,193 @@
   line-height: 1;
   margin: 0;
   padding: 0;
-  text-decoration: none;
   transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
 }
 
-.medium-editor-toolbar > button svg,
-.medium-editor-toolbar .medium-editor-action svg {
+.wysiwyg-toolbar .wysiwyg-toolbar-btn svg {
   display: block;
-  /* Decouple icon stroke colour from button text colour — `currentColor`
-   * on the SVG inherits the button's `color`, which we change on hover
-   * and `.medium-editor-button-active`. That's why the colour change
-   * happens here rather than per-icon. */
   color: inherit;
 }
 
-.medium-editor-toolbar > button:hover,
-.medium-editor-toolbar .medium-editor-action:hover {
+.wysiwyg-toolbar .wysiwyg-toolbar-btn:hover {
   background-color: #ffffff;
   border-color: #e5e7eb;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
   color: #111827;
 }
 
-.medium-editor-toolbar > button:focus-visible,
-.medium-editor-toolbar .medium-editor-action:focus-visible {
+.wysiwyg-toolbar .wysiwyg-toolbar-btn:focus-visible {
   outline: 2px solid #111827;
   outline-offset: 1px;
 }
 
-.medium-editor-toolbar > button:focus,
-.medium-editor-toolbar .medium-editor-action:focus {
-  outline: none;
-}
-
-.medium-editor-toolbar > button.medium-editor-button-active,
-.medium-editor-toolbar .medium-editor-action.medium-editor-button-active {
+.wysiwyg-toolbar .wysiwyg-toolbar-btn.is-active,
+.wysiwyg-toolbar .wysiwyg-toolbar-btn[aria-pressed='true'] {
   background-color: #111827;
   border-color: #111827;
   color: #ffffff;
 }
 
-/* Re-inline the action glyph styles so `B`/`I`/etc. render with the
- * correct weight/slant even without the compiled.css extractor. */
-.medium-editor-action-bold { font-weight: 800; }
-.medium-editor-action-italic { font-style: italic; }
-.medium-editor-action-underline { text-decoration: underline; }
-.medium-editor-action-pre {
-  font-family: 'SF Mono', Monaco, Menlo, Consolas, monospace;
-  font-size: 12px;
-}
-
-/* Toolbar form (used by the anchor-link prompt). Inline with the
- * other toolbar buttons, light palette to match. */
-.medium-editor-toolbar-form {
-  display: none;
+.wysiwyg-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 8px;
+  z-index: 60;
+  display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 0 4px;
-  background: transparent;
-  color: #111827;
+  gap: 6px;
+  padding: 6px 8px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
 }
 
-.medium-editor-toolbar-form-active {
-  display: inline-flex;
+.wysiwyg-popover[hidden],
+.wysiwyg-slash-menu[hidden],
+.wysiwyg-anchor-preview[hidden] {
+  display: none;
 }
 
-.medium-editor-toolbar-form input,
-.medium-editor-toolbar-form .medium-editor-toolbar-input {
+.wysiwyg-popover-input {
   background: #ffffff;
   border: 1px solid #d1d5db;
-  box-sizing: border-box;
+  border-radius: 6px;
   color: #111827;
   font-family: inherit;
   font-size: 13px;
   height: 28px;
-  margin: 0;
   padding: 0 8px;
-  width: 200px;
+  width: 210px;
   outline: none;
 }
 
-.medium-editor-toolbar-form input:focus,
-.medium-editor-toolbar-form .medium-editor-toolbar-input:focus {
+.wysiwyg-popover-input:focus {
   border-color: #111827;
 }
 
-.medium-editor-toolbar-form input::placeholder {
-  color: #9ca3af;
-}
-
-.medium-editor-toolbar-form a {
-  color: #374151;
-  display: inline-flex;
-  align-items: center;
-  font-size: 14px;
-  font-weight: 700;
+.wysiwyg-popover-btn {
   height: 28px;
-  padding: 0 6px;
-  text-decoration: none;
-}
-
-.medium-editor-toolbar-form a:hover {
+  padding: 0 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #f9fafb;
   color: #111827;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
 }
 
-/* Placeholder — same inlining argument as above. The compiled.css
- * Placeholder rule depends on the extension toggling
- * `.medium-editor-placeholder` on the editable element; the basic
- * `medium-editor.css` uses `:empty:before` which never fires once
- * MediumEditor appends its trailing `<br>`. */
-.medium-editor-placeholder {
+.wysiwyg-popover-btn--primary {
+  background: #111827;
+  border-color: #111827;
+  color: #ffffff;
+}
+
+.wysiwyg-surface {
   position: relative;
+  outline: none;
+  margin: 0;
+  border: 0;
+  background: transparent;
 }
 
-.medium-editor-placeholder::after {
-  content: attr(data-placeholder) !important;
+.wysiwyg-surface.is-empty::before {
+  content: attr(data-placeholder);
   color: #9ca3af;
   font-style: italic;
   position: absolute;
   left: 0;
   top: 0;
   padding: inherit;
-  margin: inherit;
   pointer-events: none;
-  white-space: pre;
+  white-space: pre-wrap;
 }
 
-/* Anchor preview (link tooltip) — appears when hovering over a link
- * in the editor body. */
-.medium-editor-anchor-preview {
+.wysiwyg-surface p:first-child { margin-top: 0; }
+.wysiwyg-surface > * + * { margin-top: 0.75em; }
+.wysiwyg-surface h2 { font-size: 1.25em; font-weight: 600; line-height: 1.3; }
+.wysiwyg-surface h3 { font-size: 1.125em; font-weight: 600; }
+.wysiwyg-surface ul, .wysiwyg-surface ol { padding-left: 1.25rem; }
+.wysiwyg-surface ul { list-style-type: disc; }
+.wysiwyg-surface ol { list-style-type: decimal; }
+.wysiwyg-surface blockquote { padding-left: 1rem; border-left: 3px solid rgba(13, 13, 13, 0.1); color: #6b7280; font-style: italic; }
+.wysiwyg-surface a { color: #4b5563; text-decoration: underline; }
+.wysiwyg-surface pre { background: #f8f9fa; border: 1px solid #e9ecef; border-radius: 6px; padding: 0.75rem 1rem; font-family: 'SF Mono', Monaco, Menlo, Consolas, monospace; font-size: 0.85em; line-height: 1.55; overflow-x: auto; }
+.wysiwyg-surface pre > code { display: block; white-space: pre; background: transparent; padding: 0; }
+.wysiwyg-surface table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; font-size: 0.95em; }
+.wysiwyg-surface th, .wysiwyg-surface td { border: 1px solid #e5e7eb; padding: 0.45rem 0.6rem; min-width: 60px; vertical-align: top; }
+.wysiwyg-surface ul[data-task-list='true'] { list-style: none; padding-left: 0.25rem; margin: 0.5rem 0; }
+.wysiwyg-surface ul[data-task-list='true'] li { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.15rem 0; }
+.wysiwyg-surface ul[data-task-list='true'] li > input[type='checkbox'] { margin-top: 0.35rem; cursor: pointer; flex-shrink: 0; }
+.wysiwyg-surface ul[data-task-list='true'] li[data-checked='true'] > span { color: #9ca3af; text-decoration: line-through; }
+
+.wysiwyg-slash-menu {
+  position: absolute;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  min-width: 15rem;
+  max-height: 18rem;
+  overflow-y: auto;
+  padding: 4px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14);
+  font-family: inherit;
+}
+
+.wysiwyg-slash-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #111827;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wysiwyg-slash-item.is-active,
+.wysiwyg-slash-item:hover {
+  background: #f3f4f6;
+}
+
+.wysiwyg-slash-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.wysiwyg-slash-body { display: flex; flex-direction: column; }
+.wysiwyg-slash-label { font-size: 13px; font-weight: 500; }
+.wysiwyg-slash-desc { font-size: 11px; color: #6b7280; }
+
+.wysiwyg-anchor-preview {
+  position: absolute;
+  z-index: 55;
   background: #111827;
   border-radius: 9999px;
   color: #f3f4f6;
-  font-family: inherit;
   font-size: 13px;
-  line-height: 1.4;
   max-width: 280px;
   padding: 6px 12px;
-  position: absolute;
-  text-align: center;
-  visibility: hidden;
   word-break: break-all;
-  z-index: 2000;
 }
 
-.medium-editor-anchor-preview a {
+.wysiwyg-anchor-preview a {
   color: #f3f4f6;
-  display: inline-block;
   text-decoration: underline;
-}
-
-.medium-editor-anchor-preview-active {
-  visibility: visible;
 }
 </style>
 @endpush
