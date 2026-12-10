@@ -45,7 +45,7 @@
     "sharp": "^0.35.6",
     "stacks": "0.75.800",
     "ts-broadcasting": "^0.0.4",
-    "ts-wysiwyg": "https://github.com/stacksjs/ts-wysiwyg/releases/download/v0.1.0/ts-wysiwyg-0.1.0.tgz"
+    "ts-medium-editor": "^0.3.1"
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "^20.14.6",

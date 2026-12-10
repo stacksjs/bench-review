@@ -1,6 +1,6 @@
 <script client>
-  import type { CustomToolbarButton, WysiwygEditorInstance } from 'ts-wysiwyg'
-  import { createWysiwyg } from 'ts-wysiwyg'
+  import type { CustomToolbarButton, WysiwygEditorInstance } from 'ts-medium-editor/wysiwyg'
+  import { createWysiwyg } from 'ts-medium-editor/wysiwyg'
 
   const composeDraft = useLocalStorage<string>('bench-review:compose-draft', '')
 
@@ -175,7 +175,7 @@
   })
 </script>
 
-{{-- Plain div host powered by ts-wysiwyg in static toolbar + slash-command mode. --}}
+{{-- Plain div host powered by ts-medium-editor/wysiwyg in static toolbar + slash-command mode. --}}
 <div
   ref="richtext-host"
   data-richtext-host
