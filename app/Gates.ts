@@ -44,15 +44,14 @@ export const gates = {
    * Check if user can edit application settings
    */
   'edit-settings': (user: UserModel | null) => {
-    // Add your logic here
-    return user !== null
+    return user !== null && !(user as any)?.banned_at
   },
 
   /**
    * Check if user can view dashboard
    */
   'view-dashboard': (user: UserModel | null) => {
-    return user !== null
+    return user !== null && !(user as any)?.banned_at
   },
 
   // Add more gates here...

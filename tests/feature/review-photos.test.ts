@@ -58,8 +58,8 @@ function photoCount(reviewId: number): number {
   return Number(row.c)
 }
 
-async function upload(reviewId: number, asUserId: number, files: number = 1): Promise<{ status: number, body: any }> {
-  ;(Auth as any).user = async () => ({ id: asUserId })
+async function upload(reviewId: number, asUserId: number, files: number = 1, verified: boolean = true): Promise<{ status: number, body: any }> {
+  ;(Auth as any).user = async () => ({ id: asUserId, email_verified_at: verified ? '2026-01-01T00:00:00.000Z' : null })
 
   const form = new FormData()
   for (let i = 0; i < files; i++)
@@ -83,7 +83,17 @@ async function upload(reviewId: number, asUserId: number, files: number = 1): Pr
 }
 
 describe('review photos and moderation', () => {
-  beforeEach(() => { (Auth as any).user = async () => ({ id: AUTHOR_ID }) })
+  beforeEach(() => { (Auth as any).user = async () => ({ id: AUTHOR_ID, email_verified_at: '2026-01-01T00:00:00.000Z' }) })
+
+  test('an unverified user cannot upload photos, and a removed review returns 404', async () => {
+    const pubId = seedReview('published')
+    const unverified = await upload(pubId, AUTHOR_ID, 1, false)
+    expect(unverified.status).toBe(403)
+
+    const removedId = seedReview('removed')
+    const removedRes = await upload(removedId, AUTHOR_ID, 1, true)
+    expect(removedRes.status).toBe(404)
+  })
 
   test('a photo on a PUBLISHED review sends it back to pending', async () => {
     const id = seedReview('published')

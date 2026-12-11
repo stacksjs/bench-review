@@ -70,6 +70,7 @@ export default new Middleware({
     const sessionId = request.cookie('session_id')
 
     if (sessionId) {
+      assertSameOriginCookieMutation(request)
       log.debug(`[middleware:auth] Validating session`)
       const { sessionCheck } = await import('@stacksjs/auth')
       const isValid = await sessionCheck(sessionId)

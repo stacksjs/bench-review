@@ -67,15 +67,14 @@ export default new Action({
     const detailsRaw = request.get?.('details')
     const details = typeof detailsRaw === 'string' ? detailsRaw.trim().slice(0, 2000) : null
 
-    // Verify the review exists before recording the flag — flags
-    // against nonexistent reviews are noise and dirty the moderator
-    // queue. Also prevent the trivial "is this id taken" probe by
-    // returning 404 in the same shape as anywhere else.
+    // Verify the review exists and is published before recording the flag —
+    // non-published/removed rows must return 404 so sequential IDs cannot be
+    // probed and moderators are not alerted for unpublished content.
     const review = await db.selectFrom('judge_reviews')
-      .select(['id'])
+      .select(['id', 'status'])
       .where('id', '=', reviewId)
-      .executeTakeFirst() as { id: number } | undefined
-    if (!review)
+      .executeTakeFirst() as { id: number, status: string | null } | undefined
+    if (!review || review.status !== 'published')
       return response.json({ error: 'Review not found.' }, 404)
 
     // Capture reporter id when signed in. Anonymous flags pass user_id=null

@@ -129,7 +129,9 @@ export default new Action({
     if (review.user_id != null && Number(review.user_id) !== Number(userId)) {
       await notify({
         userId: Number(review.user_id),
-        actorUserId: Number(userId),
+        // Preserve commenter anonymity: an anonymized comment must never leak
+        // the commenter's user id or real name into the author's notifications.
+        actorUserId: anonymized ? null : Number(userId),
         type: 'comment',
         reviewId,
       })

@@ -360,6 +360,7 @@ route.delete('/me/reviews/{id}', 'Actions/Me/DeleteMyReviewAction')
 route.patch('/me/credentials', 'Actions/Me/UpdateCredentialClaimAction')
   .name('bench.me.credentials.update')
   .middleware('auth')
+  .middleware('throttle:10,10m')
   .skipCsrf()
 
 // Judge self-serve: claim a judge profile (the /judge/signup flow). Rides

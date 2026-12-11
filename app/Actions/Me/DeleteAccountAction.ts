@@ -1,9 +1,10 @@
 import { Action } from '@stacksjs/actions'
-import { Auth } from '@stacksjs/auth'
+import { Auth, hasAnyRole } from '@stacksjs/auth'
 import { db } from '@stacksjs/database'
 import { request, response } from '@stacksjs/router'
 import { verifyHash } from '@stacksjs/security'
 import { schema } from '@stacksjs/validation'
+import { bootRbac } from '../../Helpers/rbac'
 import { deleteUserOwnedRows } from '../../Helpers/userCascade'
 import { withClearedSessionCookie } from '../../Support/sessionCookie'
 
@@ -54,6 +55,26 @@ export default new Action({
     const ok = await verifyHash(password, row.password).catch(() => false)
     if (!ok)
       return response.json({ error: 'Password is incorrect.' }, 422)
+
+    // Guard against last-admin lockout (mirroring ToggleRoleAction and
+    // DeleteUserAction). A site with zero admins cannot moderate or recover.
+    bootRbac()
+    const callerIsAdmin = await hasAnyRole(me as any, ['admin']).catch(() => false)
+    if (callerIsAdmin) {
+      const adminRole = await db.selectFrom('roles')
+        .select(['id'])
+        .where('name', '=', 'admin')
+        .executeTakeFirst() as { id: number } | undefined
+      if (adminRole) {
+        const adminHolders = await db.selectFrom('user_roles')
+          .select(['user_id'])
+          .where('role_id', '=', Number(adminRole.id))
+          .execute() as Array<{ user_id: number }>
+        const otherAdmins = adminHolders.filter(r => Number(r.user_id) !== id)
+        if (otherAdmins.length === 0)
+          return response.json({ error: 'You are the last admin. Promote another admin before deleting your account.' }, 422)
+      }
+    }
 
     // Shared with the admin delete path so the two can't drift — see
     // app/Helpers/userCascade.ts.

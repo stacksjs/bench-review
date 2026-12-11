@@ -41,10 +41,10 @@ export default new Action({
 
     const reviewId = Number(request.params?.id)
     const review = await db.selectFrom('judge_reviews')
-      .select(['id', 'judge_id'])
+      .select(['id', 'judge_id', 'status'])
       .where('id', '=', reviewId)
-      .executeTakeFirst() as { id: number, judge_id: number | null } | undefined
-    if (!review)
+      .executeTakeFirst() as { id: number, judge_id: number | null, status: string | null } | undefined
+    if (!review || review.status !== 'published')
       return response.json({ error: 'Review not found.' }, 404)
 
     // Verified-judge gate.
