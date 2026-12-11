@@ -219,15 +219,15 @@
   <div class="mt-12">
     <h3 class="font-semibold text-base text-gray-800">By the numbers</h3>
     <dl class="grid gap-4 grid-cols-1 sm:grid-cols-3 mt-4">
-      <div class="px-4 py-3 bg-off-gray rounded-lg">
+      <div class="px-4 py-3 bg-gray-50 border border-gray-100 rounded-lg">
         <dt class="text-gray-500 text-xs">Active Judges</dt>
         <dd class="mt-1 font-semibold text-2xl text-gray-900">{{ activeJudges }}</dd>
       </div>
-      <div class="px-4 py-3 bg-off-gray rounded-lg">
+      <div class="px-4 py-3 bg-gray-50 border border-gray-100 rounded-lg">
         <dt class="text-gray-500 text-xs">Published Reviews</dt>
         <dd class="mt-1 font-semibold text-2xl text-gray-900">{{ totalReviews }}</dd>
       </div>
-      <div class="px-4 py-3 bg-off-gray rounded-lg">
+      <div class="px-4 py-3 bg-gray-50 border border-gray-100 rounded-lg">
         <dt class="text-gray-500 text-xs">Avg Rating</dt>
         <dd class="mt-1 font-semibold text-2xl text-gray-900">{{ avgRating }}</dd>
       </div>

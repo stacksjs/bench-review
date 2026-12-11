@@ -223,8 +223,18 @@
           date: formatDate(r.created_at),
           author: authorFor(r),
           judge: j
-            ? { id: j.id, name: j.name, imageUrl: (j as any).image_url }
-            : { id: r.judge_id, name: 'Judge', imageUrl: '' },
+            ? {
+                id: j.id,
+                name: j.name,
+                imageUrl: (j as any).image_url,
+                context_line: (j as any).context_line || (r as any).judge?.context_line || '',
+              }
+            : {
+                id: r.judge_id,
+                name: (r as any).judge?.name || 'Judge',
+                imageUrl: '',
+                context_line: (r as any).judge?.context_line || '',
+              },
         }
       })
   })

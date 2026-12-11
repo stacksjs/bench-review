@@ -205,7 +205,7 @@
           x-model="searchQuery"
           aria-label="Search courthouses by name, city, or state"
           placeholder="Search by name, city, or state..."
-          class="block pl-12 pr-4 py-3 w-full text-gray-900 sm:leading-6 sm:text-sm placeholder:text-gray-400 bg-gray-50 border-0 ring-1 ring-gray-200 ring-inset rounded-xl focus:ring-2 focus:ring-inset focus:ring-softBrown duration-200 transition-all"
+          class="block pl-12 pr-4 py-3 w-full text-gray-900 sm:leading-6 sm:text-sm placeholder:text-gray-400 bg-gray-50 border-0 ring-1 ring-gray-200 ring-inset rounded-xl focus:ring-2 focus:ring-blue-600 focus:ring-inset duration-200 transition-all"
         >
         <div class="flex absolute inset-y-0 left-0 items-center pl-4">
           <Icon name="search" size="20" class="text-gray-400" />
@@ -218,7 +218,7 @@
       <StxLink
         :for="court in filteredCourtHouses"
         x-to="`/court-houses/${court.id}/profile`"
-        class="overflow-hidden relative bg-white border border-gray-100 rounded-2xl hover:border-softBrown shadow-sm hover:shadow-lg duration-300 transition-all group"
+        class="overflow-hidden relative bg-white border border-gray-100 rounded-2xl hover:border-blue-200 shadow-sm hover:shadow-lg duration-300 transition-all group"
       >
           {{-- Main Image Container --}}
           <div class="relative h-48 w-full">
@@ -236,7 +236,7 @@
           {{-- Content Container --}}
           <div class="p-6">
             <div class="text-center">
-              <h3 class="font-semibold text-gray-900 text-xl group-hover:text-deep-brown duration-200 transition-colors">{{ court.name }}</h3>
+              <h3 class="font-semibold text-gray-900 text-xl group-hover:text-blue-700 duration-200 transition-colors">{{ court.name }}</h3>
               <p class="mt-2 text-gray-500 text-sm">{{ [court.city, court.state].filter(Boolean).join(", ") }}</p>
               <p class="mt-1 text-gray-500 text-sm">{{ court.address }}</p>
             </div>

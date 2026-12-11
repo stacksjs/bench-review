@@ -174,6 +174,14 @@
     })
   })
 
+  // Close mobile drawer or header popovers on Escape.
+  useEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return
+    if (mobileMenuOpen()) closeMobileMenu()
+    if (bellOpen()) bellOpen.set(false)
+    if (userMenuOpen()) userMenuOpen.set(false)
+  })
+
   // `auth.isAuthenticated` is a derived signal that reads `user()`, which the
   // auth store's session check keeps in line with the server. Capturing it
   // here keeps the :if bindings reactive without us having to call it. The auto-unwrap proxy in stx's expression evaluator
@@ -227,6 +235,28 @@
   // Highlighted index for arrow-key navigation. -1 = nothing highlighted
   // (mouse mode). Combined judges-then-courts ordering.
   const highlight = state<number>(-1)
+
+  const highlightedJudgeResults = derived(() => {
+    const active = highlight()
+    return judgesStore.searchResults().map((judge, idx) => ({
+      ...judge,
+      _idx: idx,
+      _cls: idx === active ? 'bg-blue-50 text-blue-900' : 'hover:bg-gray-50',
+    }))
+  })
+
+  const highlightedCourtResults = derived(() => {
+    const active = highlight()
+    const offset = judgesStore.searchResults().length
+    return filteredCourtResults().map((court, i) => {
+      const idx = offset + i
+      return {
+        ...court,
+        _idx: idx,
+        _cls: idx === active ? 'bg-blue-50 text-blue-900' : 'hover:bg-gray-50',
+      }
+    })
+  })
 
   function handleHeaderInput(event: Event): void {
     const value = (event.target as HTMLInputElement).value
@@ -440,10 +470,12 @@
         <div class="py-1" x-class="judgesStore.searchResults().length > 0 ? '' : 'hidden'">
           <div class="px-3 py-1.5 font-semibold text-gray-500 text-xs tracking-wider uppercase">Judges</div>
           <button
-            :for="judge in judgesStore.searchResults"
+            :for="judge in highlightedJudgeResults"
             type="button"
             @mousedown.prevent="pickJudge(judge)"
-            class="flex gap-x-3 items-center px-3 py-2 w-full text-left hover:bg-gray-50"
+            @mouseenter="highlight.set(judge._idx)"
+            class="flex gap-x-3 items-center px-3 py-2 w-full text-left transition-colors"
+            x-class="judge._cls"
           >
             <img
               alt="Judge"
@@ -461,10 +493,12 @@
         <div class="py-1 border-gray-100 border-t" x-class="filteredCourtResults().length > 0 ? '' : 'hidden'">
           <div class="px-3 py-1.5 font-semibold text-gray-500 text-xs tracking-wider uppercase">Courthouses</div>
           <button
-            :for="court in filteredCourtResults"
+            :for="court in highlightedCourtResults"
             type="button"
             @mousedown.prevent="pickCourt(court)"
-            class="flex gap-x-3 items-center px-3 py-2 w-full text-left hover:bg-gray-50"
+            @mouseenter="highlight.set(court._idx)"
+            class="flex gap-x-3 items-center px-3 py-2 w-full text-left transition-colors"
+            x-class="court._cls"
           >
             <div class="flex flex-shrink-0 items-center justify-center h-8 w-8 bg-gray-100 rounded">
               <svg class="h-4 w-4 text-gray-500" viewBox="0 0 20 20" fill="currentColor"><path d="M10.394 2.08a1 1 0 00-.788 0l-7 3A1 1 0 003 7v11a1 1 0 001 1h12a1 1 0 001-1V7a1 1 0 00-.606-.92l-7-3zM5 9h2v6H5V9zm6 0h2v6h-2V9z"/></svg>
@@ -840,11 +874,15 @@
 
     <div class="fixed inset-y-0 overflow-y-auto right-0 z-50 px-6 py-6 w-full sm:max-w-sm bg-white sm:ring-1 sm:ring-gray-900/10">
       <div class="flex items-center justify-between">
-        <StxLink to="/" class="-m-1.5 p-1.5">
+        <StxLink to="/" @click="closeMobileMenu()" class="-m-1.5 p-1.5">
           <span class="sr-only">Bench Review</span>
           <img class="h-10 w-auto" src="/images/bench/logo.png" alt="Bench Review">
         </StxLink>
-        <button type="button" @click="closeMobileMenu()" class="-m-2.5 p-2.5 text-gray-700 hover:bg-gray-50 rounded-md">
+        <button
+          type="button"
+          @click="closeMobileMenu()"
+          class="-m-2.5 p-2.5 text-gray-700 hover:bg-gray-50 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
+        >
           <span class="sr-only">Close menu</span>
           <Icon name="x" size="24" />
         </button>
@@ -866,21 +904,42 @@
       <div class="flow-root mt-6">
         <div class="-my-6 divide-gray-500/10 divide-y">
           <div class="py-6 space-y-2">
-            <StxLink to="/judges" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">Find Judges</StxLink>
-            <StxLink to="/court-houses" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">Court Houses</StxLink>
-            <StxLink to="/review" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">Write a Review</StxLink>
-            <StxLink to="/reviews" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">Reviews</StxLink>
-            <StxLink to="/judges/submit" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">Submit a Judge</StxLink>
+            <StxLink to="/judges" @click="closeMobileMenu()" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">Find Judges</StxLink>
+            <StxLink to="/court-houses" @click="closeMobileMenu()" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">Court Houses</StxLink>
+            <StxLink to="/review" @click="closeMobileMenu()" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">Write a Review</StxLink>
+            <StxLink to="/reviews" @click="closeMobileMenu()" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">Reviews</StxLink>
+            <StxLink to="/judges/submit" @click="closeMobileMenu()" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">Submit a Judge</StxLink>
           </div>
 
           {{-- Signed-in links. `:show`, not `:if`, for the same reason as the
               panel itself, and because bindIf drops a branch that is false at
               first render and never brings it back when auth resolves. --}}
           <div :show="isAuthenticated()" style="display:none" class="py-6 space-y-2">
-            <StxLink to="/notifications" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">Notifications</StxLink>
-            <StxLink to="/profile" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">Profile</StxLink>
-            <StxLink to="/my-reviews" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">My reviews</StxLink>
-            <StxLink to="/settings" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">Settings</StxLink>
+            <div class="flex gap-3 items-center mb-3 pb-3 border-b border-gray-100">
+              <div class="flex flex-none items-center justify-center h-9 w-9 font-semibold text-blue-700 text-xs bg-blue-50 ring-1 ring-blue-100 rounded-full">{{ userInitials }}</div>
+              <div class="min-w-0">
+                <p class="font-semibold text-gray-900 text-sm truncate">{{ userName }}</p>
+                <p class="text-gray-500 text-xs truncate">{{ userEmail }}</p>
+              </div>
+            </div>
+            <StxLink
+              to="/admin"
+              :show="auth.isAdmin"
+              style="display:none"
+              @click="closeMobileMenu()"
+              class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-blue-700 hover:bg-blue-50 rounded-lg"
+            >Admin</StxLink>
+            <StxLink to="/notifications" @click="closeMobileMenu()" class="flex items-center justify-between -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">
+              <span>Notifications</span>
+              <span
+                :show="notifications.hasUnread"
+                style="display:none"
+                class="inline-flex items-center justify-center px-2 py-0.5 font-semibold text-white text-xs tabular-nums bg-blue-600 rounded-full"
+              >{{ notifications.unreadCount }}</span>
+            </StxLink>
+            <StxLink to="/profile" @click="closeMobileMenu()" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">Profile</StxLink>
+            <StxLink to="/my-reviews" @click="closeMobileMenu()" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">My reviews</StxLink>
+            <StxLink to="/settings" @click="closeMobileMenu()" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">Settings</StxLink>
             {{-- A button, not a link to /logout: that route does not exist.
                 Signing out is a store action, the same one the desktop user
                 menu calls. --}}

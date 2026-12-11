@@ -15,29 +15,26 @@
 
   // Drives the active link styling.
   const currentPath = state<string>(useRoute().path)
+  const mobileAdminNavOpen = state<boolean>(false)
 
-  // Keep currentPath in lock-step with the URL across SPA navigation.
-  // AdminShell sits inside `layouts/admin` and STAYS MOUNTED as the
-  // user moves between /admin / /admin/users / /admin/reviews — the
-  // top-level script body only runs once, so without these listeners
-  // the initial pathname stuck and the nav highlight never moved.
-  //
-  // `stx:navigate` is dispatched by the router when `navigate(...)` is
-  // called (StxLink clicks, post-login redirects). `popstate` covers
-  // browser back/forward. Both fire AFTER the URL has updated.
-  //
-  // That is the DEV picture. The built artifact in dist/ carries no page
-  // router at all: its runtime registers no document-level click handler
-  // and never dispatches `stx:load`, and a measured StxLink click there
-  // is a full document load (performance navigation type 'navigate',
-  // window state discarded). So in production these listeners fire for
-  // `popstate` only, and each page load registers them once.
-  //
-  // useEventListener removes both when the component is destroyed, so they
-  // never outlive the shell. stx-standards 6.7.
-  const syncPath = (): void => currentPath.set(useRoute().path)
+  function toggleMobileAdminNav(): void {
+    mobileAdminNavOpen.set(!mobileAdminNavOpen())
+  }
+
+  function closeMobileAdminNav(): void {
+    mobileAdminNavOpen.set(false)
+  }
+
+  const syncPath = (): void => {
+    currentPath.set(useRoute().path)
+    mobileAdminNavOpen.set(false)
+  }
   useEventListener('stx:navigate', syncPath)
   useEventListener('popstate', syncPath)
+  useEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && mobileAdminNavOpen())
+      closeMobileAdminNav()
+  })
   useEventListener('visibilitychange', () => {
     void authStore.syncSessionOnVisible()
   })
@@ -105,58 +102,146 @@
           <span class="font-bold text-gray-900 text-lg">Bench Review</span>
           <span class="px-2 py-0.5 font-semibold text-gray-700 text-xs tracking-wide uppercase bg-gray-100 rounded">Admin</span>
         </StxLink>
-        <nav class="hidden sm:flex sm:gap-x-2 ml-10">
+        <nav class="hidden md:flex md:gap-x-1 ml-6 lg:ml-10">
           <StxLink
             to="/admin"
-            class="inline-flex items-center px-3 py-2 font-medium text-sm rounded-md"
-            x-class="isActive('/admin') && !isActive('/admin/users') && !isActive('/admin/reviews') && !isActive('/admin/flags') && !isActive('/admin/credentials') && !isActive('/admin/moderation') ? 'bg-gray-100 text-gray-900' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'"
+            class="inline-flex items-center px-2.5 py-2 font-medium text-sm rounded-md"
+            x-class="isActive('/admin') ? 'bg-gray-100 text-gray-900' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'"
           >Dashboard</StxLink>
           <StxLink
             to="/admin/users"
-            class="inline-flex items-center px-3 py-2 font-medium text-sm rounded-md"
+            class="inline-flex items-center px-2.5 py-2 font-medium text-sm rounded-md"
             x-class="isActive('/admin/users') ? 'bg-gray-100 text-gray-900' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'"
           >Users</StxLink>
           <StxLink
             to="/admin/reviews"
-            class="inline-flex items-center px-3 py-2 font-medium text-sm rounded-md"
+            class="inline-flex items-center px-2.5 py-2 font-medium text-sm rounded-md"
             x-class="isActive('/admin/reviews') ? 'bg-gray-100 text-gray-900' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'"
           >Reviews</StxLink>
           <StxLink
+            to="/admin/flags"
+            class="inline-flex items-center px-2.5 py-2 font-medium text-sm rounded-md"
+            x-class="isActive('/admin/flags') ? 'bg-gray-100 text-gray-900' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'"
+          >Flags</StxLink>
+          <StxLink
             to="/admin/judges"
-            class="inline-flex items-center px-3 py-2 font-medium text-sm rounded-md"
+            class="inline-flex items-center px-2.5 py-2 font-medium text-sm rounded-md"
             x-class="isActive('/admin/judges') ? 'bg-gray-100 text-gray-900' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'"
           >Judges</StxLink>
           <StxLink
             to="/admin/credentials"
-            class="inline-flex items-center px-3 py-2 font-medium text-sm rounded-md"
+            class="inline-flex items-center px-2.5 py-2 font-medium text-sm rounded-md"
             x-class="isActive('/admin/credentials') ? 'bg-gray-100 text-gray-900' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'"
           >Claims</StxLink>
           <StxLink
             to="/admin/comments"
-            class="inline-flex items-center px-3 py-2 font-medium text-sm rounded-md"
+            class="inline-flex items-center px-2.5 py-2 font-medium text-sm rounded-md"
             x-class="isActive('/admin/comments') ? 'bg-gray-100 text-gray-900' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'"
           >Comments</StxLink>
           <StxLink
             to="/admin/judge-submissions"
-            class="inline-flex items-center px-3 py-2 font-medium text-sm rounded-md"
+            class="inline-flex items-center px-2.5 py-2 font-medium text-sm rounded-md"
             x-class="isActive('/admin/judge-submissions') ? 'bg-gray-100 text-gray-900' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'"
           >Submissions</StxLink>
           <StxLink
             to="/admin/moderation"
-            class="inline-flex items-center px-3 py-2 font-medium text-sm rounded-md"
+            class="inline-flex items-center px-2.5 py-2 font-medium text-sm rounded-md"
             x-class="isActive('/admin/moderation') ? 'bg-gray-100 text-gray-900' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'"
           >Audit</StxLink>
         </nav>
       </div>
-      <div class="flex gap-x-4 items-center">
-        <span class="hidden sm:inline text-gray-600 text-sm" :text="adminName"></span>
-        <StxLink to="/" class="text-gray-500 text-sm hover:text-gray-900">View site</StxLink>
+      <div class="flex gap-x-3 sm:gap-x-4 items-center">
+        <span class="hidden lg:inline text-gray-600 text-sm" :text="adminName"></span>
+        <StxLink to="/" class="hidden sm:inline text-gray-500 text-sm hover:text-gray-900">View site</StxLink>
         <button
           type="button"
           @click="handleSignOut()"
-          class="font-semibold text-gray-500 text-sm hover:text-red-600 transition-colors"
+          class="hidden sm:inline font-semibold text-gray-500 text-sm hover:text-red-600 transition-colors"
         >Sign out</button>
+        <button
+          type="button"
+          @click="toggleMobileAdminNav()"
+          aria-expanded="false"
+          x-aria-expanded="mobileAdminNavOpen() ? 'true' : 'false'"
+          aria-controls="admin-mobile-nav"
+          class="inline-flex md:hidden items-center justify-center p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
+        >
+          <span class="sr-only">Toggle admin navigation</span>
+          <Icon name="bars-3" size="20" />
+        </button>
       </div>
     </div>
+  </div>
+
+  <div
+    id="admin-mobile-nav"
+    :show="mobileAdminNavOpen"
+    style="display:none"
+    class="md:hidden bg-white border-gray-200 border-t"
+  >
+    <nav class="px-4 py-3 space-y-1" aria-label="Admin navigation">
+      <StxLink
+        to="/admin"
+        @click="closeMobileAdminNav()"
+        class="block px-3 py-2 font-medium text-sm rounded-md"
+        x-class="isActive('/admin') ? 'bg-gray-100 text-gray-900' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'"
+      >Dashboard</StxLink>
+      <StxLink
+        to="/admin/users"
+        @click="closeMobileAdminNav()"
+        class="block px-3 py-2 font-medium text-sm rounded-md"
+        x-class="isActive('/admin/users') ? 'bg-gray-100 text-gray-900' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'"
+      >Users</StxLink>
+      <StxLink
+        to="/admin/reviews"
+        @click="closeMobileAdminNav()"
+        class="block px-3 py-2 font-medium text-sm rounded-md"
+        x-class="isActive('/admin/reviews') ? 'bg-gray-100 text-gray-900' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'"
+      >Reviews</StxLink>
+      <StxLink
+        to="/admin/flags"
+        @click="closeMobileAdminNav()"
+        class="block px-3 py-2 font-medium text-sm rounded-md"
+        x-class="isActive('/admin/flags') ? 'bg-gray-100 text-gray-900' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'"
+      >Flags</StxLink>
+      <StxLink
+        to="/admin/judges"
+        @click="closeMobileAdminNav()"
+        class="block px-3 py-2 font-medium text-sm rounded-md"
+        x-class="isActive('/admin/judges') ? 'bg-gray-100 text-gray-900' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'"
+      >Judges</StxLink>
+      <StxLink
+        to="/admin/credentials"
+        @click="closeMobileAdminNav()"
+        class="block px-3 py-2 font-medium text-sm rounded-md"
+        x-class="isActive('/admin/credentials') ? 'bg-gray-100 text-gray-900' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'"
+      >Claims</StxLink>
+      <StxLink
+        to="/admin/comments"
+        @click="closeMobileAdminNav()"
+        class="block px-3 py-2 font-medium text-sm rounded-md"
+        x-class="isActive('/admin/comments') ? 'bg-gray-100 text-gray-900' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'"
+      >Comments</StxLink>
+      <StxLink
+        to="/admin/judge-submissions"
+        @click="closeMobileAdminNav()"
+        class="block px-3 py-2 font-medium text-sm rounded-md"
+        x-class="isActive('/admin/judge-submissions') ? 'bg-gray-100 text-gray-900' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'"
+      >Submissions</StxLink>
+      <StxLink
+        to="/admin/moderation"
+        @click="closeMobileAdminNav()"
+        class="block px-3 py-2 font-medium text-sm rounded-md"
+        x-class="isActive('/admin/moderation') ? 'bg-gray-100 text-gray-900' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'"
+      >Audit</StxLink>
+      <div class="flex items-center justify-between mt-2 pt-2 border-gray-100 border-t">
+        <StxLink to="/" @click="closeMobileAdminNav()" class="px-3 py-2 text-gray-600 text-sm hover:text-gray-900">View site</StxLink>
+        <button
+          type="button"
+          @click="handleSignOut()"
+          class="px-3 py-2 font-semibold text-red-600 text-sm hover:bg-red-50 rounded-md"
+        >Sign out</button>
+      </div>
+    </nav>
   </div>
 </header>

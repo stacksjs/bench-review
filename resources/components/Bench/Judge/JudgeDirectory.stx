@@ -170,10 +170,22 @@
   // Windowed view of the filtered roster + the "is there more" flag the
   // Show-more control toggles on.
   const lastPage = derived<number>(() => Math.max(1, Math.ceil(filteredJudges().length / PAGE_SIZE)))
-  const pageJudges = derived<Judge[]>(() => {
+  const pageJudges = derived(() => {
     const p = Math.max(1, Math.min(currentPage(), lastPage()))
     const start = (p - 1) * PAGE_SIZE
-    return filteredJudges().slice(start, start + PAGE_SIZE)
+    return filteredJudges().slice(start, start + PAGE_SIZE).map((j) => {
+      const count = judgeReviewCount(j)
+      const rating = judgeAvgRating(j)
+      return {
+        ...j,
+        _reviewCount: count,
+        _avgRating: rating > 0 ? rating.toFixed(1) : '',
+        _reviewLabel: count > 0
+          ? `${rating > 0 ? `${rating.toFixed(1)} · ` : ''}${count} ${count === 1 ? 'review' : 'reviews'}`
+          : 'No reviews yet',
+        _hasReviews: count > 0,
+      }
+    })
   })
   // No inline-object type annotations — stx script type-stripping leaks
   // the nested colons and breaks the compiled script. Keep types simple.
@@ -273,7 +285,7 @@
               @input="resetWindow()"
               aria-label="Search judges by name, court, or location"
               placeholder="Search by name, court, or location..."
-              class="block pl-12 pr-4 py-3 w-full text-gray-900 sm:leading-6 sm:text-sm placeholder:text-gray-400 bg-gray-50 border-0 ring-1 ring-gray-200 ring-inset rounded-xl focus:ring-2 focus:ring-inset focus:ring-softBrown duration-200 transition-all"
+              class="block pl-12 pr-4 py-3 w-full text-gray-900 sm:leading-6 sm:text-sm placeholder:text-gray-400 bg-gray-50 border-0 ring-1 ring-gray-200 ring-inset rounded-xl focus:ring-2 focus:ring-blue-600 focus:ring-inset duration-200 transition-all"
             >
             <div class="flex absolute inset-y-0 left-0 items-center pl-4">
               <svg class="h-5 w-5 text-gray-400" viewBox="0 0 20 20" fill="currentColor">
@@ -414,12 +426,10 @@
               class="mt-3 font-semibold text-gray-900 text-lg group-hover:text-gray-700 duration-200 transition-colors">{{ judge.name }}</h3>
             <p class="mt-1 text-gray-500 text-sm">{{ judge.location }}</p>
 
-            {{-- Review aggregates are lazy-loaded by /api/judges/:id/reviews
-                when a profile opens — they're NOT included on the
-                directory payload (avoids the N+1 join). Show a clean
-                "no reviews yet" hint here; the profile page renders
-                the full stars + distribution. --}}
-            <span class="mt-3 text-gray-400 text-xs">No reviews yet</span>
+            <span
+              class="inline-flex gap-1 items-center mt-3 tabular-nums text-xs"
+              x-class="judge._hasReviews ? 'px-2.5 py-0.5 font-medium text-amber-800 bg-amber-50 ring-1 ring-amber-200/70 rounded-full' : 'text-gray-400'"
+            >{{ judge._reviewLabel }}</span>
           </div>
       </StxLink>
     </div>

@@ -93,7 +93,7 @@
       <div class="flex items-center justify-between mt-6">
         <div>
           <h1 class="font-semibold text-2xl text-gray-900">
-            <span :if="search.query">{{ `Results for &quot;${search.query}&quot;` }}</span>
+            <span :if="search.query">{{ `Results for “${search.query}”` }}</span>
             <span :if="!search.query">All results</span>
           </h1>
           <p class="mt-1 text-gray-600 text-sm">{{ totalResults + ' results found' }}</p>
@@ -149,7 +149,7 @@
         >
           <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
         </svg>
-        <p class="mt-4 font-medium text-gray-900">{{ `No results for &quot;${search.query}&quot;` }}</p>
+        <p class="mt-4 font-medium text-gray-900">{{ `No results for “${search.query}”` }}</p>
         <p class="mt-1 text-gray-500 text-sm">Try a different name, court, or location.</p>
         <div class="flex gap-3 items-center justify-center mt-5">
           <StxLink to="/judges" class="inline-flex items-center px-4 py-2 font-medium text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors">Browse judges</StxLink>
@@ -219,7 +219,7 @@
           <StxLink
             :for="court in filteredCourts"
             x-to="`/court-houses/${court.id}/profile`"
-            class="overflow-hidden bg-white border border-gray-100 rounded-2xl hover:border-softBrown shadow-sm hover:shadow-md duration-200 transition-all group"
+            class="overflow-hidden bg-white border border-gray-100 rounded-2xl hover:border-blue-200 shadow-sm hover:shadow-md duration-200 transition-all group"
           >
             <div class="relative h-32 w-full">
               <img
@@ -232,7 +232,7 @@
               <div class="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent"></div>
             </div>
             <div class="p-4">
-              <h3 class="font-semibold text-gray-900 text-sm group-hover:text-deep-brown">{{ court.name }}</h3>
+              <h3 class="font-semibold text-gray-900 text-sm group-hover:text-blue-700 transition-colors">{{ court.name }}</h3>
               <p class="mt-1 text-gray-500 text-xs">{{ [court.city, court.state].filter(Boolean).join(", ") }}</p>
             </div>
           </StxLink>

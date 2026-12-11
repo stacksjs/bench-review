@@ -62,18 +62,19 @@
   }
 </script>
 
-<div class="top-4 p-4 bg-off-gray border rounded-md">
+<div class="p-4 bg-white border border-gray-200 rounded-xl shadow-sm">
   <h2 class="font-semibold text-base text-gray-900">Explore Categories</h2>
-  <nav class="mt-4 space-y-1">
-    <a
+  <nav class="flex lg:flex-col gap-2 lg:gap-1 overflow-x-auto mt-3 lg:mt-4 pb-1 lg:pb-0" aria-label="Practice area filters">
+    <button
       :for="category in categories"
-      @click.prevent="setActiveCategory(category.key)"
-      href="#"
-      class="flex items-center px-3 py-2 font-medium text-sm rounded-md group"
-      x-class="activeCategory === category.key ? 'bg-blue-50 text-blue-700' : 'text-gray-600 hover:bg-blue-50 hover:text-blue-700'"
+      type="button"
+      @click="setActiveCategory(category.key)"
+      x-aria-pressed="activeCategory === category.key ? 'true' : 'false'"
+      class="flex flex-none lg:flex-auto gap-2 items-center px-3 py-2 lg:w-full font-medium text-left text-sm whitespace-nowrap rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2 transition-colors"
+      x-class="activeCategory === category.key ? 'bg-blue-50 text-blue-700' : 'text-gray-600 hover:bg-blue-50/70 hover:text-blue-700'"
     >
       <span>{{ category.label }}</span>
-      <span class="inline-block ml-auto px-2 py-0.5 font-medium text-gray-600 text-xs bg-gray-100 rounded-full">{{ category.count }}</span>
-    </a>
+      <span class="inline-block lg:ml-auto px-2 py-0.5 font-medium text-gray-600 text-xs tabular-nums bg-gray-100 rounded-full">{{ category.count }}</span>
+    </button>
   </nav>
 </div>

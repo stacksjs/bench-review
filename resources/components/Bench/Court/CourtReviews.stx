@@ -23,6 +23,12 @@
     if (Number.isNaN(d.getTime())) return ''
     return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
   }
+
+  function snippet(html: string | null | undefined, max = 220): string {
+    if (!html) return ''
+    const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+    return text.length > max ? `${text.slice(0, max - 1)}…` : text
+  }
 </script>
 
 <div class="lg:col-span-2 lg:row-end-2 lg:row-span-2 -mx-4 px-4 py-8 sm:mx-0 sm:pb-14 sm:px-8 xl:pb-20 xl:pt-16 xl:px-16 bg-white ring-1 ring-gray-900/5 sm:rounded-lg shadow-sm">
@@ -72,7 +78,7 @@
             </div>
             <span :if="review.type" class="inline-flex items-center px-2 py-1 font-medium text-gray-700 text-xs bg-gray-100 ring-1 ring-gray-200 ring-inset rounded-full">{{ review.type }}</span>
           </div>
-          <p class="mt-3 leading-relaxed line-clamp-3 text-gray-700 text-sm">{{ review.content }}</p>
+          <p class="mt-3 leading-relaxed line-clamp-3 text-gray-700 text-sm">{{ snippet(review.content) }}</p>
           <div class="flex items-center justify-between mt-4">
             <StxLink x-to="`/judges/${review.judge_id}/profile`" class="text-gray-600 text-sm hover:underline">
               View judge →

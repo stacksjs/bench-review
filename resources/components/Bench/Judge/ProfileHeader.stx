@@ -170,6 +170,8 @@
     menuOpen.set(false)
   }
 
+  const reviewHref = derived<string>(() => judgeId() ? '/review/' + judgeId() : '/review')
+
   async function shareProfile(): Promise<void> {
     const url = window.location.href
     const title = currentJudge()?.name ? `${currentJudge().name} — Bench Review` : 'Judge Profile'
@@ -218,7 +220,7 @@
           <span :if="!showCopiedFeedback">Share Profile</span>
           <span :if="showCopiedFeedback">Copied!</span>
         </button>
-        <StxLink x-to="`/review/${judgeId}`" class="hidden sm:block font-semibold text-gray-900 text-sm/6">Write Review</StxLink>
+        <StxLink to="/review" x-to="reviewHref" class="hidden sm:block font-semibold text-gray-900 text-sm/6">Write Review</StxLink>
         <button
           type="button"
           @click="toggleFollow()"
@@ -275,7 +277,12 @@
               id="more-menu-item-0"
               @click="shareProfile()"
             >Share Profile</button>
-            <StxLink to="/review" class="block px-3 py-1 text-gray-900 text-sm/6 focus-visible:bg-gray-50 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-[-2px]" id="more-menu-item-1">Write Review</StxLink>
+            <StxLink
+              to="/review"
+              x-to="reviewHref"
+              class="block px-3 py-1 text-gray-900 text-sm/6 focus-visible:bg-gray-50 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-[-2px]"
+              id="more-menu-item-1"
+            >Write Review</StxLink>
           </div>
         </div>
       </div>

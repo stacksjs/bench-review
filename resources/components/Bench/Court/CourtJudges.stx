@@ -1,33 +1,86 @@
 <script client>
   import type { Judge } from '~/resources/types'
 
+  function resolveCourtId(): number {
+    if (typeof window === 'undefined') return 0
+    const fromRoute = Number(useRoute().params.id)
+    if (Number.isFinite(fromRoute) && fromRoute > 0) return fromRoute
+    const m = window.location.pathname.match(/^\/court-houses\/(\d+)/)
+    return m ? Number(m[1]) : 0
+  }
+
   const judgesStore = useStore('judges')
+  const courtId = state<number>(resolveCourtId())
+  const departmentFilter = state<string>('all')
   const stars: number[] = [1, 2, 3, 4, 5]
 
-  onMount(() => {
+  let hasFetched = false
+  function fetchOnce(): void {
+    if (hasFetched) return
+    hasFetched = true
     if (judgesStore.judges().length === 0)
-      judgesStore.fetchJudges()
+      void judgesStore.fetchJudges()
+    if (judgesStore.courtHouses().length === 0)
+      void judgesStore.fetchCourtHouses()
+  }
+  fetchOnce()
+  onMount(() => {
+    courtId.set(resolveCourtId())
+    fetchOnce()
   })
 
-  // Cap at 8 for the "Judges at this Court" panel — the full list
-  // lives on the courthouse detail page. Filter to this courthouse
-  // when CourtJudges lands inside a context that knows the court id.
-  const courtJudges = derived<Judge[]>(() => judgesStore.judges().slice(0, 8))
+  const currentCourt = derived<any>(() => {
+    const id = courtId()
+    if (!id) return null
+    return judgesStore.courtHouses().find((c: any) => Number(c.id) === id) || null
+  })
+
+  const courtName = derived<string>(() => currentCourt()?.name || 'this courthouse')
+
+  const judgesAtCourt = derived<Judge[]>(() => {
+    const id = courtId()
+    const court = currentCourt()
+    const all = judgesStore.judges()
+    if (!id && !court) return []
+    return all.filter((j: any) => {
+      const cid = Number(j.court_house_id ?? j.court_id ?? j.court?.id ?? 0)
+      if (id && cid && cid === id) return true
+      if (court?.name && j.court?.name && j.court.name === court.name) return true
+      return false
+    })
+  })
+
+  const departments = derived<string[]>(() => {
+    const set = new Set<string>()
+    for (const j of judgesAtCourt()) {
+      const dept = (j.department || '').trim()
+      if (dept) set.add(dept)
+    }
+    return Array.from(set).sort()
+  })
+
+  const courtJudges = derived<Judge[]>(() => {
+    const dept = departmentFilter()
+    const rows = judgesAtCourt()
+    if (dept === 'all') return rows
+    return rows.filter(j => (j.department || '').trim().toLowerCase() === dept.toLowerCase())
+  })
 </script>
 
 <div class="lg:col-span-2 lg:row-end-2 lg:row-span-2 -mx-4 px-4 py-8 sm:mx-0 sm:pb-14 sm:px-8 xl:pb-20 xl:pt-16 xl:px-16 bg-white ring-1 ring-gray-900/5 sm:rounded-lg shadow-sm">
-  <div class="flex items-center justify-between">
+  <div class="flex flex-wrap gap-4 items-center justify-between">
     <div>
       <h2 class="font-semibold text-2xl text-gray-900">Judges at this Court</h2>
-      <p class="mt-1 text-gray-500 text-sm">{{ `Active judges currently sitting at ${court.name}` }}</p>
+      <p class="mt-1 text-gray-500 text-sm">{{ `Active judges currently sitting at ${courtName()}` }}</p>
     </div>
-    <div class="hidden sm:block">
-      <select aria-label="Filter judges by department" class="pl-3 pr-10 py-2 text-gray-900 sm:text-sm bg-white ring-1 ring-gray-300 ring-inset rounded-md focus:ring-2 focus:ring-blue-600 focus:ring-inset">
-        <option>All Departments</option>
-        <option>Criminal</option>
-        <option>Civil</option>
-        <option>Family</option>
-        <option>Probate</option>
+    <div :show="departments().length > 0" style="display:none">
+      <select
+        x-model="departmentFilter"
+        aria-label="Filter judges by department"
+        class="pl-3 pr-10 py-2 text-gray-900 sm:text-sm bg-white ring-1 ring-gray-300 ring-inset rounded-md focus:ring-2 focus:ring-blue-600 focus:ring-inset"
+      >
+        <option value="all">All Departments</option>
+        <option :for="dept in departments" :value="dept">{{ dept }}</option>
       </select>
     </div>
   </div>
@@ -55,7 +108,7 @@
               size="16"
               x-class="star <= judge.rating ? 'text-amber-400' : 'text-gray-300'"
             />
-            <span class="ml-2 text-gray-500 text-xs">{{ judge.reviewCount }}</span>
+            <span class="ml-2 text-gray-500 text-xs tabular-nums">{{ judge.reviewCount }}</span>
           </div>
           <StxLink x-to="`/judges/${judge.id}/profile`" class="font-semibold text-gray-700 text-sm hover:text-gray-900">
             View<span aria-hidden="true"> →</span>

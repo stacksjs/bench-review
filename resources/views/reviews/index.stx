@@ -6,8 +6,8 @@
 <div class="min-h-screen">
   <div class="mx-auto pb-32 px-4 py-8 sm:px-6 lg:px-8 max-w-7xl">
     <div class="grid gap-x-16 gap-y-10 grid-cols-1 lg:grid-cols-6">
-      {{-- Left Sidebar - Case Categories --}}
-      <div class="hidden lg:block lg:col-span-2 space-y-6">
+      {{-- Practice-area filter: horizontal pill bar below lg, sidebar on lg+ --}}
+      <div class="col-span-1 lg:col-span-2 space-y-6">
         @include('Bench/CategoriesList')
       </div>
 
