@@ -206,10 +206,10 @@
           x-alt="judgeName"
           class="object-cover flex-none size-16 ring-1 ring-gray-900/10 rounded-full grayscale filter"
         >
-        <h1>
-          <div class="text-gray-500 text-sm/6">Judge <span class="text-gray-700">{{ `#${judgeId}` }}</span></div>
-          <div class="mt-1 font-semibold text-base text-gray-900">{{ judgeName }}</div>
-        </h1>
+        <div>
+          <div class="text-gray-500 text-xs tracking-wide uppercase">Judge</div>
+          <h1 class="mt-0.5 font-bold text-2xl sm:text-3xl text-gray-900 tracking-tight">{{ judgeName }}</h1>
+        </div>
       </div>
       <div class="flex gap-x-4 items-center sm:gap-x-6">
         <button

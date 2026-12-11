@@ -8,6 +8,16 @@
 
 @import './markdown.css';
 
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
 html,
 body,
 #app {
@@ -16,18 +26,13 @@ body,
   padding: 0;
 }
 
-html.dark {
-  background: #121212;
-  color-scheme: dark;
-}
-
 #nprogress {
   pointer-events: none;
 }
 
 #nprogress .bar {
-  background: rgb(13, 148, 136);
-  opacity: 0.75;
+  background: #2563eb;
+  opacity: 0.85;
   position: fixed;
   z-index: 1031;
   top: 0;

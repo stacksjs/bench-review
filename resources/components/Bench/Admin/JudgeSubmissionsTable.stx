@@ -9,6 +9,7 @@
   // that is visibly broken, because the person who filled it in believes
   // they helped.
   const store = useStore('adminJudgeSubmissions')
+  const confirmStore = useStore('confirm')
 
   let hasFetched = false
   function bootstrap(): void {
@@ -24,10 +25,17 @@
   }
 
   async function reject(s: JudgeSubmission): Promise<void> {
-    if (typeof window === 'undefined') return
-    const note = window.prompt('Why is this being rejected? (recorded on the submission)')
-    if (!note || !note.trim()) return
-    await store.review(s.id, 'reject', note.trim())
+    const note = await confirmStore.prompt({
+      title: 'Reject judge submission',
+      message: 'Why is this submission being rejected? Recorded on the submission.',
+      placeholder: 'Reason for rejection…',
+      confirmLabel: 'Reject submission',
+      required: true,
+      requiredMessage: 'A rejection reason is required.',
+      danger: true,
+    })
+    if (!note) return
+    await store.review(s.id, 'reject', note)
   }
 
   function formatDate(value: string | null | undefined): string {

@@ -9,6 +9,7 @@
   // contested decision can still be looked at, and a moderator who gets one
   // wrong can put it back.
   const store = useStore('adminComments')
+  const confirmStore = useStore('confirm')
 
   let hasFetched = false
   function bootstrap(): void {
@@ -20,10 +21,15 @@
   onMount(() => { bootstrap() })
 
   async function remove(c: AdminCommentRow): Promise<void> {
-    if (typeof window === 'undefined') return
-    const note = window.prompt('Why is this comment being removed? (recorded in the audit log)')
+    const note = await confirmStore.prompt({
+      title: 'Remove comment',
+      message: 'Why is this comment being removed? Recorded in the moderation audit log.',
+      placeholder: 'Optional moderation reason…',
+      confirmLabel: 'Remove comment',
+      danger: true,
+    })
     if (note === null) return
-    await store.setStatus(c.id, 'rejected', note.trim())
+    await store.setStatus(c.id, 'rejected', note)
   }
 
   async function restore(c: AdminCommentRow): Promise<void> {

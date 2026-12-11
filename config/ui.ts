@@ -128,7 +128,6 @@ export default {
       'window.location',
       'window.history',
       'window.scrollTo',
-      'window.prompt',
       // Fire-once UI timers, all tracked and cancellable (audited: no leaks).
       // setInterval is intentionally NOT allowlisted: poll loops must fail.
       'setTimeout',

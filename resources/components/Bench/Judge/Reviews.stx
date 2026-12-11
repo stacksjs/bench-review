@@ -188,6 +188,11 @@
   function closeFlagDialog(): void {
     flagOpen.set(false)
   }
+
+  useEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && flagOpen())
+      closeFlagDialog()
+  })
   async function submitFlag(): Promise<void> {
     if (flagSubmitting()) return
     const reviewId = flagTargetId()
@@ -403,12 +408,16 @@
       the radios stay subscribed across open/close. POSTs to
       /api/reviews/{id}/flag — the same backend ArticleView uses. --}}
   <div
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="judge-report-dialog-title"
+    :show="flagOpen"
+    style="display:none"
     class="flex fixed inset-0 z-50 items-center justify-center p-4 bg-gray-900/40"
-    x-class="flagOpen() ? '' : 'hidden'"
     @click.self="closeFlagDialog()"
   >
-    <div class="p-6 max-w-md w-full bg-white rounded-lg shadow-xl">
-      <h3 class="font-semibold text-base text-gray-900">Report this review</h3>
+    <div class="p-6 max-w-md w-full bg-white rounded-xl shadow-xl">
+      <h3 id="judge-report-dialog-title" class="font-semibold text-base text-gray-900">Report this review</h3>
       <p class="mt-1 text-gray-500 text-xs">A moderator will look at flagged reviews and decide what to do. Reporters stay anonymous to the author either way.</p>
       <div class="mt-4">
         <label class="block font-medium text-gray-900 text-xs">What's wrong with it?</label>

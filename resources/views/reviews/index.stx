@@ -5,6 +5,10 @@
 @section('content')
 <div class="min-h-screen">
   <div class="mx-auto pb-32 px-4 py-8 sm:px-6 lg:px-8 max-w-7xl">
+    <div class="mb-8">
+      <h1 class="font-bold text-3xl text-gray-900 tracking-tight">Latest Reviews</h1>
+      <p class="mt-1 text-gray-500 text-sm">Browse verified community reviews by practice area or recency.</p>
+    </div>
     <div class="grid gap-x-16 gap-y-10 grid-cols-1 lg:grid-cols-6">
       {{-- Practice-area filter: horizontal pill bar below lg, sidebar on lg+ --}}
       <div class="col-span-1 lg:col-span-2 space-y-6">

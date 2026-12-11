@@ -36,7 +36,6 @@
     twitterDescription: 'Read what clerks, attorneys, and court staff have said about appearing before this judge.',
     twitterImage: '/images/og-image.png',
   })
-  const readingProgress = state<number>(0)
   // `liked` is derived from the store rather than held locally so a
   // toggle elsewhere in the SPA (feed card, nav-and-back, parallel
   // tab via SSE) stays in lock-step. ShowReviewAction hydrates
@@ -127,25 +126,6 @@
     }
     return Math.max(1, Math.round(runs / 220))
   }
-
-  // Reading-progress effect — kept in this component because the bar
-  // is part of the article chrome. Uses requestAnimationFrame to keep
-  // the scroll handler cheap. useEventListener removes the listener
-  // when an SPA navigation leaves the article.
-  let progressTicking = false
-  function updateProgress(): void {
-    const doc = document.documentElement
-    const max = doc.scrollHeight - window.innerHeight
-    const ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0
-    readingProgress.set(Math.round(ratio * 100))
-    progressTicking = false
-  }
-  useEventListener('scroll', () => {
-    if (progressTicking) return
-    progressTicking = true
-    requestAnimationFrame(updateProgress)
-  }, { passive: true })
-  onMount(updateProgress)
 
   async function toggleLike(): Promise<void> {
     if (likePending()) return
@@ -260,6 +240,11 @@
   function closeFlagDialog(): void {
     flagOpen.set(false)
   }
+
+  useEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && flagOpen())
+      closeFlagDialog()
+  })
   async function submitFlag(): Promise<void> {
     if (flagSubmitting()) return
     if (!reviewId) {
@@ -608,19 +593,30 @@
     .article-body ol { list-style: decimal; }
     .article-body li { margin: 0.4em 0; }
     .article-body a {
-      color: #b45309;
+      color: #2563eb;
       text-decoration: underline;
       text-underline-offset: 3px;
       text-decoration-thickness: 1px;
     }
-    .article-body a:hover { color: #92400e; }
+    .article-body a:hover { color: #1d4ed8; }
+    @keyframes article-reading-progress {
+      from { transform: scaleX(0); }
+      to { transform: scaleX(1); }
+    }
+    .article-reading-bar {
+      transform: scaleX(0);
+      transform-origin: left center;
+      animation: article-reading-progress linear both;
+      animation-timeline: scroll(root block);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .article-reading-bar { display: none; }
+    }
   </style>
 
-  {{-- Reading progress bar. Sits above all article chrome so it stays
-      visible during sticky-header interactions. Width is the live
-      percentage from the scroll handler. --}}
-  <div class="fixed inset-x-0 top-0 z-50 h-1 bg-transparent" style="pointer-events: none">
-    <div class="h-full bg-blue-600 duration-100 ease-out transition-all" x-style="`width: ${readingProgress}%`"></div>
+  {{-- GPU-accelerated CSS scroll-driven reading progress bar (zero JS per scroll frame). --}}
+  <div class="fixed inset-x-0 top-0 z-50 h-1 bg-transparent pointer-events-none" aria-hidden="true">
+    <div class="h-full w-full bg-blue-600 article-reading-bar"></div>
   </div>
 
   {{-- Loading state --}}
@@ -932,6 +928,7 @@
             class="inline-flex gap-2 items-center px-4 py-2 font-medium text-sm border rounded-full disabled:opacity-60 transition-all disabled:cursor-wait"
             x-class="liked ? 'bg-blue-50 border-blue-200 text-blue-700' : 'bg-white border-gray-200 text-gray-600 hover:border-gray-300 hover:bg-gray-50'"
             aria-pressed="false"
+            x-aria-pressed="liked ? 'true' : 'false'"
           >
             <svg
               viewBox="0 0 24 24"
@@ -1023,12 +1020,16 @@
         status banner — keeps the inner reactive bindings subscribed
         across open/close cycles. --}}
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="article-report-dialog-title"
+      :show="flagOpen"
+      style="display:none"
       class="flex fixed inset-0 z-50 items-center justify-center p-4 bg-gray-900/40"
-      x-class="flagOpen() ? '' : 'hidden'"
       @click.self="closeFlagDialog()"
     >
-      <div class="p-6 max-w-md w-full bg-white rounded-lg shadow-xl">
-        <h3 class="font-semibold text-base text-gray-900">Report this review</h3>
+      <div class="p-6 max-w-md w-full bg-white rounded-xl shadow-xl">
+        <h3 id="article-report-dialog-title" class="font-semibold text-base text-gray-900">Report this review</h3>
         <p class="mt-1 text-gray-500 text-xs">A moderator will look at flagged reviews and decide what to do. Reporters stay anonymous to the author either way.</p>
 
         <div class="mt-4">

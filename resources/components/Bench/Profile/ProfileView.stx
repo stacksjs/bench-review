@@ -141,19 +141,19 @@
     <div class="grid gap-4 grid-cols-2 lg:grid-cols-4 mt-8">
       <div class="p-6 bg-white border border-gray-200 rounded-xl">
         <p class="text-gray-500 text-sm">Total Reviews</p>
-        <p class="mt-1 font-semibold text-3xl text-gray-900">{{ profileStore.totalReviews }}</p>
+        <p class="mt-1 font-semibold tabular-nums text-3xl text-gray-900">{{ profileStore.totalReviews }}</p>
       </div>
       <div class="p-6 bg-white border border-gray-200 rounded-xl">
         <p class="text-gray-500 text-sm">Judges Reviewed</p>
-        <p class="mt-1 font-semibold text-3xl text-gray-900">{{ profileStore.judgesReviewed }}</p>
+        <p class="mt-1 font-semibold tabular-nums text-3xl text-gray-900">{{ profileStore.judgesReviewed }}</p>
       </div>
       <div class="p-6 bg-white border border-gray-200 rounded-xl">
         <p class="text-gray-500 text-sm">Average Rating</p>
-        <p class="mt-1 font-semibold text-3xl text-gray-900">{{ profileStore.averageRating || '—' }}</p>
+        <p class="mt-1 font-semibold tabular-nums text-3xl text-gray-900">{{ profileStore.averageRating || '—' }}</p>
       </div>
       <div class="p-6 bg-white border border-gray-200 rounded-xl">
         <p class="text-gray-500 text-sm">Total Likes</p>
-        <p class="mt-1 font-semibold text-3xl text-gray-900">{{ profileStore.totalLikes }}</p>
+        <p class="mt-1 font-semibold tabular-nums text-3xl text-gray-900">{{ profileStore.totalLikes }}</p>
       </div>
     </div>
 

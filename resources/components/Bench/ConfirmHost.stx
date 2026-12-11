@@ -43,6 +43,7 @@
   // useEventListener removes them when this component is destroyed
   // (stx-standards 6.7).
   const dialogPanel = useRef('bench-confirm-dialog')
+  const promptInput = useRef('bench-confirm-input')
   const cancelButton = useRef('bench-confirm-cancel')
   const acceptButton = useRef('bench-confirm-accept')
   let restoreFocusTo: HTMLElement | null = null
@@ -50,9 +51,12 @@
   // focus goes back to when the dialog closes.
   let lastFocusOutside: HTMLElement | null = null
 
-  // The dialog's only controls, in Tab order: Cancel, then Confirm.
+  // The dialog's controls in Tab order: optional prompt input, Cancel, Confirm.
   function focusTargets(): HTMLElement[] {
-    return [cancelButton.value, acceptButton.value]
+    const candidates = confirmStore.promptMode()
+      ? [promptInput.value, cancelButton.value, acceptButton.value]
+      : [cancelButton.value, acceptButton.value]
+    return candidates
       .filter(el => !!el && !(el as HTMLButtonElement).disabled) as HTMLElement[]
   }
 
@@ -140,6 +144,26 @@
     --}}
     <h2 id="bench-confirm-title" class="font-semibold text-gray-900 text-lg" :text="confirmStore.title()">Are you sure?</h2>
     <p id="bench-confirm-message" class="mt-2 text-gray-600 text-sm" :text="confirmStore.message()"></p>
+    <div :show="confirmStore.promptMode" style="display:none" class="mt-4">
+      <textarea
+        id="bench-confirm-input"
+        ref="bench-confirm-input"
+        rows="3"
+        x-model="confirmStore.inputValue"
+        x-placeholder="confirmStore.inputPlaceholder()"
+        aria-labelledby="bench-confirm-title"
+        aria-describedby="bench-confirm-message"
+        @input="confirmStore.inputError.set('')"
+        class="block px-3 py-2 w-full text-gray-900 text-sm placeholder:text-gray-400 bg-white border border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+      ></textarea>
+      <p
+        role="alert"
+        :show="confirmStore.inputError"
+        style="display:none"
+        class="mt-1.5 text-red-600 text-xs"
+        :text="confirmStore.inputError()"
+      ></p>
+    </div>
     <div class="flex gap-3 justify-end mt-6">
       <button
         type="button"

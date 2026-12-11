@@ -297,30 +297,27 @@
       </div>
     </div>
 
-    {{-- State filter (bench-review#30). Auto-populated from the
-        loaded judges' courthouse rows. Only shows states that
-        actually have judges to filter to. --}}
-    <div
-      :if="availableStates.length > 0"
-      class="flex flex-wrap gap-2 mb-3"
-      role="group"
-      aria-label="Filter by state"
-    >
+    {{-- State filter (bench-review#30): compact select so 50+ states never
+        push judge cards screens down on mobile. --}}
+    <div :if="availableStates.length > 0" class="flex flex-wrap gap-3 items-center mb-4">
+      <label for="judge-state-filter" class="font-medium text-gray-700 text-sm">State</label>
+      <select
+        id="judge-state-filter"
+        aria-label="Filter by state"
+        :value="stateFilter()"
+        @change="setStateFilter($event.target.value)"
+        class="pl-3 pr-9 py-1.5 text-gray-900 text-sm bg-white border border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm"
+      >
+        <option value="all">All states</option>
+        <option :for="s in availableStates" :value="s">{{ s }}</option>
+      </select>
       <button
         type="button"
-        aria-pressed="false"
-        x-aria-pressed="stateFilter === 'all' ? 'true' : 'false'"
+        :show="stateFilter() !== 'all'"
+        style="display:none"
         @click="setStateFilter('all')"
-        class="inline-flex items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
-        x-class="stateFilter === 'all' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
-      >All states</button>
-      <button :for="s in availableStates"
-        type="button"
-        aria-pressed="false"
-        x-aria-pressed="stateFilter === s ? 'true' : 'false'"
-        @click="setStateFilter(s)"
-        class="inline-flex items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
-        x-class="stateFilter === s ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'">{{ s }}</button>
+        class="font-medium text-blue-600 text-xs hover:text-blue-700 hover:underline"
+      >Clear state</button>
     </div>
 
     {{-- Rating-threshold + activity filter rows. URL-driven via

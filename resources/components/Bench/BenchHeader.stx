@@ -6,6 +6,19 @@
   const judgesStore = useStore('judges')
   const notifications = useStore('notifications')
 
+  // Active nav indicator (mirrors AdminShell.stx).
+  const headerPath = state<string>(useRoute().path)
+  const syncHeaderPath = (): void => headerPath.set(useRoute().path)
+  useEventListener('stx:navigate', syncHeaderPath)
+  useEventListener('popstate', syncHeaderPath)
+
+  function navIsActive(prefix: string): boolean {
+    const cur = headerPath()
+    if (prefix === '/review')
+      return cur === '/review' || cur.startsWith('/review/')
+    return cur === prefix || cur.startsWith(`${prefix}/`)
+  }
+
   // Mobile navigation (bench-review#90). The header's three regions are all
   // `hidden lg:flex`, so below that breakpoint this panel is the only way to
   // reach anything — and the iOS app is a WebView over this same site, so it
@@ -381,18 +394,44 @@
   }, { capture: true })
 
 </script>
-<header class="z-10">
-  <nav class="flex items-center justify-between mx-auto p-6 lg:px-8 bg-white border-b border-gray-200" aria-label="Global">
-    <div class="flex gap-x-16 items-center">
-      <StxLink to="/">
-        <span class="sr-only">Judge Review</span>
-        <img class="h-16" src="/images/bench/logo.png" alt="Bench Review">
+<header class="z-20 bg-white border-b border-gray-200">
+  <nav class="flex gap-x-6 items-center justify-between mx-auto px-4 py-3.5 sm:px-6 lg:px-8 max-w-7xl" aria-label="Global">
+    <div class="flex gap-x-10 items-center">
+      <StxLink to="/" class="flex-none rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2">
+        <span class="sr-only">Bench Review</span>
+        <img
+          class="h-11 w-auto"
+          width="176"
+          height="44"
+          src="/images/bench/logo.png"
+          alt="Bench Review"
+        >
       </StxLink>
-      <div class="hidden lg:flex lg:gap-x-8">
-        <StxLink to="/judges" class="font-semibold text-gray-900 text-sm/6 border-b-2 border-transparent hover:border-blue-600 duration-200 transition-colors">Find Judges</StxLink>
-        <StxLink to="/court-houses" class="font-semibold text-gray-900 text-sm/6 border-b-2 border-transparent hover:border-blue-600 duration-200 transition-colors">Find CourtHouses</StxLink>
-        <StxLink to="/review" class="font-semibold text-gray-900 text-sm/6 border-b-2 border-transparent hover:border-blue-600 duration-200 transition-colors">Write Review</StxLink>
-        <StxLink to="/reviews" class="font-semibold text-gray-900 text-sm/6 border-b-2 border-transparent hover:border-blue-600 duration-200 transition-colors">Reviews</StxLink>
+      <div class="hidden lg:flex lg:gap-x-7">
+        <StxLink
+          to="/judges"
+          x-aria-current="navIsActive('/judges') ? 'page' : undefined"
+          class="py-1 font-semibold text-sm/6 border-b-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-4 duration-200 transition-colors"
+          x-class="navIsActive('/judges') ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-900 hover:border-blue-600 hover:text-blue-700'"
+        >Find Judges</StxLink>
+        <StxLink
+          to="/court-houses"
+          x-aria-current="navIsActive('/court-houses') ? 'page' : undefined"
+          class="py-1 font-semibold text-sm/6 border-b-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-4 duration-200 transition-colors"
+          x-class="navIsActive('/court-houses') ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-900 hover:border-blue-600 hover:text-blue-700'"
+        >Courthouses</StxLink>
+        <StxLink
+          to="/review"
+          x-aria-current="navIsActive('/review') ? 'page' : undefined"
+          class="py-1 font-semibold text-sm/6 border-b-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-4 duration-200 transition-colors"
+          x-class="navIsActive('/review') ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-900 hover:border-blue-600 hover:text-blue-700'"
+        >Write a Review</StxLink>
+        <StxLink
+          to="/reviews"
+          x-aria-current="navIsActive('/reviews') ? 'page' : undefined"
+          class="py-1 font-semibold text-sm/6 border-b-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-4 duration-200 transition-colors"
+          x-class="navIsActive('/reviews') ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-900 hover:border-blue-600 hover:text-blue-700'"
+        >Reviews</StxLink>
       </div>
     </div>
     {{-- Mobile menu trigger. `lg:hidden` is the mirror of the three

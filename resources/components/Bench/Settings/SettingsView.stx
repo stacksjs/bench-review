@@ -170,20 +170,11 @@
   loadEmailPrefs()
   onMount(() => loadEmailPrefs())
 
-  // Avatar source: the user's uploaded photo if set, else a deterministic
-  // initials placeholder (NOT a stock face — a misattributed real photo
-  // reads worse than honest initials). Updates reactively after upload.
+  // Avatar source: the user's uploaded photo if set, else the local neutral
+  // silhouette (matching ProfileView.stx — never leaks the signed-in user's
+  // name to a third-party avatar API). Updates reactively after upload.
   const avatarUrl = derived<string>(() => {
-    const u = authStore.user()
-    if (u?.avatar) return u.avatar
-    const name = (u?.name || 'User').trim() || 'User'
-    // Single-quoted concatenation, NOT a backtick template literal: a
-    // `https://...${...}` template literal inside an stx <script client>
-    // gets mangled by the client-script processor (the `//` is treated as
-    // a line comment, breaking the literal → "Unexpected token ':'" at
-    // runtime). Every other https URL in the codebase's stx scripts is a
-    // single-quoted string for this reason.
-    return 'https://ui-avatars.com/api/?name=' + encodeURIComponent(name) + '&size=256&background=1f2937&color=ffffff&bold=true'
+    return authStore.user()?.avatar || '/images/avatars/default-user.svg'
   })
 
   // "Change photo" upload state.
@@ -464,7 +455,7 @@
               alt="Your profile photo"
             >
             <label
-              class="inline-flex items-center justify-center px-3 py-1.5 font-medium text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-200 rounded-md hover:border-gray-300 transition-colors cursor-pointer"
+              class="inline-flex items-center justify-center px-3 py-1.5 font-medium text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-200 rounded-md hover:border-gray-300 focus-within:ring-2 focus-within:ring-blue-600 focus-within:ring-offset-2 transition-colors cursor-pointer"
               x-class="photoUploading() ? 'opacity-60 pointer-events-none' : ''"
             >
               <svg
@@ -491,7 +482,7 @@
                 accept="image/jpeg,image/png,image/webp"
                 x-disabled="photoUploading"
                 @change="handleAvatarChange($event.target.files)"
-                class="hidden"
+                class="sr-only"
               >
             </label>
           </div>

@@ -153,11 +153,14 @@
 
   <div
     role="alert"
+    :show="store.actionError"
+    style="display:none"
     class="px-4 py-3 text-red-800 text-sm bg-red-50 border border-red-200 rounded-md"
-    x-class="store.actionError() ? '' : 'hidden'">{{ store.actionError() }}</div>
+  >{{ store.actionError() }}</div>
 
   <div class="overflow-hidden bg-white border border-gray-200 rounded-lg">
-    <table class="w-full divide-gray-200 divide-y">
+    <div class="overflow-x-auto">
+      <table class="w-full divide-gray-200 divide-y">
       <thead class="bg-gray-50">
         <tr>
           <th class="px-4 py-3 font-medium text-gray-500 text-left text-xs tracking-wider uppercase">User</th>
@@ -227,7 +230,8 @@
           </td>
         </tr>
       </tbody>
-    </table>
+      </table>
+    </div>
   </div>
 
   <div class="flex items-center justify-between">

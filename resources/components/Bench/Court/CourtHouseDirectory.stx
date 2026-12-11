@@ -134,32 +134,27 @@
     {{-- State filter pills (bench-review#30). Auto-populated from
         the loaded courthouses so we only show states that actually
         have a court. URL-driven via ?state=CA. --}}
-    {{-- Toggle-button group (role=group + aria-pressed), not a tablist:
-        these filter the list, they do not switch panels. See the fuller
-        note in MyReviewsView.stx. --}}
-    <div class="flex flex-wrap gap-2 mb-4" role="group" aria-label="Filter by state">
+    {{-- State filter: compact select so 50+ states don't push courthouse
+        cards multiple screens down on mobile. --}}
+    <div class="flex flex-wrap gap-3 items-center mb-4">
+      <label for="court-state-filter" class="font-medium text-gray-700 text-sm">State</label>
+      <select
+        id="court-state-filter"
+        aria-label="Filter by state"
+        :value="stateFilter()"
+        @change="setStateFilter($event.target.value)"
+        class="pl-3 pr-9 py-1.5 text-gray-900 text-sm bg-white border border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm"
+      >
+        <option value="all">{{ `All states (${courtCounts.byState.all})` }}</option>
+        <option :for="s in availableStates" :value="s">{{ `${s} (${courtCounts.byState[s] || 0})` }}</option>
+      </select>
       <button
         type="button"
-        aria-pressed="false"
-        x-aria-pressed="stateFilter === 'all' ? 'true' : 'false'"
+        :show="stateFilter() !== 'all'"
+        style="display:none"
         @click="setStateFilter('all')"
-        class="inline-flex gap-2 items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
-        x-class="stateFilter === 'all' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
-      >
-        All states
-        <span class="px-1.5 py-0.5 tabular-nums text-xs rounded" x-class="stateFilter === 'all' ? 'bg-white/15 text-white' : 'bg-gray-100 text-gray-600'">{{ courtCounts.byState.all }}</span>
-      </button>
-      <button :for="s in availableStates"
-        type="button"
-        aria-pressed="false"
-        x-aria-pressed="stateFilter === s ? 'true' : 'false'"
-        @click="setStateFilter(s)"
-        class="inline-flex gap-2 items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
-        x-class="stateFilter === s ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
-      >
-        <span>{{ s }}</span>
-        <span class="px-1.5 py-0.5 tabular-nums text-xs rounded" x-class="stateFilter === s ? 'bg-white/15 text-white' : 'bg-gray-100 text-gray-600'">{{ courtCounts.byState[s] || 0 }}</span>
-      </button>
+        class="font-medium text-blue-600 text-xs hover:text-blue-700 hover:underline"
+      >Clear state</button>
     </div>
 
     {{-- Has-reviews filter pills. Separate row so it composes with

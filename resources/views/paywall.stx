@@ -4,68 +4,48 @@
 
 @section('content')
 <script client>
-  const isLoading = state<boolean>(false)
-
-  async function handleSubscribe(): Promise<void> {
-    isLoading.set(true)
-    try {
-      await new Promise(resolve => setTimeout(resolve, 1000))
-      navigate('/dashboard', true)
-    }
-    catch (error) {
-      console.error('Failed to process subscription.', error)
-    }
-    finally {
-      isLoading.set(false)
-    }
-  }
+  useHead({ title: 'Upgrade - Bench Review' })
 </script>
-<div class="py-16 sm:py-24 lg:py-32 min-h-screen bg-off-white">
+<div class="py-12 sm:py-20 bg-off-white">
   <div class="mx-auto px-6 lg:px-8 max-w-2xl">
     <div class="text-center">
-      <h1 class="mt-2 font-bold text-4xl text-gray-900 tracking-tight sm:text-5xl">Upgrade Your Experience</h1>
-      <p class="mt-6 leading-8 text-gray-600 text-lg">
-        Get unlimited access to all features and help build a more transparent judicial system.
+      <p class="font-semibold text-blue-600 text-xs tracking-widest uppercase">Coming soon</p>
+      <h1 class="mt-2 font-bold text-3xl text-gray-900 tracking-tight sm:text-4xl">Bench Review Pro</h1>
+      <p class="mt-4 leading-7 text-gray-600 text-base">
+        Core judge directories and reviews are free for everyone. Pro research tools and firm analytics are in early access.
       </p>
     </div>
 
-    <div class="mt-16 p-8 lg:p-12 bg-white ring-1 ring-gray-200 rounded-3xl">
+    <div class="mt-10 p-8 lg:p-10 bg-white ring-1 ring-gray-200 rounded-2xl shadow-sm">
       <div class="flex flex-col items-center">
         <div class="flex gap-x-2 items-baseline">
-          <span class="font-bold text-5xl text-gray-900 tracking-tight">$10</span>
+          <span class="font-bold tabular-nums text-4xl text-gray-900 tracking-tight">$10</span>
           <span class="font-semibold leading-6 text-gray-600 text-sm">/month</span>
         </div>
 
-        <ul role="list" class="mt-10 space-y-4 text-gray-600 text-sm/6">
-          <li class="flex gap-x-3">
-            <Icon name="check" size="20" class="flex-none text-gray-600" />
-            Unlimited judge reviews
+        <ul role="list" class="mt-8 space-y-3.5 text-gray-600 text-sm/6">
+          <li class="flex gap-x-3 items-center">
+            <Icon name="check" size="18" class="flex-none text-blue-600" />
+            Saved judge watchlists and digest alerts
           </li>
-          <li class="flex gap-x-3">
-            <Icon name="check" size="20" class="flex-none text-gray-600" />
-            Advanced analytics and insights
+          <li class="flex gap-x-3 items-center">
+            <Icon name="check" size="18" class="flex-none text-blue-600" />
+            Court-level analytics and trend exports
           </li>
-          <li class="flex gap-x-3">
-            <Icon name="check" size="20" class="flex-none text-gray-600" />
-            Priority support
-          </li>
-          <li class="flex gap-x-3">
-            <Icon name="check" size="20" class="flex-none text-gray-600" />
-            Early access to new features
+          <li class="flex gap-x-3 items-center">
+            <Icon name="check" size="18" class="flex-none text-blue-600" />
+            Priority support for law firms and clinics
           </li>
         </ul>
 
-        <button
-          @click="handleSubscribe"
-          x-disabled="isLoading"
-          class="block mt-10 px-3 py-3 w-full font-semibold text-center text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2 shadow disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          <span :show="isLoading">Processing...</span>
-          <span :show="!isLoading">Subscribe Now</span>
-        </button>
+        <StxLink
+          to="/contact"
+          class="inline-flex items-center justify-center mt-8 px-5 py-2.5 w-full font-semibold text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2 shadow-sm transition active:scale-[0.98]"
+        >Request early access</StxLink>
 
-        <p class="mt-4 text-gray-500 text-sm">
-          Secure payment powered by Stripe. Cancel anytime.
+        <p class="mt-4 text-gray-500 text-xs">
+          Already have an account?
+          <StxLink to="/profile" class="font-semibold text-blue-600 hover:text-blue-700 hover:underline">Return to your profile</StxLink>
         </p>
       </div>
     </div>

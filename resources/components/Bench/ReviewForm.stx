@@ -558,14 +558,16 @@
           multiple
           x-disabled="photoUploading"
           @change="uploadPhotos($event.target.files)"
-          class="hidden"
+          class="sr-only"
         >
       </label>
 
       <div
         role="alert"
+        :show="photoError"
+        style="display:none"
         class="mt-3 px-3 py-2 text-red-800 text-xs bg-red-50 border border-red-200 rounded-md"
-        x-class="photoError() ? '' : 'hidden'">{{ photoError() }}</div>
+      >{{ photoError() }}</div>
 
       <p :if="photoUploading" class="mt-3 text-gray-500 text-xs">Uploading and resizing — this can take a few seconds per photo.</p>
       <p :if="!photoUploading() && photoCount() > 0" class="mt-3 text-emerald-700 text-xs">{{ photoCount() + ' ' + (photoCount() === 1 ? 'photo' : 'photos') + " attached. You can add more or close this page — they'll appear on your review once moderation publishes it." }}</p>

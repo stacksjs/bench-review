@@ -103,6 +103,11 @@
   function closeFlag(): void {
     flagOpen.set(false)
   }
+
+  useEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && flagOpen())
+      closeFlag()
+  })
   async function submitFlagFeed(): Promise<void> {
     if (flagSubmitting()) return
     const id = flagTargetId()
@@ -171,7 +176,7 @@
   const PLACEHOLDER_AUTHOR = {
     id: 0,
     name: 'Reviewer',
-    imageUrl: 'https://www.gravatar.com/avatar/?d=mp&s=80',
+    imageUrl: '/images/avatars/default-user.svg',
   }
 
   function authorFor(r: any): { id: number, name: string, imageUrl: string } {
@@ -670,13 +675,16 @@
       full 'Report this review' dialog, scrim and all, covered the page
       on every load until the runtime booted. stx-standards 7.3. --}}
   <div
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="feed-report-dialog-title"
     class="flex fixed inset-0 z-50 items-center justify-center p-4 bg-gray-900/40"
     :show="flagOpen"
     style="display:none"
     @click.self="closeFlag()"
   >
-    <div class="p-6 max-w-md w-full bg-white rounded-lg shadow-xl">
-      <h3 class="font-semibold text-base text-gray-900">Report this review</h3>
+    <div class="p-6 max-w-md w-full bg-white rounded-xl shadow-xl">
+      <h3 id="feed-report-dialog-title" class="font-semibold text-base text-gray-900">Report this review</h3>
       <p class="mt-1 text-gray-500 text-xs">A moderator will look at flagged reviews and decide what to do. Reporters stay anonymous to the author either way.</p>
 
       <div class="mt-4">
