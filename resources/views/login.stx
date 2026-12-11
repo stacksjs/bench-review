@@ -5,17 +5,20 @@
 @section('content')
 <script server>
   // Keeps signed-in visitors off the login form. On the dev server that is
-  // the framework's own `guest` gate, which sends them to "/". The static
-  // build runs middleware/guest.ts, which has no session to see at build
-  // time and emits the form.
+  // the framework's own `guest` gate, which sends them on. The static build
+  // runs middleware/guest.ts, which has no session to see at build time and
+  // emits the form; `auth.requireGuest()` below handles it in the browser.
   definePageMeta({ middleware: ['guest'] })
 </script>
 <script client>
   useHead({ title: 'Login - Bench Review' })
 
   const auth = useStore('auth')
+  void auth.requireGuest()
+
   const email = state<string>('')
   const password = state<string>('')
+  const showPassword = state<boolean>(false)
   const rememberMe = state<boolean>(false)
   const loading = state<boolean>(false)
   const submitError = state<string>('')
@@ -31,9 +34,10 @@
   )
 
   async function submitLogin(): Promise<void> {
+    if (loading()) return
     loading.set(true)
     submitError.set('')
-    const result = await auth.signIn(email(), password(), rememberMe())
+    const result = await auth.signIn(email().trim(), password(), rememberMe())
     loading.set(false)
     if (!result.ok) {
       submitError.set(result.error || 'Login failed. Please try again.')
@@ -44,10 +48,10 @@
   }
 </script>
 
-<div class="min-h-screen">
-  <div class="mt-10 sm:mx-auto sm:max-w-[480px] sm:w-full">
-    <div class="px-6 py-12 sm:px-12 bg-white sm:rounded-lg shadow">
-      <h1 class="mb-6 font-bold text-2xl text-center text-gray-900">Welcome back</h1>
+<div class="py-6 sm:py-12">
+  <div class="sm:mx-auto sm:max-w-[480px] sm:w-full">
+    <div class="px-6 py-10 sm:px-12 bg-white border border-gray-200/80 sm:rounded-xl shadow-sm">
+      <h1 class="mb-6 font-bold text-2xl text-center text-gray-900 tracking-tight">Welcome back</h1>
 
       {{-- `:show`, not an x-class 'hidden' toggle. x-class is evaluated
           in the browser only, so the pre-rendered page shipped this
@@ -77,24 +81,32 @@
               autocomplete="email"
               required
               x-disabled="loading"
-              class="block px-3 py-2 w-full text-base text-gray-900 sm:text-sm/6 placeholder:text-gray-400 bg-white border border-gray-400 rounded-md focus:border-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-600 shadow-sm disabled:opacity-50"
+              class="block px-3 py-2 w-full text-base text-gray-900 sm:text-sm/6 placeholder:text-gray-400 bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm disabled:opacity-50"
             >
           </div>
         </div>
 
         <div>
           <label for="password" class="block font-medium text-gray-900 text-sm/6">Password</label>
-          <div class="mt-2">
+          <div class="relative mt-2">
             <input
               x-model="password"
               type="password"
+              x-type="showPassword() ? 'text' : 'password'"
               name="password"
               id="password"
               autocomplete="current-password"
               required
               x-disabled="loading"
-              class="block px-3 py-2 w-full text-base text-gray-900 sm:text-sm/6 placeholder:text-gray-400 bg-white border border-gray-400 rounded-md focus:border-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-600 shadow-sm disabled:opacity-50"
+              class="block pl-3 pr-16 py-2 w-full text-base text-gray-900 sm:text-sm/6 placeholder:text-gray-400 bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm disabled:opacity-50"
             >
+            <button
+              type="button"
+              @click="showPassword.set(!showPassword())"
+              aria-pressed="false"
+              x-aria-pressed="showPassword() ? 'true' : 'false'"
+              class="flex absolute inset-y-0 right-0 items-center px-3 font-medium text-gray-500 text-xs hover:text-gray-800 rounded-r-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-[-2px]"
+            >{{ showPassword() ? 'Hide' : 'Show' }}</button>
           </div>
         </div>
 
@@ -103,26 +115,28 @@
             <input
               x-model="rememberMe"
               type="checkbox"
-              class="size-4 bg-white checked:bg-gray-600 border border-gray-300 rounded checked:border-gray-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-gray-600 focus-visible:outline-offset-2"
+              class="size-4 text-blue-600 bg-white border border-gray-300 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2"
             >
             Remember me
           </label>
 
           <div class="text-sm/6">
-            <StxLink to="/forgot-password" class="font-semibold text-gray-600 hover:text-gray-500">Forgot password?</StxLink>
+            <StxLink to="/forgot-password" class="font-semibold text-blue-600 hover:text-blue-700 transition-colors">Forgot password?</StxLink>
           </div>
         </div>
 
         <div
           role="alert"
           aria-live="polite"
+          :show="submitError"
+          style="display:none"
           class="px-4 py-3 text-red-800 text-sm bg-red-50 border border-red-200 rounded-md"
-          x-class="submitError() ? '' : 'hidden'">{{ submitError() }}</div>
+        >{{ submitError() }}</div>
 
         <button
           type="submit"
           x-disabled="loading"
-          class="inline-flex items-center justify-center px-3 py-1.5 w-full font-semibold text-sm/6 text-white bg-blue-600 hover:bg-blue-700 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+          class="inline-flex items-center justify-center px-3 py-2 w-full font-semibold text-sm/6 text-white bg-blue-600 hover:bg-blue-700 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition active:scale-[0.98]"
         >
           <svg
             :if="loading()"
@@ -147,9 +161,9 @@
       </form>
     </div>
 
-    <p class="mt-10 text-center text-gray-500 text-sm/6">
+    <p class="mt-8 text-center text-gray-500 text-sm/6">
       Not a member?
-      <StxLink to="/register" class="font-semibold text-gray-600 hover:text-gray-500">Create an account</StxLink>
+      <StxLink to="/register" x-to="auth.signInUrl('/register')" class="font-semibold text-blue-600 hover:text-blue-700 transition-colors">Create an account</StxLink>
     </p>
   </div>
 </div>

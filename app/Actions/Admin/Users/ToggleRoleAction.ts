@@ -3,6 +3,7 @@ import { assignRole, Auth, getUserRoles, removeRole } from '@stacksjs/auth'
 import { db } from '@stacksjs/database'
 import { request, response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation'
+import { logModeration } from '../../../Helpers/auditLog'
 import { bootRbac } from '../../../Helpers/rbac'
 
 /**
@@ -51,19 +52,38 @@ export default new Action({
     if (!target)
       return response.json({ error: 'User not found.' }, 404)
 
+    const actor = await Auth.user()
+    const actorId = Number((actor as any)?.id ?? 0)
+
     // Self-demotion guard: the currently-authenticated admin cannot
     // remove their OWN admin role. Other admins still can — that's
     // the deliberate escape hatch.
-    if (op === 'remove' && role === 'admin') {
-      const me = await Auth.user()
-      if ((me as any)?.id === targetUserId)
-        return response.json({ error: 'You cannot remove your own admin role.' }, 422)
+    if (op === 'remove' && role === 'admin' && actorId === targetUserId)
+      return response.json({ error: 'You cannot remove your own admin role.' }, 422)
+
+    if (op === 'assign') {
+      await assignRole(targetUserId, role)
+    }
+    else {
+      await removeRole(targetUserId, role)
+      // Revoke MFA-verified admin sessions and pending login codes when
+      // stripping the admin role, so a later re-promotion cannot revive a
+      // pre-demotion token as an admin session without a fresh MFA check.
+      if (role === 'admin') {
+        await db.deleteFrom('admin_sessions').where('user_id', '=', targetUserId).execute().catch(() => {})
+        await db.deleteFrom('admin_login_codes').where('user_id', '=', targetUserId).execute().catch(() => {})
+      }
     }
 
-    if (op === 'assign')
-      await assignRole(targetUserId, role)
-    else
-      await removeRole(targetUserId, role)
+    if (actorId > 0) {
+      await logModeration({
+        actorUserId: actorId,
+        action: op === 'assign' ? 'user.role.assign' : 'user.role.remove',
+        targetType: 'user',
+        targetId: targetUserId,
+        note: `Role: ${role}`,
+      })
+    }
 
     const roles = await getUserRoles(targetUserId)
 

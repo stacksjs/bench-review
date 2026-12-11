@@ -52,12 +52,18 @@
     await adminStore.signOut()
   }
 
+  function redirectToAdminLogin(): void {
+    const cur = useRoute().path
+    if (cur === '/admin/login') return
+    const query = typeof window !== 'undefined' ? window.location.search : ''
+    const next = cur.startsWith('/admin') ? `?next=${encodeURIComponent(`${cur}${query}`)}` : ''
+    navigate(`/admin/login${next}`, true)
+  }
+
   // Hydration check: if we have a session but no admin
   // profile in memory yet, refresh it. If the user is not actually an
-  // admin, bounce to /admin/login. Runs on top-level mount AND
-  // onMount so both hard-reload and SPA nav are covered (see memory
-  // feedback_onmount_fires_on_both — the redundant call is the
-  // documented belt-and-suspenders pattern).
+  // admin, bounce to /admin/login with `?next=` preserved. Runs on
+  // top-level mount AND onMount so both hard-reload and SPA nav are covered.
   let bootstrapped = false
   async function bootstrap(): Promise<void> {
     if (bootstrapped) return
@@ -75,20 +81,23 @@
     // page keeps no token of its own, so nothing else here could tell a valid
     // admin session apart after a hard reload of /admin.
     if (!authStore.isAuthenticated()) {
-      if (useRoute().path !== '/admin/login')
-        navigate('/admin/login', true)
+      redirectToAdminLogin()
       return
     }
 
     const ok = await adminStore.fetchMe()
-    if (!ok && useRoute().path !== '/admin/login')
-      navigate('/admin/login', true)
+    if (!ok)
+      redirectToAdminLogin()
   }
   bootstrap()
   onMount(() => { bootstrap() })
 </script>
 
-<header class="bg-white border-b border-gray-200">
+<header
+  :show="adminStore.isAdmin"
+  style="display:none"
+  class="bg-white border-b border-gray-200"
+>
   <div class="mx-auto px-4 sm:px-6 lg:px-8 max-w-6xl">
     <div class="flex justify-between h-16">
       <div class="flex items-center">

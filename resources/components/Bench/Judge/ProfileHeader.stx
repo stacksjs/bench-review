@@ -156,7 +156,7 @@
     // followsStore.toggle(), which fails unauthenticated — the button appeared
     // to do nothing at all.
     if (!authStore.isAuthenticated()) {
-      navigate(`/login?next=${encodeURIComponent(window.location.pathname)}`, true)
+      navigate(authStore.signInUrl('/login'), true)
       return
     }
     await followsStore.toggle(id)

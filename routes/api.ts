@@ -515,6 +515,12 @@ route.post('/admin/auth/mfa', 'Actions/Admin/Auth/AdminMfaVerifyAction')
   .skipCsrf()
   .middleware('throttle:10,10m')
 
+// Who is signed in to the admin panel (auth + MFA-verified admin session).
+route.get('/admin/me', 'Actions/Admin/Auth/AdminMeAction')
+  .name('bench.admin.auth.me')
+  .middleware('auth')
+  .middleware('admin')
+
 // Admin user management — all auth + admin gated. `admin` middleware
 // resolves the current user via Auth.user() and checks the role itself,
 // so chaining `.middleware('auth').middleware('admin')` covers both

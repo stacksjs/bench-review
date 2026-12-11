@@ -11,17 +11,18 @@
   // HTML, so it is the title crawlers and first paint get; this one updates the
   // tab on SPA navigation, because the router swaps only <main> and never
   // re-renders the layout's head. Two phases, not a duplicate -- deleting
-  // either loses one of them. These had drifted ("Register" vs "Create your
-  // account"), so the tab title changed under the visitor a moment after the
-  // page settled.
+  // either loses one of them.
   useHead({ title: 'Register - Bench Review' })
 
   const auth = useStore('auth')
+  void auth.requireGuest()
+
   const toast = useStore('toast')
   const name = state<string>('')
   const email = state<string>('')
   const password = state<string>('')
   const confirmPwd = state<string>('')
+  const showPassword = state<boolean>(false)
   const loading = state<boolean>(false)
   const submitError = state<string>('')
   const passwordError = state<boolean>(false)
@@ -37,15 +38,13 @@
   const passwordField = state<HTMLElement | null>(null)
 
   async function submit(): Promise<void> {
+    if (loading()) return
     loading.set(true)
     submitError.set('')
     passwordError.set(false)
     confirmError.set(false)
     termsError.set(false)
 
-    // Quick client-side check before round-tripping. The server enforces
-    // the full rule (min length, uppercase, lowercase, numbers) — these
-    // two checks just save users a network trip on obvious typos.
     if (password() !== confirmPwd()) {
       submitError.set('Passwords do not match.')
       passwordError.set(true)
@@ -74,8 +73,8 @@
     }
 
     const result = await auth.signUp({
-      name: name(),
-      email: email(),
+      name: name().trim(),
+      email: email().trim(),
       password: password(),
       password_confirmation: confirmPwd(),
       terms_accepted: acceptedTerms(),
@@ -90,10 +89,10 @@
   }
 </script>
 
-<div class="min-h-screen">
-  <div class="mt-10 sm:mx-auto sm:max-w-[480px] sm:w-full">
-    <div class="px-6 py-12 sm:px-12 bg-white sm:rounded-lg shadow">
-      <h1 class="mb-6 font-bold text-2xl text-center text-gray-900">Create your account</h1>
+<div class="py-6 sm:py-12">
+  <div class="sm:mx-auto sm:max-w-[480px] sm:w-full">
+    <div class="px-6 py-10 sm:px-12 bg-white border border-gray-200/80 sm:rounded-xl shadow-sm">
+      <h1 class="mb-6 font-bold text-2xl text-center text-gray-900 tracking-tight">Create your account</h1>
 
       <form @submit.prevent="submit()" class="space-y-6">
         <div>
@@ -107,7 +106,7 @@
               autocomplete="name"
               required
               x-disabled="loading"
-              class="block px-3 py-2 w-full text-base text-gray-900 sm:text-sm/6 placeholder:text-gray-400 bg-white border border-gray-400 rounded-md focus:border-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-600 shadow-sm disabled:opacity-50"
+              class="block px-3 py-2 w-full text-base text-gray-900 sm:text-sm/6 placeholder:text-gray-400 bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm disabled:opacity-50"
             >
           </div>
         </div>
@@ -123,17 +122,18 @@
               autocomplete="email"
               required
               x-disabled="loading"
-              class="block px-3 py-2 w-full text-base text-gray-900 sm:text-sm/6 placeholder:text-gray-400 bg-white border border-gray-400 rounded-md focus:border-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-600 shadow-sm disabled:opacity-50"
+              class="block px-3 py-2 w-full text-base text-gray-900 sm:text-sm/6 placeholder:text-gray-400 bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm disabled:opacity-50"
             >
           </div>
         </div>
 
         <div>
           <label for="password" class="block font-medium text-gray-900 text-sm/6">Password</label>
-          <div class="mt-2">
+          <div class="relative mt-2">
             <input
               x-model="password"
               type="password"
+              x-type="showPassword() ? 'text' : 'password'"
               name="password"
               id="password"
               ref="passwordField"
@@ -141,11 +141,18 @@
               required
               x-disabled="loading"
               @focus="passwordError.set(false)"
-              x-class="passwordError() ? 'border-red-500 ring-1 ring-red-300' : 'border-gray-400'"
-              class="block px-3 py-2 w-full text-base text-gray-900 sm:text-sm/6 placeholder:text-gray-400 bg-white border rounded-md focus:border-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-600 shadow-sm disabled:opacity-50"
+              x-class="passwordError() ? 'border-red-500 ring-1 ring-red-300' : 'border-gray-300'"
+              class="block pl-3 pr-16 py-2 w-full text-base text-gray-900 sm:text-sm/6 placeholder:text-gray-400 bg-white border rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm disabled:opacity-50"
             >
+            <button
+              type="button"
+              @click="showPassword.set(!showPassword())"
+              aria-pressed="false"
+              x-aria-pressed="showPassword() ? 'true' : 'false'"
+              class="flex absolute inset-y-0 right-0 items-center px-3 font-medium text-gray-500 text-xs hover:text-gray-800 rounded-r-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-[-2px]"
+            >{{ showPassword() ? 'Hide' : 'Show' }}</button>
           </div>
-          <p class="mt-1 text-gray-500 text-xs">At least 8 characters with upper, lower, and a number.</p>
+          <p class="mt-1 text-gray-500 text-xs">At least 8 characters.</p>
         </div>
 
         <div>
@@ -153,26 +160,22 @@
           <div class="mt-2">
             <input
               type="password"
+              x-type="showPassword() ? 'text' : 'password'"
               x-model="confirmPwd"
               name="password_confirmation"
               id="password_confirmation"
-              autocomplete="off"
+              autocomplete="new-password"
               required
               x-disabled="loading"
               @focus="confirmError.set(false)"
-              x-class="confirmError() ? 'border-red-500 ring-1 ring-red-300' : 'border-gray-400'"
-              style="-webkit-text-security: disc; text-security: disc;"
-              class="block px-3 py-2 w-full text-base text-gray-900 sm:text-sm/6 placeholder:text-gray-400 bg-white border rounded-md focus:border-gray-600 focus:outline-none focus:ring-2 focus:ring-gray-600 shadow-sm disabled:opacity-50"
+              x-class="confirmError() ? 'border-red-500 ring-1 ring-red-300' : 'border-gray-300'"
+              class="block px-3 py-2 w-full text-base text-gray-900 sm:text-sm/6 placeholder:text-gray-400 bg-white border rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm disabled:opacity-50"
             >
           </div>
         </div>
 
-        {{-- Explicit assent (bench-review#54). The site previously relied on
-            browsewrap — terms.stx asserting that use implies agreement — which
-            courts routinely decline to enforce, and the clauses that matter
-            here are the content licence, the content standards and the
-            liability cap. Both links open in a new tab so reading them does
-            not discard a half-filled form. --}}
+        {{-- Explicit assent (bench-review#54). Both links open in a new tab
+            so reading them does not discard a half-filled form. --}}
         <div class="flex gap-x-3 items-start">
           <input
             id="terms-accepted"
@@ -201,22 +204,21 @@
 
         {{-- Turnstile mount point. Empty in the source on purpose: build.ts
             adds the `cf-turnstile` class, the data-sitekey and the loader
-            script, and only when TURNSTILE_SITE_KEY is set — so no key is
-            ever committed, and a build without one simply ships a form with
-            no widget (which the server then does not require, since the
-            secret is unset there too). See app/Helpers/turnstile.ts. --}}
+            script, and only when TURNSTILE_SITE_KEY is set. --}}
         <div data-turnstile-slot class="flex justify-center cf-turnstile"></div>
 
         <div
           role="alert"
           aria-live="polite"
+          :show="submitError"
+          style="display:none"
           class="px-4 py-3 text-red-800 text-sm bg-red-50 border border-red-200 rounded-md"
-          x-class="submitError() ? '' : 'hidden'">{{ submitError() }}</div>
+        >{{ submitError() }}</div>
 
         <button
           type="submit"
           x-disabled="loading"
-          class="inline-flex items-center justify-center px-3 py-1.5 w-full font-semibold text-sm/6 text-white bg-blue-600 hover:bg-blue-700 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+          class="inline-flex items-center justify-center px-3 py-2 w-full font-semibold text-sm/6 text-white bg-blue-600 hover:bg-blue-700 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition active:scale-[0.98]"
         >
           <svg
             :if="loading()"
@@ -241,9 +243,9 @@
       </form>
     </div>
 
-    <p class="mt-10 text-center text-gray-500 text-sm/6">
+    <p class="mt-8 text-center text-gray-500 text-sm/6">
       Already have an account?
-      <StxLink to="/login" class="font-semibold text-gray-600 hover:text-gray-500">Sign in</StxLink>
+      <StxLink to="/login" x-to="auth.signInUrl('/login')" class="font-semibold text-blue-600 hover:text-blue-700 transition-colors">Sign in</StxLink>
     </p>
   </div>
 </div>

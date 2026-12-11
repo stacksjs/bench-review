@@ -39,8 +39,8 @@ export default new Action({
       message: 'Email must be a valid email address.',
     },
     password: {
-      rule: schema.string().min(6).max(255),
-      message: 'Password must be between 6 and 255 characters.',
+      rule: schema.string().min(1).max(255),
+      message: 'Password is required.',
     },
   },
 

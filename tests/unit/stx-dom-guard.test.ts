@@ -36,9 +36,6 @@ const STORE_ALLOWANCES: Record<string, string[]> = {
     // A full page load to /login when the router is not on the page.
     'location.assign',
   ],
-  // Signing out of the admin loads /admin/login over the /login that the auth
-  // store's logout has just navigated to.
-  'resources/stores/admin.ts': ['location.assign'],
 }
 
 interface Script { file: string, source: string, allow: string[] }

@@ -430,6 +430,7 @@
   // wins over server for content specifically since that's the
   // editor's authoritative cache.
   async function hydrateFromServerDraft(): Promise<void> {
+    if (await authStore.sessionChecked() !== 'signed-in') return
     const res = await reviewsStore.fetchDraft()
     if (!res.ok || !res.draft) return
     const d: any = res.draft
@@ -502,6 +503,7 @@
 </script>
 <div class="min-h-screen">
   <div>
+  @include('Bench/EmailVerifyBanner')
 
   {{-- Post-submit success panel. Replaces the entire form when the
       submission lands so the user gets clear confirmation. We never

@@ -319,8 +319,13 @@
       </div>
       {{-- Soft sign-in nudge + error banner for the Helpful button.
           x-class hidden toggle (not :if) so the binding stays subscribed. --}}
-      <div role="status" class="mt-3 px-3 py-2 text-blue-800 text-sm bg-blue-50 border border-blue-200 rounded-md" x-class="likeAuthPrompt() ? '' : 'hidden'">
-        <StxLink to="/login" class="font-semibold underline underline-offset-2">Sign in</StxLink>
+      <div
+        role="status"
+        :show="likeAuthPrompt"
+        style="display:none"
+        class="mt-3 px-3 py-2 text-blue-800 text-sm bg-blue-50 border border-blue-200 rounded-md"
+      >
+        <StxLink to="/login" x-to="authStore.signInUrl('/login')" class="font-semibold underline underline-offset-2">Sign in</StxLink>
         to mark reviews as helpful.
       </div>
       <div role="alert" class="mt-3 px-3 py-2 text-red-800 text-sm bg-red-50 border border-red-200 rounded-md" x-class="likeError() ? '' : 'hidden'">{{ likeError() }}</div>

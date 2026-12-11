@@ -141,19 +141,23 @@ defineStore('admin', () => {
         loginError.set('The server did not start a session. Sign in again.')
         return 'failed'
       }
+      const authStore = useStore('auth')
       // The server set the HttpOnly session cookie on this response, and that
       // cookie is the whole session. The user goes onto the auth store so the
       // topbar reflects the admin's identity, and the store's copy ends when
       // the session does.
-      useStore('auth').persistAuth(data.user as any, data.expires_in)
+      authStore.persistAuth(data.user as any, data.expires_in)
       mfaChallenge.set('')
       mfaSentTo.set('')
-      // Eager fetch of the role-hydrated profile so `isAdmin` resolves
-      // synchronously after this call. Without this the admin store's
-      // `currentUser` would stay null until the next /admin/users call
-      // populates it, and the redirect logic would bounce the admin
-      // off the page they just successfully signed into.
-      await fetchMe()
+      // Verify the freshly-minted admin session and hydrate roles on both the
+      // admin store and the public auth store (so BenchHeader's Admin link
+      // flips immediately without waiting for a reload).
+      const verified = await fetchMe()
+      if (!verified) {
+        loginError.set('Your admin session could not be verified. Please sign in again.')
+        return 'failed'
+      }
+      await authStore.syncSession()
       return 'ok'
     }
     catch (err) {
@@ -173,30 +177,21 @@ defineStore('admin', () => {
   }
 
   /**
-   * Refresh the admin profile by hitting `/api/admin/users?q=<own-email>&perPage=1`.
-   * The dedicated `/me`-style admin endpoint would be cleaner; this
-   * piggybacks on the existing index so we don't ship another action
-   * for the single use case of "who am I and what are my roles."
+   * Resolve the signed-in admin profile + roles via `GET /api/admin/me`
+   * (behind both `auth` and `admin` middleware).
    *
-   * Returns true if the call landed and we're confirmed admin, false
-   * otherwise. Callers that need the binding to act on a known-good
-   * state should await this before reading `isAdmin`.
+   * Returns true if the session is a verified admin session, false otherwise.
    */
   async function fetchMe(): Promise<boolean> {
     const authStore = useStore('auth')
-    const cached = authStore.getUser?.()
-    if (!cached?.email) {
-      currentUser.set(null)
-      return false
-    }
     try {
-      const res = await authStore.authFetch(`/api/admin/users?q=${encodeURIComponent(cached.email)}&perPage=5`)
+      const res = await authStore.authFetch('/api/admin/me')
       if (!res.ok) {
         currentUser.set(null)
         return false
       }
-      const data = await res.json() as { users: AdminUser[] }
-      const mine = data.users.find(u => u.email === cached.email) || null
+      const data = await res.json() as { user?: AdminUser | null }
+      const mine = data?.user ?? null
       currentUser.set(mine)
       return !!mine && mine.roles.some(r => r.name === 'admin')
     }
@@ -206,13 +201,29 @@ defineStore('admin', () => {
     }
   }
 
+  /** Where to land after admin sign-in (only same-origin `/admin*` paths, never `/admin/login`). */
+  function afterAdminSignInPath(): string {
+    const fallback = '/admin'
+    if (typeof window === 'undefined')
+      return fallback
+    const next = new URLSearchParams(window.location.search).get('next') ?? ''
+    if (!next.startsWith('/admin'))
+      return fallback
+    let target: URL
+    try {
+      target = new URL(next, window.location.origin)
+    }
+    catch {
+      return fallback
+    }
+    if (target.origin !== window.location.origin || /^\/admin\/login\/?$/.test(target.pathname))
+      return fallback
+    return `${target.pathname}${target.search}${target.hash}`
+  }
+
   async function signOut(): Promise<void> {
     currentUser.set(null)
-    await useStore('auth').logout()
-    // useStore('auth').logout() already routes to /login. The admin
-    // shell wants /admin/login instead — override after the fact.
-    if (typeof window !== 'undefined')
-      window.location.assign('/admin/login')
+    await useStore('auth').logout('/admin/login')
   }
 
   function reset(): void {
@@ -233,6 +244,7 @@ defineStore('admin', () => {
     mfaChallenge,
     mfaSentTo,
     fetchMe,
+    afterAdminSignInPath,
     signOut,
     reset,
   }

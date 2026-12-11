@@ -353,7 +353,7 @@
     :show="likeAuthPrompt"
     style="display:none"
   >
-    <StxLink to="/login" class="font-semibold underline underline-offset-2">Sign in</StxLink>
+    <StxLink to="/login" x-to="authStore.signInUrl('/login')" class="font-semibold underline underline-offset-2">Sign in</StxLink>
     to mark reviews as helpful.
   </div>
   <div

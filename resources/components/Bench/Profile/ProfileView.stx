@@ -17,18 +17,19 @@
   const profileStore = useStore('profile')
 
   // Fetch in BOTH top-level (hydration) and onMount (SPA nav) — see
-  // feedback_stx_toplevel_skipped_on_spa_nav. The flag is scoped per
-  // mount so re-entering the page re-fetches.
+  // feedback_stx_toplevel_skipped_on_spa_nav. Wait for sessionChecked()
+  // first so static-build anonymous loads do not fire doomed 401 calls.
   let hasFetched = false
-  function fetchOnce(): void {
+  async function fetchOnce(): Promise<void> {
     if (hasFetched) return
     hasFetched = true
-    profileStore.fetchMyReviews()
+    if (await authStore.sessionChecked() !== 'signed-in') return
+    void profileStore.fetchMyReviews()
     if (judgesStore.judges().length === 0)
-      judgesStore.fetchJudges()
+      void judgesStore.fetchJudges()
   }
-  fetchOnce()
-  onMount(() => fetchOnce())
+  void fetchOnce()
+  onMount(() => { void fetchOnce() })
 
   function formatDate(dateStr: string | null | undefined): string {
     if (!dateStr) return ''
@@ -99,6 +100,7 @@
 
 <div class="min-h-screen bg-gray-50">
   <div class="mx-auto px-4 py-8 max-w-7xl">
+    @include('Bench/EmailVerifyBanner')
     <div class="overflow-hidden bg-[#0b1e3b] rounded-2xl">
       <div class="p-10">
         <div class="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">

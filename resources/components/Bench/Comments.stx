@@ -329,7 +329,7 @@
 
   <div :else class="mt-5 p-5 text-center bg-gray-50 border border-gray-200 rounded-lg">
     <p class="text-gray-600 text-sm">
-      <StxLink to="/login" class="font-semibold text-gray-900 underline-offset-2 hover:underline">Sign in</StxLink>
+      <StxLink to="/login" x-to="authStore.signInUrl('/login')" class="font-semibold text-gray-900 underline-offset-2 hover:underline">Sign in</StxLink>
       to leave a comment.
     </p>
   </div>

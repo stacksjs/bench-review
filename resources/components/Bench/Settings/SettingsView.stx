@@ -51,15 +51,30 @@
   const credTypeError = state<boolean>(false)
   const credStateError = state<boolean>(false)
 
+  let seededProfile = false
+  let seededCredentials = false
   function syncFromAuth(): void {
     const u = authStore.user()
     if (!u) return
-    fullName.set(u.name || '')
-    userEmail.set(u.email || '')
+    if (!seededProfile || (!fullName() && u.name)) {
+      fullName.set(u.name || '')
+      userEmail.set(u.email || '')
+      seededProfile = true
+    }
+    if (!seededCredentials) {
+      if (!credentialType() && u.credential_type)
+        credentialType.set(u.credential_type)
+      if (!credentialState() && u.credential_state)
+        credentialState.set(u.credential_state)
+      if (u.credential_type || u.credential_state)
+        seededCredentials = true
+    }
   }
 
-  // Sync on both hydration and SPA-nav (feedback_stx_toplevel_skipped_on_spa_nav).
+  // Sync reactively when syncSession() hydrates the user (e.g. if the
+  // auth-user cookie was absent on load), plus on mount/SPA-nav.
   syncFromAuth()
+  effect(() => { syncFromAuth() })
   onMount(() => syncFromAuth())
 
   // ── Email notifications (bench-review#57) ───────────────────────
@@ -77,7 +92,11 @@
   // other's spinner. Same per-key shape as the like buttons in ReviewsFeed.
   const emailPrefSaving = state<Record<string, boolean>>({})
 
+  let hasLoadedPrefs = false
   async function loadEmailPrefs(): Promise<void> {
+    if (hasLoadedPrefs) return
+    hasLoadedPrefs = true
+    if (await authStore.sessionChecked() !== 'signed-in') return
     try {
       const res = await authStore.authFetch('/api/me/notification-preferences')
       if (!res.ok) {
@@ -425,6 +444,10 @@
       <h1 class="font-semibold text-2xl text-gray-900">Settings</h1>
       <p class="mt-1 text-gray-500 text-sm">Manage your account, profile, and preferences.</p>
     </header>
+
+    <div class="mt-6">
+      @include('Bench/EmailVerifyBanner')
+    </div>
 
     <section class="overflow-hidden mt-8 bg-white border border-gray-200 rounded-2xl shadow-sm">
       <div class="px-6 py-5 sm:px-8 border-b border-gray-100">

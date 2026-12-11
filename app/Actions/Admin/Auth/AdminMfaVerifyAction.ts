@@ -32,6 +32,12 @@ import { withSessionCookie } from '../../../Support/sessionCookie'
  * JSON token while the public login installed an HttpOnly cookie, so an admin
  * session only ever lived in one tab's memory and did not survive a reload.
  */
+/**
+ * Admin sessions are capped at 8 hours with no refresh token: the panel can
+ * unmask anonymous reviewers, so an idle admin cookie should not live 30 days.
+ */
+export const ADMIN_SESSION_TTL_MINUTES = 8 * 60
+
 export default new Action({
   name: 'Admin MFA Verify',
   description: 'Exchange an admin login challenge plus emailed code for a session',
@@ -78,7 +84,11 @@ export default new Action({
     if (suspension?.banned_at)
       return response.json({ error: 'This account has been suspended. Contact support if you believe this is a mistake.' }, 403)
 
-    const result = await Auth.loginUsingId(verdict.userId, { name: ADMIN_SESSION_TOKEN_NAME })
+    const result = await Auth.loginUsingId(verdict.userId, {
+      name: ADMIN_SESSION_TOKEN_NAME,
+      expiresInMinutes: ADMIN_SESSION_TTL_MINUTES,
+      withRefreshToken: false,
+    })
     if (!result)
       return response.json({ error: 'Could not start a session. Sign in again.' }, 401)
 
@@ -120,7 +130,7 @@ export default new Action({
         email: result.user?.email,
         name: result.user?.name,
       },
-    }, String(result.token))
+    }, String(result.token), 200, result.expiresIn)
   },
 })
 

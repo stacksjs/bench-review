@@ -492,8 +492,8 @@
     </div>
     <div class="hidden lg:flex gap-x-4 items-center lg:flex-1 lg:justify-end">
       <div :if="!isAuthenticated()" class="flex gap-x-4 items-center">
-        <StxLink to="/login" class="font-semibold text-gray-700 text-sm/6 hover:text-blue-700 transition-colors">Log in</StxLink>
-        <StxLink to="/register" class="inline-flex items-center px-3.5 py-2 font-semibold text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-blue-600/25 shadow-sm transition active:scale-[0.98]">Sign up</StxLink>
+        <StxLink to="/login" x-to="auth.signInUrl('/login')" class="font-semibold text-gray-700 text-sm/6 hover:text-blue-700 transition-colors">Log in</StxLink>
+        <StxLink to="/register" x-to="auth.signInUrl('/register')" class="inline-flex items-center px-3.5 py-2 font-semibold text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-blue-600/25 shadow-sm transition active:scale-[0.98]">Sign up</StxLink>
       </div>
       <div :else class="flex gap-x-4 items-center">
         {{-- Admin shortcut. Visible only to users whose `roles` array
@@ -892,8 +892,18 @@
           </div>
 
           <div :show="!isAuthenticated()" class="py-6">
-            <StxLink to="/register" class="block -mx-3 mb-2 px-3 py-2.5 font-semibold text-base/7 text-center text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-blue-600/25 shadow-sm transition active:scale-[0.98]">Sign up</StxLink>
-            <StxLink to="/login" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">Log in</StxLink>
+            <StxLink
+              to="/register"
+              x-to="auth.signInUrl('/register')"
+              @click="closeMobileMenu()"
+              class="block -mx-3 mb-2 px-3 py-2.5 font-semibold text-base/7 text-center text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-blue-600/25 shadow-sm transition active:scale-[0.98]"
+            >Sign up</StxLink>
+            <StxLink
+              to="/login"
+              x-to="auth.signInUrl('/login')"
+              @click="closeMobileMenu()"
+              class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg"
+            >Log in</StxLink>
           </div>
         </div>
       </div>

@@ -134,7 +134,17 @@ describe('who is signed in', () => {
 
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({
-      user: { id: ADMIN_ID, email: PEOPLE[ADMIN_ID].email, name: PEOPLE[ADMIN_ID].name, avatar: null, roles: ['admin'] },
+      user: {
+        id: ADMIN_ID,
+        email: PEOPLE[ADMIN_ID].email,
+        name: PEOPLE[ADMIN_ID].name,
+        avatar: null,
+        created_at: expect.any(String),
+        email_verified: false,
+        credential_type: null,
+        credential_state: null,
+        roles: ['admin'],
+      },
     })
     expect(res.headers.get('set-cookie')).toBeNull()
     // The answer depends on the visitor's cookie, so it must never be cached.
@@ -145,7 +155,17 @@ describe('who is signed in', () => {
     const res = await askSession({ authorization: `Bearer ${TOKEN}` })
 
     expect(await res.json()).toEqual({
-      user: { id: USER_ID, email: PEOPLE[USER_ID].email, name: PEOPLE[USER_ID].name, avatar: null, roles: [] },
+      user: {
+        id: USER_ID,
+        email: PEOPLE[USER_ID].email,
+        name: PEOPLE[USER_ID].name,
+        avatar: null,
+        created_at: expect.any(String),
+        email_verified: false,
+        credential_type: null,
+        credential_state: null,
+        roles: [],
+      },
     })
   })
 

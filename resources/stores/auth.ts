@@ -239,13 +239,14 @@ function readCookie(name: string): string {
 const AUTH_EXEMPT_PATHS = [
   '/api/auth/login',
   '/api/auth/register',
-  '/api/auth/forgot-password',
-  '/api/auth/reset-password',
-  // Admin login is its own credential-verification surface — a 401
-  // here means "wrong creds for an admin account," not "session
-  // expired." Treat it like the normal /auth/login above so the
-  // inline form-error UX isn't short-circuited by a redirect.
+  '/api/auth/password/forgot',
+  '/api/auth/password/reset',
+  // Admin login & MFA are their own credential-verification surfaces — a 401
+  // here means "wrong creds or code," not "session expired." Treat them like
+  // the normal /auth/login above so inline form-error UX isn't short-circuited
+  // by a redirect.
   '/api/admin/auth/login',
+  '/api/admin/auth/mfa',
 ]
 
 // One-shot guard so a burst of parallel 401s after a long idle
@@ -267,12 +268,18 @@ function signOutAndRedirect(): void {
     // then redirected to the homepage instead of resuming admin work.
     const onAdmin = typeof window.location !== 'undefined'
       && window.location.pathname.startsWith('/admin')
-    const target = onAdmin ? '/admin/login?expired=1' : '/login?expired=1'
-    // Already on that sign-in page: stay. Every page load checks the session
-    // now, so if the user cookie above ever failed to clear, sending the page
-    // to itself again would only go round in a loop.
-    if (window.location.pathname === target.split('?')[0])
+    const base = onAdmin ? '/admin/login' : '/login'
+    // Already on that sign-in page: stay. Reset the one-shot guard so a later
+    // session can still expire cleanly.
+    if (window.location.pathname === base) {
+      signingOut = false
       return
+    }
+    const here = `${window.location.pathname}${window.location.search}`
+    const skipNext = /^\/(?:login|register|admin\/login)\/?$/.test(window.location.pathname)
+    const target = skipNext
+      ? `${base}?expired=1`
+      : `${base}?expired=1&next=${encodeURIComponent(here)}`
     if (typeof (globalThis as any).navigate === 'function')
       (globalThis as any).navigate(target, true)
     else
@@ -441,6 +448,15 @@ defineStore('auth', () => {
           || (res.status === 401 ? 'Incorrect email or password' : 'Login failed')
         return { ok: false, error: msg }
       }
+      if ((data as any).requires_two_factor) {
+        return {
+          ok: false,
+          error: 'Two-factor authentication is enabled on this account and is not yet supported on web sign-in.',
+        }
+      }
+      if (!data.user) {
+        return { ok: false, error: 'The server did not start a session. Please try again.' }
+      }
       persistAuth(data.user, data.expires_in)
       // The login answer carries no role names, so ask who is signed in now
       // and isAdmin flips before the next page. A session check never throws;
@@ -504,7 +520,12 @@ defineStore('auth', () => {
         resetTurnstile()
         return { ok: false, error: msg }
       }
+      if (!data.user) {
+        resetTurnstile()
+        return { ok: false, error: 'The server did not start a session. Please try again.' }
+      }
       persistAuth(data.user, data.expires_in)
+      await checkSession()
       return { ok: true, user: data.user }
     }
     catch (err) {
@@ -582,6 +603,39 @@ defineStore('auth', () => {
     return found
   }
 
+  /**
+   * Inverse of `requireSignIn`: keeps already-signed-in visitors off guest-only
+   * pages (`/login`, `/register`) in static builds, where `middleware/guest.ts`
+   * cannot see a request at build time.
+   */
+  async function requireGuest(): Promise<SessionCheck> {
+    const found = await sessionChecked()
+    if (found === 'signed-in' && typeof window !== 'undefined')
+      navigate(afterSignInPath(), true)
+    return found
+  }
+
+  /**
+   * Build a `/login` or `/register` link that preserves `?next=`.
+   * - On `/login` or `/register`, forwards any existing `?next=` param.
+   * - Elsewhere (except `/admin/login`), sets `next` to the current path+query.
+   */
+  function signInUrl(base = '/login'): string {
+    if (typeof window === 'undefined')
+      return base
+    const path = window.location.pathname
+    if (/^\/(?:login|register)\/?$/.test(path)) {
+      const existing = new URLSearchParams(window.location.search).get('next')
+      return existing ? `${base}?next=${encodeURIComponent(existing)}` : base
+    }
+    if (/^\/admin\/login\/?$/.test(path))
+      return base
+    const here = `${path}${window.location.search}`
+    if (here === '/' || here === '')
+      return base
+    return `${base}?next=${encodeURIComponent(here)}`
+  }
+
   /** Where to go once signed in or signed up. See signInDestination. */
   function afterSignInPath(): string {
     if (typeof window === 'undefined')
@@ -644,7 +698,11 @@ defineStore('auth', () => {
     if (epoch !== sessionEpoch || !answer || typeof answer !== 'object' || !('user' in answer))
       return 'unknown'
 
-    const found = (answer as { user: UserProfile | null }).user
+    const found = (answer as { user: UserProfile | null, expires_at?: number }).user
+    const rawExpiresAt = (answer as { expires_at?: unknown }).expires_at
+    const serverEndsAt = typeof rawExpiresAt === 'number' && Number.isFinite(rawExpiresAt) && rawExpiresAt > Date.now()
+      ? rawExpiresAt
+      : undefined
     if (found) {
       const current = user()
       // Merge into a copy of the same person only. A copy of someone else
@@ -655,10 +713,9 @@ defineStore('auth', () => {
         clearUserScopedStores()
       const next: UserProfile = current && current.id === found.id ? { ...current, ...found } : found
       user.set(next)
-      // Keeps the end the cookie records. A tab that signed in since wrote
-      // the cookie with its own session's end, and that session is the one
-      // the server just answered for, as the browser shares both cookies.
-      setUserCookie(next, readUserCookie()?.endsAt)
+      // Prefer the server's exact token expiry when available so rebuilding a
+      // missing `auth-user` cookie on a 1-day session never inflates it to 30 days.
+      setUserCookie(next, serverEndsAt ?? readUserCookie()?.endsAt)
       return 'signed-in'
     }
 
@@ -899,6 +956,8 @@ defineStore('auth', () => {
     syncSessionOnVisible,
     sessionChecked,
     requireSignIn,
+    requireGuest,
+    signInUrl,
     afterSignInPath,
     authFetch,
     // Exposed for the admin store: admin login POSTs to its own endpoint,

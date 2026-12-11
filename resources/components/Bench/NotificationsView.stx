@@ -6,9 +6,10 @@
   // a "Mark all read" affordance. Same store backs both surfaces, so
   // marking-read here propagates the badge count instantly.
   const store = useStore('notifications')
+  const authStore = useStore('auth')
 
   let hasFetched = false
-  function bootstrap(): void {
+  async function bootstrap(): Promise<void> {
     if (hasFetched) return
     hasFetched = true
     // Read filter from URL so back/forward and bookmarks restore the
@@ -18,10 +19,11 @@
       if (fromUrl === 'unread') store.filter.set('unread')
       else store.filter.set('all')
     }
+    if (await authStore.sessionChecked() !== 'signed-in') return
     void store.fetchNotifications()
   }
-  bootstrap()
-  onMount(() => { bootstrap() })
+  void bootstrap()
+  onMount(() => { void bootstrap() })
 
   function setFilter(next: 'all' | 'unread'): void {
     store.setFilter(next)
