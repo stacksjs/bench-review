@@ -28,6 +28,7 @@ describe('page gates', () => {
   test('the pages behind sign-in are gated, and the sign-in pages are for guests', async () => {
     const { auth, guest } = await pageGates(projectRoot)
     expect(auth.map(page => page.url)).toEqual(expect.arrayContaining([
+      '/article/1/edit',
       '/judges/review',
       '/judges/review/1',
       '/my-reviews',

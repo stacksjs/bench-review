@@ -15,5 +15,13 @@ export async function getStaticPaths() {
 @section('title', 'Edit Review - Bench Review')
 
 @section('content')
+<script server>
+  definePageMeta({ middleware: ['auth'] })
+</script>
+<script client>
+  // Production serves this page from the static build, which cannot check
+  // the session: see requireSignIn in resources/stores/auth.ts.
+  useStore('auth').requireSignIn()
+</script>
   @include('Bench/ArticleEdit')
 @endsection

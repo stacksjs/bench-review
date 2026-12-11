@@ -5,6 +5,7 @@ import { request, response } from '@stacksjs/router'
 import { verifyHash } from '@stacksjs/security'
 import { schema } from '@stacksjs/validation'
 import { deleteUserOwnedRows } from '../../Helpers/userCascade'
+import { withClearedSessionCookie } from '../../Support/sessionCookie'
 
 /**
  * DELETE /api/me — the authenticated user permanently deletes their own
@@ -61,6 +62,6 @@ export default new Action({
     // The account row last.
     await db.deleteFrom('users').where('id', '=', id).execute()
 
-    return response.json({ ok: true })
+    return withClearedSessionCookie({ ok: true })
   },
 })

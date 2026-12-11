@@ -21,8 +21,7 @@ import { delivered, failedDelivery, stubMailSend } from '../helpers/mail'
 const ADMIN = 9821
 const ADMIN_EMAIL = 'admin-login-mail@example.test'
 
-const realLogin = (Auth as any).login
-const realRevokeToken = (Auth as any).revokeToken
+const realWithVerifiedCredentials = (Auth as any).withVerifiedCredentials
 const realEnv = (config as any).app.env
 
 let createdRoleId: number | null = null
@@ -70,8 +69,9 @@ beforeAll(() => {
   raw.close()
 
   // The password check is the framework's, and not what this file is about.
-  ;(Auth as any).login = async () => ({ user: { id: ADMIN, email: ADMIN_EMAIL }, token: 'admin-login-mail-test-token' })
-  ;(Auth as any).revokeToken = async () => {}
+  ;(Auth as any).withVerifiedCredentials = async (_creds: unknown, issue: (user: any) => Promise<any>) => {
+    return await issue({ id: ADMIN, email: ADMIN_EMAIL })
+  }
 })
 
 afterEach(() => {
@@ -81,8 +81,7 @@ afterEach(() => {
 })
 
 afterAll(() => {
-  ;(Auth as any).login = realLogin
-  ;(Auth as any).revokeToken = realRevokeToken
+  ;(Auth as any).withVerifiedCredentials = realWithVerifiedCredentials
 
   const raw = openTestDatabase()
   raw.run('DELETE FROM admin_login_codes WHERE user_id = ?', [ADMIN])
@@ -132,5 +131,27 @@ describe('the admin sign-in code email', () => {
       console.warn = realWarn
     }
     expect(warned.some(line => /DEV ONLY .* login code for admin-login-mail@example\.test is \d{6}$/.test(line))).toBe(true)
+  })
+
+  test('suspended admin: 403 and no login code emailed', async () => {
+    const mail = stubMailSend(delivered)
+    restoreMail = mail.restore
+    ;(config as any).app.env = 'production'
+
+    const raw = openTestDatabase()
+    raw.run('UPDATE users SET banned_at = datetime(\'now\') WHERE id = ?', [ADMIN])
+    raw.close()
+
+    try {
+      const { status, body } = await signIn()
+      expect(status).toBe(403)
+      expect(body.error).toContain('suspended')
+      expect(mail.sent).toHaveLength(0)
+    }
+    finally {
+      const reset = openTestDatabase()
+      reset.run('UPDATE users SET banned_at = NULL WHERE id = ?', [ADMIN])
+      reset.close()
+    }
   })
 })

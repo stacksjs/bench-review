@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { Auth, revokeAllTokens } from '@stacksjs/auth'
 import { response } from '@stacksjs/router'
+import { withClearedSessionCookie } from '../../Support/sessionCookie'
 
 /**
  * POST /api/me/logout-all — revoke every session for the current user,
@@ -12,6 +13,9 @@ import { response } from '@stacksjs/router'
  * their account is compromised: after this call, every previously issued
  * access and refresh token — on every device — stops working, so the
  * client must log in again.
+ *
+ * Returns `withClearedSessionCookie` so the browser drops the HttpOnly
+ * `auth-token` cookie immediately rather than carrying a revoked credential.
  */
 export default new Action({
   name: 'Logout Everywhere',
@@ -26,6 +30,6 @@ export default new Action({
 
     await revokeAllTokens(Number(userId))
 
-    return response.json({ ok: true })
+    return withClearedSessionCookie({ ok: true })
   },
 })

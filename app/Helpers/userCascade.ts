@@ -32,6 +32,8 @@ export const USER_OWNED_TABLES: readonly string[] = [
   'notification_preferences',
   'email_verifications',
   'webauthn_challenges',
+  'admin_login_codes',
+  'admin_sessions',
   'activities',
   'oauth_access_tokens',
   'user_roles',

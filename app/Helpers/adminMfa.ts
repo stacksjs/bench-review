@@ -33,6 +33,7 @@
 import { randomBytes, randomInt } from 'node:crypto'
 import { config } from '@stacksjs/config'
 import { db } from '@stacksjs/database'
+import { getDatabaseDialect, mutationCount, sqlHelpers } from '@stacksjs/database/runtime'
 import { makeHash, verifyHash } from '@stacksjs/security'
 
 /** How long a code is good for. Long enough to find the email, short enough that a leaked inbox later is useless. */
@@ -147,22 +148,53 @@ export async function verifyAdminLoginCode(challenge: string, code: string): Pro
     return { ok: false, reason: 'expired' }
 
   const matches = await verifyHash(code, row.code_hash).catch(() => false)
+  const sql = sqlHelpers(getDatabaseDialect())
+  const nowIso = new Date().toISOString()
+
   if (!matches) {
-    // Count the attempt BEFORE returning, so a client that hangs up mid-request
-    // still paid for the guess.
-    await db.updateTable('admin_login_codes')
-      .set({ attempts: Number(row.attempts) + 1, updated_at: new Date().toISOString() } as any)
-      .where('id', '=', row.id)
-      .execute()
+    // Atomically increment attempts so concurrent wrong guesses cannot overwrite
+    // each other and bypass the 5-attempt lockout.
+    const updated = await db.transaction(async (rawTrx: any) => rawTrx.unsafe(`
+      UPDATE admin_login_codes
+      SET attempts = attempts + 1, updated_at = ${sql.param(1)}
+      WHERE id = ${sql.param(2)}
+        AND consumed_at IS NULL
+        AND attempts < ${sql.param(3)}
+    `, [nowIso, row.id, ADMIN_MFA_MAX_ATTEMPTS]))
+
+    if (mutationCount(updated) !== 1) {
+      const latest = await db.selectFrom('admin_login_codes')
+        .select(['consumed_at', 'attempts'])
+        .where('id', '=', row.id)
+        .executeTakeFirst() as { consumed_at: string | null, attempts: number } | undefined
+      if (latest?.consumed_at)
+        return { ok: false, reason: 'used' }
+      if (latest && Number(latest.attempts) >= ADMIN_MFA_MAX_ATTEMPTS)
+        return { ok: false, reason: 'locked' }
+    }
     return { ok: false, reason: 'wrong_code' }
   }
 
-  // Consume on success so a correct code cannot be replayed — e.g. from an
-  // email that is later forwarded, or a browser history entry.
-  await db.updateTable('admin_login_codes')
-    .set({ consumed_at: new Date().toISOString(), updated_at: new Date().toISOString() } as any)
-    .where('id', '=', row.id)
-    .execute()
+  // Consume atomically so two concurrent requests carrying the same valid code
+  // cannot both mint admin sessions, and a challenge locked mid-verify cannot
+  // still be consumed.
+  const claimed = await db.transaction(async (rawTrx: any) => rawTrx.unsafe(`
+    UPDATE admin_login_codes
+    SET consumed_at = ${sql.param(1)}, updated_at = ${sql.param(2)}
+    WHERE id = ${sql.param(3)}
+      AND consumed_at IS NULL
+      AND attempts < ${sql.param(4)}
+  `, [nowIso, nowIso, row.id, ADMIN_MFA_MAX_ATTEMPTS]))
+
+  if (mutationCount(claimed) !== 1) {
+    const latest = await db.selectFrom('admin_login_codes')
+      .select(['consumed_at', 'attempts'])
+      .where('id', '=', row.id)
+      .executeTakeFirst() as { consumed_at: string | null, attempts: number } | undefined
+    if (latest && Number(latest.attempts) >= ADMIN_MFA_MAX_ATTEMPTS)
+      return { ok: false, reason: 'locked' }
+    return { ok: false, reason: 'used' }
+  }
 
   return { ok: true, userId: Number(row.user_id) }
 }

@@ -1,5 +1,6 @@
 import { Action } from '@stacksjs/actions'
 import { Auth, findToken, hasAnyRole } from '@stacksjs/auth'
+import { db } from '@stacksjs/database'
 import { request, response } from '@stacksjs/router'
 import { ADMIN_SESSION_TOKEN_NAME, recordAdminSession, verifyAdminLoginCode } from '../../../Helpers/adminMfa'
 import { logModeration } from '../../../Helpers/auditLog'
@@ -67,6 +68,15 @@ export default new Action({
       const status = verdict.reason === 'wrong_code' ? 401 : 409
       return response.json({ error: message }, status)
     }
+
+    // Re-check suspension before minting a session: an admin suspended during
+    // the 10-minute code window must not receive a token or admin_sessions row.
+    const suspension = await db.selectFrom('users')
+      .select(['banned_at'])
+      .where('id', '=', verdict.userId)
+      .executeTakeFirst() as { banned_at: string | null } | undefined
+    if (suspension?.banned_at)
+      return response.json({ error: 'This account has been suspended. Contact support if you believe this is a mistake.' }, 403)
 
     const result = await Auth.loginUsingId(verdict.userId, { name: ADMIN_SESSION_TOKEN_NAME })
     if (!result)

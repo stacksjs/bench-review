@@ -215,6 +215,13 @@ defineStore('admin', () => {
       window.location.assign('/admin/login')
   }
 
+  function reset(): void {
+    currentUser.set(null)
+    mfaChallenge.set('')
+    mfaSentTo.set('')
+    loginError.set('')
+  }
+
   return {
     currentUser,
     isAdmin,
@@ -227,5 +234,6 @@ defineStore('admin', () => {
     mfaSentTo,
     fetchMe,
     signOut,
+    reset,
   }
 })

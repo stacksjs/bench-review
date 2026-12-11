@@ -412,6 +412,7 @@ route.get('/admin/search-demand', 'Actions/Admin/SearchDemandIndexAction')
 route.patch('/me/password', 'Actions/Me/ChangePasswordAction')
   .name('bench.me.password.change')
   .middleware('auth')
+  .middleware('throttle:5,10m')
   .skipCsrf()
 
 // "Sign out everywhere" — revokes every session for the user, including

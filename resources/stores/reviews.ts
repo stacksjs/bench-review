@@ -591,6 +591,31 @@ defineStore('reviews', () => {
     }
   }
 
+  function stripViewerFlags<T extends JudgeReviewRow>(row: T): T {
+    return { ...row, is_mine: false, liked_by_me: false }
+  }
+
+  /** Clear per-viewer flags (`is_mine`, `liked_by_me`) after logout or account switch. */
+  function resetUserState(): void {
+    const cur = current()
+    if (cur)
+      current.set(stripViewerFlags(cur))
+    if (latest().length > 0)
+      latest.set(latest().map(stripViewerFlags))
+    if (feed().length > 0)
+      feed.set(feed().map(stripViewerFlags))
+    const byJudgeMap = byJudge()
+    const judgeKeys = Object.keys(byJudgeMap)
+    if (judgeKeys.length > 0) {
+      const next: Record<number, JudgeReviewRow[]> = {}
+      for (const k of judgeKeys) {
+        const id = Number(k)
+        next[id] = (byJudgeMap[id] ?? []).map(stripViewerFlags)
+      }
+      byJudge.set(next)
+    }
+  }
+
   return {
     latest,
     byJudge,
@@ -630,5 +655,6 @@ defineStore('reviews', () => {
     clearDraft,
     reviewsForJudge,
     isLoadingJudge,
+    resetUserState,
   }
 })

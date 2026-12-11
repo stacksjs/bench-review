@@ -38,6 +38,9 @@
   const syncPath = (): void => currentPath.set(useRoute().path)
   useEventListener('stx:navigate', syncPath)
   useEventListener('popstate', syncPath)
+  useEventListener('visibilitychange', () => {
+    void authStore.syncSessionOnVisible()
+  })
 
   function isActive(path: string): boolean {
     const cur = currentPath()

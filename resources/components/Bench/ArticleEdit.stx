@@ -49,6 +49,7 @@
   const editError = state<string>('')
   const editSaving = state<boolean>(false)
   const ready = state<boolean>(false)
+  const sessionResolved = state<boolean>(false)
 
   // Per-field validation flags drive the red-border / ring affordance
   // alongside the toast + banner. Reset at the top of saveEdit().
@@ -64,26 +65,30 @@
   const judgeName = derived<string>(() => (reviewsStore.current() as any)?.judge?.name ?? 'Judge')
   const currentStatus = derived<string>(() => reviewsStore.current()?.status ?? '')
 
-  // Bounce non-owners. Runs after fetchById resolves. We can't gate
-  // earlier because the row's user_id only arrives with the fetch.
-  // Anonymous users get punted through login with a `next` param so
-  // they land back here after auth.
+  // Bounce non-owners. Runs after both sessionChecked() and fetchById resolve.
+  // Waiting for sessionResolved avoids two races:
+  //   1. A signed-in author whose `auth-user` cookie was lost would look
+  //      signed-out while syncSession() is still in flight.
+  //   2. A signed-out author of a pending/rejected review gets 404 from
+  //      GET /api/reviews/:id and must go to /login?next=..., not /article/:id.
   function enforceOwnership(): void {
     if (typeof window === 'undefined') return
-    const row = reviewsStore.current()
+    if (!sessionResolved()) return
+
     const me = authStore.user()
-
-    if (reviewsStore.currentNotFound()) {
-      navigate(`/article/${reviewId}`, true)
-      return
-    }
-    if (!row) return
-
     if (!me) {
       const next = encodeURIComponent(`/article/${reviewId}/edit`)
       navigate(`/login?next=${next}`, true)
       return
     }
+
+    if (reviewsStore.currentNotFound()) {
+      navigate(`/article/${reviewId}`, true)
+      return
+    }
+
+    const row = reviewsStore.current()
+    if (!row) return
 
     // Ownership is server-decided: ShowReviewAction sets is_mine for the
     // authenticated author (the raw user_id is no longer sent — a
@@ -118,16 +123,24 @@
     editor.setContent(seed)
   })
 
+  async function initEdit(): Promise<void> {
+    const found = await authStore.sessionChecked()
+    if (found === 'signed-out' || found === 'ended')
+      return
+    sessionResolved.set(true)
+    reviewsStore.fetchById(reviewId)
+  }
+
   onMount(() => {
     if (reviewId <= 0) {
       navigate('/reviews', true)
       return
     }
-    // Kick off the fetch, then run the ownership check as soon as
-    // the store's `current` signal flips. effect() re-runs on every
-    // change to read-tracked signals, so a subsequent SPA nav into
-    // the page (with a stale `current`) also re-validates.
-    reviewsStore.fetchById(reviewId)
+    // Kick off the session check + fetch, then run the ownership check as
+    // soon as sessionResolved and `current` flip. effect() re-runs on every
+    // change to read-tracked signals, so a subsequent SPA nav into the page
+    // (with a stale `current`) also re-validates.
+    void initEdit()
     effect(() => { enforceOwnership() })
   })
 

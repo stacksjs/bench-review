@@ -1,5 +1,5 @@
 import type { NotificationItem, UserProfile } from '~/resources/types'
-import { defineStore, derived, state } from '@stacksjs/stx'
+import { defineStore, derived, state, useStore } from '@stacksjs/stx'
 
 export interface AuthResult {
   ok: boolean
@@ -179,7 +179,40 @@ function clearAuthCookies(): void {
   // refuses. Until then it fails CLOSED: it names a token the server has
   // already rejected, and clearing the user cookie here means
   // isAuthenticated() is false so nothing retries in a loop.
-  document.cookie = `${USER_COOKIE}=; path=/; max-age=0; SameSite=Lax`
+  document.cookie = `${USER_COOKIE}=; path=/; max-age=0; SameSite=Lax${secureAttr()}`
+}
+
+const AUTH_CHANNEL_NAME = 'bench-review-auth'
+let authChannel: BroadcastChannel | null = null
+
+function broadcastAuthEvent(type: 'signed-in' | 'signed-out'): void {
+  try {
+    authChannel?.postMessage({ type })
+  }
+  catch {
+    // Channel unavailable or closed.
+  }
+}
+
+/**
+ * Reset every other store's user-scoped slice when the active account signs
+ * out or switches, so SPA navigation on the same tab never leaks a previous
+ * user's cached reviews, follows, notifications, admin profile, or viewer flags.
+ */
+function clearUserScopedStores(): void {
+  const resets: Array<() => void> = [
+    () => (useStore('profile') as any)?.reset?.(),
+    () => (useStore('follows') as any)?.reset?.(),
+    () => (useStore('admin') as any)?.reset?.(),
+    () => (useStore('reviews') as any)?.resetUserState?.(),
+    () => (useStore('notifications') as any)?.clear?.(),
+  ]
+  for (const run of resets) {
+    try {
+      run()
+    }
+    catch {}
+  }
 }
 
 /** What a session check found. See `syncSession` in the store below. */
@@ -364,6 +397,7 @@ defineStore('auth', () => {
   dropSignedIn = () => {
     user.set(null)
     notifications.set([])
+    clearUserScopedStores()
   }
 
   // Internal: note who just signed in, in state and the user cookie. The
@@ -372,6 +406,7 @@ defineStore('auth', () => {
   // the same whichever way in. `expiresIn` is the answer's `expires_in`, the
   // seconds the session lasts, and the user cookie ends when it does.
   function persistAuth(userData?: UserProfile, expiresIn?: number): void {
+    const previousId = user()?.id
     // A session check started before this sign-in must not undo it.
     sessionEpoch++
     // A new session can end too. The one-shot guard is there to collapse a
@@ -379,8 +414,11 @@ defineStore('auth', () => {
     // in without reloading (the page router keeps the store) needs it re-armed.
     signingOut = false
     if (userData) {
+      if (previousId !== undefined && previousId !== userData.id)
+        clearUserScopedStores()
       user.set(userData)
       setUserCookie(userData, sessionEndFrom(expiresIn))
+      broadcastAuthEvent('signed-in')
     }
   }
 
@@ -475,7 +513,22 @@ defineStore('auth', () => {
     }
   }
 
-  async function logout(): Promise<void> {
+  /**
+   * Clear local client session state, reset user-scoped stores, notify sibling
+   * tabs, and navigate away. Used after endpoints that already revoked tokens
+   * and cleared the HttpOnly cookie server-side (logout, logout-all, delete account).
+   */
+  function finishLocalSignOut(redirectTo = '/login'): void {
+    sessionEpoch++
+    user.set(null)
+    notifications.set([])
+    clearAuthCookies()
+    clearUserScopedStores()
+    broadcastAuthEvent('signed-out')
+    navigate(redirectTo, true)
+  }
+
+  async function logout(redirectTo = '/login'): Promise<void> {
     // A session check still in flight must not sign this tab back in.
     sessionEpoch++
     // Best-effort server-side invalidation. Even if it fails (network
@@ -488,10 +541,22 @@ defineStore('auth', () => {
     }
     catch {}
 
-    user.set(null)
-    notifications.set([])
-    clearAuthCookies()
-    navigate('/login', true)
+    finishLocalSignOut(redirectTo)
+  }
+
+  async function logoutEverywhere(): Promise<{ ok: boolean, error?: string }> {
+    try {
+      const res = await _apiFetch('/api/me/logout-all', { method: 'POST' })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({})) as { error?: string, message?: string }
+        return { ok: false, error: data.error || data.message || 'Could not sign out of all devices.' }
+      }
+      finishLocalSignOut('/login')
+      return { ok: true }
+    }
+    catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Network error' }
+    }
   }
 
   /**
@@ -583,7 +648,11 @@ defineStore('auth', () => {
     if (found) {
       const current = user()
       // Merge into a copy of the same person only. A copy of someone else
-      // (another account signed in from another tab) is replaced outright.
+      // (another account signed in from another tab) is replaced outright and
+      // every user-scoped store is cleared so no stale data leaks across users.
+      const switchedAccount = !!current && current.id !== found.id
+      if (switchedAccount)
+        clearUserScopedStores()
       const next: UserProfile = current && current.id === found.id ? { ...current, ...found } : found
       user.set(next)
       // Keeps the end the cookie records. A tab that signed in since wrote
@@ -606,16 +675,43 @@ defineStore('auth', () => {
 
   // The latest session check, and the sign-in epoch it started in.
   let lastCheck: { epoch: number, found: Promise<SessionCheck> } | undefined
+  let activeCheck: Promise<SessionCheck> | null = null
 
   function checkSession(): Promise<SessionCheck> {
-    lastCheck = { epoch: sessionEpoch, found: syncSession() }
-    return lastCheck.found
+    const found = syncSession().finally(() => {
+      if (activeCheck === found)
+        activeCheck = null
+    })
+    activeCheck = found
+    lastCheck = { epoch: sessionEpoch, found }
+    return found
+  }
+
+  /** Re-sync session when a backgrounded tab returns to view. */
+  function syncSessionOnVisible(): Promise<SessionCheck> {
+    if (typeof document !== 'undefined' && document.hidden)
+      return Promise.resolve('unknown')
+    if (activeCheck)
+      return activeCheck
+    return checkSession()
   }
 
   // Every page load asks once. Code that must not decide "signed out" from
   // the copy alone (AdminShell's guard) waits for an answer first.
-  if (typeof window !== 'undefined')
+  if (typeof window !== 'undefined') {
     checkSession()
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        authChannel = new BroadcastChannel(AUTH_CHANNEL_NAME)
+        authChannel.onmessage = () => {
+          void checkSession()
+        }
+      }
+      catch {
+        authChannel = null
+      }
+    }
+  }
 
   /**
    * Resolves with what the latest session check found. If this tab has signed
@@ -791,6 +887,8 @@ defineStore('auth', () => {
     signIn,
     signUp,
     logout,
+    logoutEverywhere,
+    finishLocalSignOut,
     verifyEmail,
     requestPasswordReset,
     resetPassword,
@@ -798,6 +896,7 @@ defineStore('auth', () => {
     setUser,
     uploadAvatar,
     syncSession,
+    syncSessionOnVisible,
     sessionChecked,
     requireSignIn,
     afterSignInPath,

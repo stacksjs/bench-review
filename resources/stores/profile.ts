@@ -79,6 +79,12 @@ defineStore('profile', () => {
     return n
   })
 
+  function reset(): void {
+    myReviews.set([])
+    loading.set(false)
+    loaded.set(false)
+  }
+
   return {
     myReviews,
     loading,
@@ -88,5 +94,6 @@ defineStore('profile', () => {
     averageRating,
     totalLikes,
     fetchMyReviews,
+    reset,
   }
 })

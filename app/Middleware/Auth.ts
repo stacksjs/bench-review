@@ -3,6 +3,7 @@ import { db } from '@stacksjs/database'
 import { HttpError } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging'
 import { Middleware } from '@stacksjs/router'
+import { assertSameOriginCookieMutation } from '../Support/sameOriginGuard'
 import { sessionTokenOf } from '../Support/sessionCookie'
 
 /**
@@ -52,6 +53,9 @@ export default new Middleware({
     const session = sessionTokenOf(request)
 
     if (session) {
+      if (session.via === 'cookie')
+        assertSameOriginCookieMutation(request)
+
       log.debug(`[middleware:auth] Validating ${session.via} token`)
       const isValid = await Auth.validateToken(session.token)
       if (!isValid)
