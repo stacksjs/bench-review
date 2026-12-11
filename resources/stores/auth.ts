@@ -204,7 +204,17 @@ function clearUserScopedStores(): void {
     () => (useStore('profile') as any)?.reset?.(),
     () => (useStore('follows') as any)?.reset?.(),
     () => (useStore('admin') as any)?.reset?.(),
+    () => (useStore('adminUsers') as any)?.reset?.(),
+    () => (useStore('adminReviews') as any)?.reset?.(),
+    () => (useStore('adminFlags') as any)?.reset?.(),
+    () => (useStore('adminComments') as any)?.reset?.(),
+    () => (useStore('adminCredentials') as any)?.reset?.(),
+    () => (useStore('adminJudges') as any)?.reset?.(),
+    () => (useStore('adminJudgeSubmissions') as any)?.reset?.(),
+    () => (useStore('adminModeration') as any)?.reset?.(),
+    () => (useStore('adminSearchDemand') as any)?.reset?.(),
     () => (useStore('reviews') as any)?.resetUserState?.(),
+    () => (useStore('richtext') as any)?.reset?.(),
     () => (useStore('notifications') as any)?.clear?.(),
   ]
   for (const run of resets) {

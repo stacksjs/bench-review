@@ -176,6 +176,8 @@ defineStore('admin', () => {
     loginError.set('')
   }
 
+  let inFlightVerify: Promise<boolean> | null = null
+
   /**
    * Resolve the signed-in admin profile + roles via `GET /api/admin/me`
    * (behind both `auth` and `admin` middleware).
@@ -198,6 +200,29 @@ defineStore('admin', () => {
     catch {
       currentUser.set(null)
       return false
+    }
+  }
+
+  /**
+   * Single-flight admin session check for child admin views/tables so they
+   * never fire `/api/admin/*` before `AdminShell` verifies MFA admin access.
+   */
+  async function ensureVerified(): Promise<boolean> {
+    if (isAdmin()) return true
+    if (inFlightVerify) return inFlightVerify
+    inFlightVerify = (async () => {
+      const authStore = useStore('auth')
+      if (await authStore.sessionChecked() !== 'signed-in') {
+        currentUser.set(null)
+        return false
+      }
+      return fetchMe()
+    })()
+    try {
+      return await inFlightVerify
+    }
+    finally {
+      inFlightVerify = null
     }
   }
 
@@ -227,6 +252,7 @@ defineStore('admin', () => {
   }
 
   function reset(): void {
+    inFlightVerify = null
     currentUser.set(null)
     mfaChallenge.set('')
     mfaSentTo.set('')
@@ -244,6 +270,7 @@ defineStore('admin', () => {
     mfaChallenge,
     mfaSentTo,
     fetchMe,
+    ensureVerified,
     afterAdminSignInPath,
     signOut,
     reset,

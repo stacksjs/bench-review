@@ -9,16 +9,18 @@
   // that is visibly broken, because the person who filled it in believes
   // they helped.
   const store = useStore('adminJudgeSubmissions')
+  const adminStore = useStore('admin')
   const confirmStore = useStore('confirm')
 
   let hasFetched = false
-  function bootstrap(): void {
+  async function bootstrap(): Promise<void> {
     if (hasFetched) return
     hasFetched = true
-    store.fetchSubmissions()
+    if (!(await adminStore.ensureVerified())) return
+    void store.fetchSubmissions()
   }
-  bootstrap()
-  onMount(() => { bootstrap() })
+  void bootstrap()
+  onMount(() => { void bootstrap() })
 
   async function approve(s: JudgeSubmission): Promise<void> {
     await store.review(s.id, 'approve')
@@ -125,7 +127,12 @@
   const showError = derived<boolean>(() => !!store.actionError())
 </script>
 
-<div class="space-y-4">
+<div>
+<div
+  :show="adminStore.isAdmin"
+  style="display:none"
+  class="space-y-4"
+>
   <div>
     <h1 class="font-bold text-2xl text-gray-900">Judge submissions</h1>
     <p class="mt-1 text-gray-600 text-sm">Judges suggested by the public. Approving creates a bare directory entry from the name — enrich the profile afterwards. Rejecting records a reason on the submission.</p>
@@ -219,4 +226,5 @@
       </li>
     </ul>
   </div>
+</div>
 </div>

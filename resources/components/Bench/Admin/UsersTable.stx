@@ -12,15 +12,16 @@
   // Reset page size for this view (the dashboard set it to 1 for
   // count-only summaries; we want a real list here).
   let hasFetched = false
-  function bootstrap(): void {
+  async function bootstrap(): Promise<void> {
     if (hasFetched) return
     hasFetched = true
+    if (!(await adminStore.ensureVerified())) return
     store.perPage.set(25)
     store.page.set(1)
-    store.fetchUsers()
+    void store.fetchUsers()
   }
-  bootstrap()
-  onMount(() => { bootstrap() })
+  void bootstrap()
+  onMount(() => { void bootstrap() })
 
   // Edit modal state. Keep simple — single row at a time.
   const editingId = state<number>(0)
@@ -119,7 +120,7 @@
   const emptyHint = derived<string>(() => {
     return store.query().trim()
       ? 'Try a different search term or clear the search.'
-      : 'New registrations show up here. The seeded test accounts are a good start (alice@example.com, bob@example.com, carol@example.com).'
+      : 'New registrations will appear here automatically.'
   })
 
   // Pretty-print created_at without leaking timezone surprises.
@@ -131,7 +132,12 @@
   }
 </script>
 
-<div class="space-y-4">
+<div>
+<div
+  :show="adminStore.isAdmin"
+  style="display:none"
+  class="space-y-4"
+>
   <div class="flex items-end justify-between">
     <div>
       <h1 class="font-bold text-2xl text-gray-900">Users</h1>
@@ -322,4 +328,5 @@
       </div>
     </div>
   </div>
+</div>
 </div>

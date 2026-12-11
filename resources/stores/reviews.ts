@@ -592,25 +592,38 @@ defineStore('reviews', () => {
   }
 
   function stripViewerFlags<T extends JudgeReviewRow>(row: T): T {
-    return { ...row, is_mine: false, liked_by_me: false }
+    return {
+      ...row,
+      user_id: null,
+      is_mine: false,
+      liked_by_me: false,
+      can_respond_as_judge: false,
+    } as T
   }
 
-  /** Clear per-viewer flags (`is_mine`, `liked_by_me`) after logout or account switch. */
+  /** Clear per-viewer flags and private/pending cached rows after logout or account switch. */
   function resetUserState(): void {
-    const cur = current()
-    if (cur)
-      current.set(stripViewerFlags(cur))
+    // Drop `current` entirely: it may hold a private pending/rejected review,
+    // `can_respond_as_judge`, or the viewer's own real author identity on an
+    // anonymized review.
+    current.set(null)
+    currentNotFound.set(false)
+    currentError.set('')
     if (latest().length > 0)
-      latest.set(latest().map(stripViewerFlags))
+      latest.set(latest().filter(r => !r.status || r.status === 'published').map(stripViewerFlags))
     if (feed().length > 0)
-      feed.set(feed().map(stripViewerFlags))
+      feed.set(feed().filter(r => !r.status || r.status === 'published').map(stripViewerFlags))
     const byJudgeMap = byJudge()
     const judgeKeys = Object.keys(byJudgeMap)
     if (judgeKeys.length > 0) {
       const next: Record<number, JudgeReviewRow[]> = {}
       for (const k of judgeKeys) {
         const id = Number(k)
-        next[id] = (byJudgeMap[id] ?? []).map(stripViewerFlags)
+        // Drop optimistically inserted pending/rejected rows so a subsequent
+        // viewer on the same SPA session never sees another user's private row.
+        next[id] = (byJudgeMap[id] ?? [])
+          .filter(r => !r.status || r.status === 'published')
+          .map(stripViewerFlags)
       }
       byJudge.set(next)
     }

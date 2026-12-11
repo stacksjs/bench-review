@@ -32,6 +32,7 @@ defineStore('adminComments', () => {
     try {
       const res = await useStore('auth').authFetch(`/api/admin/comments?status=${encodeURIComponent(statusFilter())}`)
       if (!res.ok) {
+        if (res.status === 401 || res.status === 403) comments.set([])
         actionError.set(`Could not load comments (${res.status})`)
         return
       }
@@ -86,5 +87,12 @@ defineStore('adminComments', () => {
     }
   }
 
-  return { comments, loading, actionError, statusFilter, acting, fetchComments, setStatusFilter, setStatus }
+  function reset(): void {
+    comments.set([])
+    loading.set(false)
+    actionError.set('')
+    acting.set({})
+  }
+
+  return { comments, loading, actionError, statusFilter, acting, fetchComments, setStatusFilter, setStatus, reset }
 })

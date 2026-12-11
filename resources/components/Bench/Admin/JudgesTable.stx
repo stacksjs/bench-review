@@ -2,17 +2,19 @@
   import type { AdminJudgeRow, JudgeStatusFilter } from '~/resources/stores/adminJudges'
 
   const store = useStore('adminJudges')
+  const adminStore = useStore('admin')
   const confirmStore = useStore('confirm')
   const toast = useStore('toast')
 
   let hasFetched = false
-  function bootstrap(): void {
+  async function bootstrap(): Promise<void> {
     if (hasFetched) return
     hasFetched = true
-    store.fetchJudges()
+    if (!(await adminStore.ensureVerified())) return
+    void store.fetchJudges()
   }
-  bootstrap()
-  onMount(() => { bootstrap() })
+  void bootstrap()
+  onMount(() => { void bootstrap() })
 
   const TABS: Array<{ key: JudgeStatusFilter, label: string }> = [
     { key: 'all', label: 'All' },
@@ -138,7 +140,12 @@
   })))
 </script>
 
-<div class="space-y-4">
+<div>
+<div
+  :show="adminStore.isAdmin"
+  style="display:none"
+  class="space-y-4"
+>
   <div class="flex flex-wrap gap-3 items-end justify-between">
     <div>
       <h1 class="font-bold text-2xl text-gray-900">Judges</h1>
@@ -380,4 +387,5 @@
       >Next</button>
     </div>
   </div>
+</div>
 </div>

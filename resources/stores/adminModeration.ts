@@ -25,6 +25,11 @@ defineStore('adminModeration', () => {
     loading.set(true)
     try {
       const res = await useStore('auth').authFetch('/api/admin/moderation-log')
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 403) logs.set([])
+        error.set(`Could not load the audit log (${res.status})`)
+        return
+      }
       const data = await res.json().catch(() => ({})) as { logs?: ModerationEntry[] }
       logs.set(Array.isArray(data.logs) ? data.logs : [])
       error.set('')
@@ -37,5 +42,11 @@ defineStore('adminModeration', () => {
     }
   }
 
-  return { logs, loading, error, fetchLogs }
+  function reset(): void {
+    logs.set([])
+    loading.set(false)
+    error.set('')
+  }
+
+  return { logs, loading, error, fetchLogs, reset }
 })

@@ -9,16 +9,18 @@
   // contested decision can still be looked at, and a moderator who gets one
   // wrong can put it back.
   const store = useStore('adminComments')
+  const adminStore = useStore('admin')
   const confirmStore = useStore('confirm')
 
   let hasFetched = false
-  function bootstrap(): void {
+  async function bootstrap(): Promise<void> {
     if (hasFetched) return
     hasFetched = true
-    store.fetchComments()
+    if (!(await adminStore.ensureVerified())) return
+    void store.fetchComments()
   }
-  bootstrap()
-  onMount(() => { bootstrap() })
+  void bootstrap()
+  onMount(() => { void bootstrap() })
 
   async function remove(c: AdminCommentRow): Promise<void> {
     const note = await confirmStore.prompt({
@@ -88,7 +90,12 @@
   const showError = derived<boolean>(() => !!store.actionError())
 </script>
 
-<div class="space-y-4">
+<div>
+<div
+  :show="adminStore.isAdmin"
+  style="display:none"
+  class="space-y-4"
+>
   <div>
     <h1 class="font-bold text-2xl text-gray-900">Comments</h1>
     <p class="mt-1 text-gray-600 text-sm">Replies under reviews. Removing one hides it from the public thread and adjusts the review's comment count; the row is kept and the decision is reversible.</p>
@@ -165,4 +172,5 @@
       </li>
     </ul>
   </div>
+</div>
 </div>

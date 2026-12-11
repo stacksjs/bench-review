@@ -401,6 +401,7 @@
       }
 
       composeDraft.set('')
+      richtextStore.editor()?.clearDraft?.()
       // Clear the server-side draft so coming back to /review on a
       // different device doesn't restore stale fields (bench-review#26).
       reviewsStore.clearDraft()

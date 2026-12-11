@@ -125,8 +125,13 @@
 
   async function initEdit(): Promise<void> {
     const found = await authStore.sessionChecked()
-    if (found === 'signed-out' || found === 'ended')
+    if (found === 'ended')
       return
+    if (found === 'signed-out') {
+      sessionResolved.set(true)
+      authStore.requireSignIn()
+      return
+    }
     sessionResolved.set(true)
     reviewsStore.fetchById(reviewId)
   }

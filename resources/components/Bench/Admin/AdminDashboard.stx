@@ -3,6 +3,7 @@
   // the moderation queue depth and the total counts. The stores are
   // shared with the Users / Reviews pages so visiting them after the
   // dashboard reuses the already-fetched data (and vice versa).
+  const adminStore = useStore('admin')
   const adminUsers = useStore('adminUsers')
   const adminReviews = useStore('adminReviews')
   const adminFlags = useStore('adminFlags')
@@ -20,6 +21,7 @@
   async function fetchSummary(): Promise<void> {
     if (bootstrapped) return
     bootstrapped = true
+    if (!(await adminStore.ensureVerified())) return
     // perPage=1 keeps the response cheap — we only need `total` here.
     adminUsers.perPage.set(1)
     adminReviews.perPage.set(1)
@@ -79,7 +81,12 @@
   const showDemandEmpty = derived<boolean>(() => demandLoaded() && !adminSearchDemand.loadError() && adminSearchDemand.queries().length === 0)
 </script>
 
-<div class="space-y-6">
+<div>
+<div
+  :show="adminStore.isAdmin"
+  style="display:none"
+  class="space-y-6"
+>
   <div>
     <h1 class="font-bold text-2xl text-gray-900">Dashboard</h1>
     <p class="mt-1 text-gray-600 text-sm">Manage users and moderate review submissions.</p>
@@ -145,4 +152,5 @@
 
     <p :show="showDemandEmpty" style="display:none" class="mt-5 text-gray-500 text-sm">No searches recorded yet — this fills in as people use the directory search.</p>
   </div>
+</div>
 </div>

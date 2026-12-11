@@ -2,13 +2,15 @@
   import type { AdminReviewRow, ReviewStatusFilter } from '~/resources/stores/adminReviews'
 
   const store = useStore('adminReviews')
+  const adminStore = useStore('admin')
   const confirmStore = useStore('confirm')
   const toast = useStore('toast')
 
   let hasFetched = false
-  function bootstrap(): void {
+  async function bootstrap(): Promise<void> {
     if (hasFetched) return
     hasFetched = true
+    if (!(await adminStore.ensureVerified())) return
     store.perPage.set(25)
     store.page.set(1)
     // Default the moderator view to pending — that's the queue depth
@@ -19,10 +21,10 @@
       if (fromUrl === 'all' || fromUrl === 'pending' || fromUrl === 'published' || fromUrl === 'rejected' || fromUrl === 'removed')
         store.statusFilter.set(fromUrl as ReviewStatusFilter)
     }
-    store.fetchReviews()
+    void store.fetchReviews()
   }
-  bootstrap()
-  onMount(() => { bootstrap() })
+  void bootstrap()
+  onMount(() => { void bootstrap() })
 
   // Expanded row state — single open at a time keeps the layout calm.
   // Because only one row is open, a single response-draft signal is enough
@@ -306,7 +308,12 @@
   ]
 </script>
 
-<div class="space-y-4">
+<div>
+<div
+  :show="adminStore.isAdmin"
+  style="display:none"
+  class="space-y-4"
+>
   <div class="flex items-end justify-between">
     <div>
       <h1 class="font-bold text-2xl text-gray-900">Reviews</h1>
@@ -723,4 +730,5 @@
       >Next</button>
     </div>
   </div>
+</div>
 </div>

@@ -73,7 +73,7 @@
   }
 
   interface MountedRichText {
-    handle: { setContent: (html: string) => void, html: () => string, isMounted: () => boolean }
+    handle: { setContent: (html: string) => void, html: () => string, isMounted: () => boolean, clearDraft: () => void }
     teardown: () => void
   }
 
@@ -83,13 +83,17 @@
 
     const noDraft = Boolean(host.closest('[data-no-draft]'))
     const placeholderText = host.getAttribute('data-placeholder') || 'Tell your story…'
+    // Scope local compose drafts per authenticated user id so shared browsers
+    // never leak one user's unsent draft to the next signed-in user.
+    const uid = useStore('auth').user()?.id
+    const draftKey: string | false = noDraft || !uid ? false : `bench-review:wysiwyg-draft:u${uid}`
 
     host.replaceChildren()
     const mounted = mountWysiwyg({
       element: host,
       mode: 'toolbar',
       format: 'html',
-      storageKey: noDraft ? false : 'bench-review:wysiwyg-draft',
+      storageKey: draftKey,
       saveDebounceMs: 500,
       changeEvent: 'richtext-change',
       placeholder: placeholderText,
@@ -133,6 +137,7 @@
       },
       html: (): string => editor.getHtml(),
       isMounted: (): boolean => editor.surface.isConnected,
+      clearDraft: (): void => mounted.clearDraft(),
     }
 
     const teardown = (): void => {

@@ -329,10 +329,14 @@
   // from the dashboard); Delete = permanent. Both route through the
   // adminReviews store's authenticated endpoints; its list-state updates
   // are harmless no-ops here.
+  const adminStore = useStore('admin')
   const adminReviews = useStore('adminReviews')
   const moderating = state<boolean>(false)
   const moderationError = state<string>('')
-  const canModerate = derived<boolean>(() => authStore.isAdmin() && !isOwnReview())
+  // Gate inline moderation controls on an MFA-verified admin session rather
+  // than public authStore.isAdmin() (which is also true for non-MFA public
+  // logins and transiently seeded from the client-writable auth-user cookie).
+  const canModerate = derived<boolean>(() => adminStore.isAdmin() && !isOwnReview())
 
   async function adminTakeDown(): Promise<void> {
     if (typeof window === 'undefined') return
@@ -346,7 +350,7 @@
     try {
       const done = await adminReviews.setReviewStatus(id, 'rejected')
       if (!done) {
-        moderationError.set('Could not take the review down — try again.')
+        moderationError.set(adminReviews.actionError() || 'Could not take the review down — try again.')
         return
       }
       toast.success('Review taken down', "It's hidden from readers. Re-publish it from the admin dashboard if needed.")
@@ -369,7 +373,7 @@
     try {
       const done = await adminReviews.deleteReview(id)
       if (!done) {
-        moderationError.set('Could not delete the review — try again.')
+        moderationError.set(adminReviews.actionError() || 'Could not delete the review — try again.')
         return
       }
       toast.success('Review deleted', 'The review was permanently removed.')

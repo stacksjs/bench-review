@@ -32,6 +32,11 @@ defineStore('adminCredentials', () => {
     loading.set(true)
     try {
       const res = await useStore('auth').authFetch('/api/admin/credentials')
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 403) claims.set([])
+        actionError.set(`Could not load the queue (${res.status})`)
+        return
+      }
       const data = await res.json().catch(() => ({})) as { claims?: CredentialClaim[] }
       claims.set(Array.isArray(data.claims) ? data.claims : [])
       actionError.set('')
@@ -65,5 +70,11 @@ defineStore('adminCredentials', () => {
     }
   }
 
-  return { claims, loading, actionError, fetchClaims, verify }
+  function reset(): void {
+    claims.set([])
+    loading.set(false)
+    actionError.set('')
+  }
+
+  return { claims, loading, actionError, fetchClaims, verify, reset }
 })

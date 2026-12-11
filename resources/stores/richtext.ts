@@ -7,6 +7,8 @@ export interface RichTextEditorHandle {
   html: () => string
   /** False once the editor has left the page. */
   isMounted: () => boolean
+  /** Wipe any persisted local compose draft for the active editor. */
+  clearDraft?: () => void
 }
 
 /**
@@ -25,5 +27,12 @@ export interface RichTextEditorHandle {
 defineStore('richtext', () => {
   const editor = state<RichTextEditorHandle | null>(null)
 
-  return { editor }
+  function reset(): void {
+    try {
+      editor()?.clearDraft?.()
+    }
+    catch {}
+  }
+
+  return { editor, reset }
 })

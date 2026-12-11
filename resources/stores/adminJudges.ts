@@ -62,6 +62,11 @@ defineStore('adminJudges', () => {
       if (q) params.set('q', q)
       const res = await useStore('auth').authFetch(`/api/admin/judges?${params.toString()}`)
       if (!res.ok) {
+        if (res.status === 401 || res.status === 403) {
+          judges.set([])
+          total.set(0)
+          mergeConflicts.set([])
+        }
         actionError.set(`Failed to load judges (${res.status})`)
         return
       }
@@ -159,6 +164,20 @@ defineStore('adminJudges', () => {
     }
   }
 
+  function reset(): void {
+    if (searchTimer) {
+      clearTimeout(searchTimer)
+      searchTimer = null
+    }
+    judges.set([])
+    total.set(0)
+    loading.set(false)
+    query.set('')
+    page.set(1)
+    actionError.set('')
+    mergeConflicts.set([])
+  }
+
   return {
     judges,
     total,
@@ -176,5 +195,6 @@ defineStore('adminJudges', () => {
     setPage,
     saveJudge,
     mergeJudges,
+    reset,
   }
 })

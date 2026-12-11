@@ -2,12 +2,14 @@
   import type { AdminFlagRow, FlagStatusFilter } from '~/resources/stores/adminFlags'
 
   const store = useStore('adminFlags')
+  const adminStore = useStore('admin')
   const toast = useStore('toast')
 
   let hasFetched = false
-  function bootstrap(): void {
+  async function bootstrap(): Promise<void> {
     if (hasFetched) return
     hasFetched = true
+    if (!(await adminStore.ensureVerified())) return
     // The dashboard "Flag queue" widget links here with ?status=open;
     // honour a status query-param if present, else default to open.
     if (typeof window !== 'undefined') {
@@ -15,10 +17,10 @@
       if (fromUrl === 'open' || fromUrl === 'resolved' || fromUrl === 'dismissed' || fromUrl === 'all')
         store.statusFilter.set(fromUrl as FlagStatusFilter)
     }
-    store.fetchFlags()
+    void store.fetchFlags()
   }
-  bootstrap()
-  onMount(() => { bootstrap() })
+  void bootstrap()
+  onMount(() => { void bootstrap() })
 
   // Re-entry guard for the per-row dismiss/resolve mutations. Signal
   // call-syntax inside the :for (x-disabled/:text) is the forbidden
@@ -89,7 +91,12 @@
   ]
 </script>
 
-<div class="space-y-4">
+<div>
+<div
+  :show="adminStore.isAdmin"
+  style="display:none"
+  class="space-y-4"
+>
   <div>
     <h1 class="font-bold text-2xl text-gray-900">Flag queue</h1>
     <p class="mt-1 text-gray-600 text-sm">Community reports on reviews. Dismiss the ones that aren't actionable; resolve the ones you act on (take the review down from the Reviews tab).</p>
@@ -163,4 +170,5 @@
       </li>
     </ul>
   </div>
+</div>
 </div>

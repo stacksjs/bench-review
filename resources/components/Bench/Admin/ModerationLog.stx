@@ -2,15 +2,17 @@
   import type { ModerationEntry } from '~/resources/stores/adminModeration'
 
   const store = useStore('adminModeration')
+  const adminStore = useStore('admin')
 
   let hasFetched = false
-  function bootstrap(): void {
+  async function bootstrap(): Promise<void> {
     if (hasFetched) return
     hasFetched = true
-    store.fetchLogs()
+    if (!(await adminStore.ensureVerified())) return
+    void store.fetchLogs()
   }
-  bootstrap()
-  onMount(() => { bootstrap() })
+  void bootstrap()
+  onMount(() => { void bootstrap() })
 
   const ACTION_LABELS: Record<string, string> = {
     'review.publish': 'Published review',
@@ -49,7 +51,12 @@
   const hasLogs = derived<boolean>(() => store.logs().length > 0)
 </script>
 
-<div class="space-y-4">
+<div>
+<div
+  :show="adminStore.isAdmin"
+  style="display:none"
+  class="space-y-4"
+>
   <div>
     <h1 class="font-bold text-2xl text-gray-900">Audit log</h1>
     <p class="mt-1 text-gray-600 text-sm">Who moderated what — review publish/reject/delete, user deletion, and claim verification. Most recent first; read-only.</p>
@@ -91,4 +98,5 @@
       </li>
     </ul>
   </div>
+</div>
 </div>
