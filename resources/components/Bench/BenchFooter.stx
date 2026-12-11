@@ -6,7 +6,13 @@
         <StxLink to="/" class="inline-flex gap-2 items-center">
           {{-- The bench mark is a near-black lockup; brightness-0 + invert
               renders it as a clean white silhouette on the navy anchor. --}}
-          <StxImage src="/images/bench/logo.png" alt="Bench Review" class="h-12 w-auto brightness-0 invert" />
+          <StxImage
+            src="/images/bench/logo.png"
+            alt="Bench Review"
+            width="88"
+            height="48"
+            class="h-12 w-auto brightness-0 invert"
+          />
         </StxLink>
         <p class="mt-4 max-w-xs leading-6 text-slate-400 text-sm">
           Like Glassdoor for the judiciary. Reviews from clerks, attorneys, and court staff to bring transparency to the bench.
@@ -14,7 +20,7 @@
       </div>
 
       <div>
-        <h3 class="font-semibold text-sm text-white">Discover</h3>
+        <h2 class="font-semibold text-sm text-white">Discover</h2>
         <ul class="mt-4 space-y-3 text-sm">
           <li><StxLink to="/judges" class="text-slate-400 hover:text-white transition-colors">Find Judges</StxLink></li>
           <li><StxLink to="/court-houses" class="text-slate-400 hover:text-white transition-colors">Court Houses</StxLink></li>
@@ -23,7 +29,7 @@
       </div>
 
       <div>
-        <h3 class="font-semibold text-sm text-white">Contribute</h3>
+        <h2 class="font-semibold text-sm text-white">Contribute</h2>
         <ul class="mt-4 space-y-3 text-sm">
           <li><StxLink to="/review" class="text-slate-400 hover:text-white transition-colors">Write a Review</StxLink></li>
           <li><StxLink to="/judges/submit" class="text-slate-400 hover:text-white transition-colors">Submit a Judge</StxLink></li>
@@ -33,7 +39,7 @@
       </div>
 
       <div>
-        <h3 class="font-semibold text-sm text-white">Company</h3>
+        <h2 class="font-semibold text-sm text-white">Company</h2>
         <ul class="mt-4 space-y-3 text-sm">
           <li><StxLink to="/about" class="text-slate-400 hover:text-white transition-colors">About</StxLink></li>
           <li><StxLink to="/faq" class="text-slate-400 hover:text-white transition-colors">FAQ</StxLink></li>
@@ -55,8 +61,14 @@
       <div class="flex gap-4 items-center">
         {{-- The same white mark as the top of the footer. Its alt is empty
             because the line beside it already names Bench Review. --}}
-        <StxImage src="/images/bench/logo.png" alt="" class="h-10 w-auto brightness-0 invert" />
-        <p class="text-slate-400 text-sm/6">&copy; 2026 Bench Review. All rights reserved. Built with <a href="https://github.com/stacksjs/stacks" class="text-slate-300 hover:text-white">Stacks</a>.</p>
+        <StxImage
+          src="/images/bench/logo.png"
+          alt=""
+          width="73"
+          height="40"
+          class="h-10 w-auto brightness-0 invert"
+        />
+        <p class="text-slate-400 text-sm/6">&copy; 2026 Bench Review. All rights reserved. Built with <a href="https://github.com/stacksjs/stacks" class="text-slate-200 underline underline-offset-2 hover:text-white">Stacks</a>.</p>
       </div>
 
       <div class="flex gap-x-6 justify-center">

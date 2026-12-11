@@ -189,7 +189,23 @@ Bun.serve({
     const file = Bun.file(filePath)
 
     if (await file.exists()) {
-      return new Response(file)
+      const compressible = /\.(?:html|js|css|svg|json|xml|txt)$/i.test(pathname)
+      const acceptsGzip = (req.headers.get('accept-encoding') ?? '').includes('gzip')
+      const headers = new Headers({ 'content-type': file.type })
+      if (pathname.startsWith('/_stx/') || pathname.startsWith('/fonts/')) {
+        headers.set('cache-control', 'public, max-age=31536000, immutable')
+      }
+      else if (pathname.startsWith('/images/')) {
+        headers.set('cache-control', 'public, max-age=86400')
+      }
+
+      if (compressible && acceptsGzip) {
+        const zipped = Bun.gzipSync(await file.bytes())
+        headers.set('content-encoding', 'gzip')
+        headers.set('vary', 'Accept-Encoding')
+        return new Response(zipped, { headers })
+      }
+      return new Response(file, { headers })
     }
 
     // Fallback to 404.html

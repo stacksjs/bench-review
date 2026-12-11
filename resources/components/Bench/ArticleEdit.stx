@@ -265,7 +265,7 @@
         <div>
           <span id="edit-rating-label" class="block font-medium text-gray-900 text-sm">Overall rating</span>
           <div
-            role="radiogroup"
+            role="group"
             aria-labelledby="edit-rating-label"
             class="flex gap-x-1 mt-1 w-fit rounded-md"
             x-class="ratingError() ? 'ring-1 ring-red-300 px-2 py-1 -mx-2' : ''"
@@ -273,9 +273,8 @@
             <button
               :for="star in stars"
               type="button"
-              role="radio"
-              aria-checked="false"
-              x-aria-checked="editRating === star ? 'true' : 'false'"
+              aria-pressed="false"
+              x-aria-pressed="editRating === star ? 'true' : 'false'"
               x-aria-label="`${star} out of 5 stars`"
               x-disabled="editSaving"
               @click="editRating.set(star); ratingError.set(false)"

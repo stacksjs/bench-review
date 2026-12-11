@@ -36,13 +36,6 @@
     label: string
   }
 
-  interface CategoryPill {
-    key: string
-    label: string
-    cls: string
-    pressed: string
-  }
-
   interface SidebarJudge {
     id: number | string
     name: string
@@ -152,6 +145,14 @@
     return area.charAt(0).toUpperCase() + area.slice(1)
   }
 
+  function avatarUrl(raw: string | null | undefined): string {
+    if (!raw) return '/images/avatars/default-user.svg'
+    if (raw.includes('images.unsplash.com')) {
+      return raw.replace(/([?&])w=\d+/g, '$1w=96').replace(/([?&])q=\d+/g, '$1q=75')
+    }
+    return raw
+  }
+
   async function fetchHighlights(): Promise<void> {
     try {
       const res = await authStore.authFetch('/api/home/highlights')
@@ -161,7 +162,10 @@
         ...j,
         ratingLabel: j.avg_rating != null ? j.avg_rating.toFixed(1) : '',
       })))
-      topRatedJudges.set((data.top_rated_judges ?? []).slice(0, 5))
+      const top = (data.top_rated_judges ?? []).slice(0, 5)
+      topRatedJudges.set(top)
+      if (top.length === 0 && judgesStore.judges().length === 0)
+        void judgesStore.fetchJudges()
       activeReviewers.set(
         (data.active_reviewers ?? []).slice(0, 5).map(r => ({
           id: r.id,
@@ -184,8 +188,6 @@
     if (hasFetched) return
     hasFetched = true
     void reviewsStore.goToFeedPage(1, FEED_PER_PAGE)
-    if (judgesStore.judges().length === 0)
-      void judgesStore.fetchJudges()
     void fetchHighlights()
     void authStore.sessionChecked().then((status) => {
       if (status === 'signed-in' && !profileStore.loaded())
@@ -213,20 +215,7 @@
     return count === 1 ? 'You\'ve shared 1 review. Ready to review another judge?' : `You've shared ${count} reviews. Thanks for keeping the bench transparent.`
   })
 
-  const categoryChips = derived<CategoryPill[]>(() => {
-    const active = judgesStore.activeCategory()
-    return PRACTICE_OPTIONS.map((opt) => {
-      const selected = active === opt.key
-      return {
-        key: opt.key,
-        label: opt.label,
-        pressed: selected ? 'true' : 'false',
-        cls: selected
-          ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-          : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:text-blue-700',
-      }
-    })
-  })
+  const activeCategory = derived<string>(() => judgesStore.activeCategory())
 
   const activeCategoryLabel = derived<string>(() => {
     const active = judgesStore.activeCategory()
@@ -279,9 +268,9 @@
           authorInitials: initialsFor(authorName),
           judgeId: Number(j ? j.id : r.judge_id),
           judgeName: j ? j.name : ((r as any).judge?.name || 'Judge'),
-          judgeImageUrl: (j as any)?.photo || (j as any)?.image_url || '/images/avatars/default-user.svg',
+          judgeImageUrl: avatarUrl((j as any)?.photo || (j as any)?.image_url || (r as any).judge?.image_url),
           judgeContext,
-          practiceLabel: formatPractice((j as any)?.practice_area),
+          practiceLabel: formatPractice((j as any)?.practice_area || (r as any).judge?.practice_area),
         }
       })
   })
@@ -315,7 +304,7 @@
         id: j.id,
         name: j.name,
         courtName: j.court_name || '',
-        imageUrl: j.image_url || '/images/avatars/default-user.svg',
+        imageUrl: avatarUrl(j.image_url),
         ratingLabel: j.avg_rating != null ? j.avg_rating.toFixed(1) : '',
         reviewLabel: j.review_count === 1 ? '1 review' : `${j.review_count} reviews`,
         hasRating: j.avg_rating != null && j.avg_rating > 0,
@@ -328,7 +317,7 @@
         id: j.id,
         name: j.name,
         courtName: j.court?.name || j.location || '',
-        imageUrl: j.photo || '/images/avatars/default-user.svg',
+        imageUrl: avatarUrl(j.photo),
         ratingLabel: avg > 0 ? avg.toFixed(1) : '',
         reviewLabel: count > 0 ? (count === 1 ? '1 review' : `${count} reviews`) : 'No reviews yet',
         hasRating: avg > 0 && count > 0,
@@ -494,16 +483,64 @@
           </button>
         </form>
 
-        {{-- Practice-area filter pills (filter the live feed right below) --}}
+        {{-- Practice-area filter pills (static buttons so they paint at final height before hydration = 0 CLS) --}}
         <div class="flex flex-wrap gap-2 items-center mt-4" role="group" aria-label="Filter reviews by practice area">
           <button
-            :for="chip in categoryChips"
             type="button"
-            @click="selectCategory(chip.key)"
-            x-aria-pressed="chip.pressed"
-            class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors"
-            x-class="chip.cls"
-          >{{ chip.label }}</button>
+            @click="selectCategory('')"
+            aria-pressed="true"
+            x-aria-pressed="activeCategory() === '' ? 'true' : 'false'"
+            class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors bg-blue-600 text-white border-blue-600"
+            x-class="activeCategory() === '' ? 'bg-blue-600 text-white border-blue-600 shadow-xs' : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:text-blue-700'"
+          >All reviews</button>
+          <button
+            type="button"
+            @click="selectCategory('civil')"
+            aria-pressed="false"
+            x-aria-pressed="activeCategory() === 'civil' ? 'true' : 'false'"
+            class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors bg-white text-gray-700 border-gray-200"
+            x-class="activeCategory() === 'civil' ? 'bg-blue-600 text-white border-blue-600 shadow-xs' : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:text-blue-700'"
+          >Civil</button>
+          <button
+            type="button"
+            @click="selectCategory('appellate')"
+            aria-pressed="false"
+            x-aria-pressed="activeCategory() === 'appellate' ? 'true' : 'false'"
+            class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors bg-white text-gray-700 border-gray-200"
+            x-class="activeCategory() === 'appellate' ? 'bg-blue-600 text-white border-blue-600 shadow-xs' : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:text-blue-700'"
+          >Appellate</button>
+          <button
+            type="button"
+            @click="selectCategory('criminal')"
+            aria-pressed="false"
+            x-aria-pressed="activeCategory() === 'criminal' ? 'true' : 'false'"
+            class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors bg-white text-gray-700 border-gray-200"
+            x-class="activeCategory() === 'criminal' ? 'bg-blue-600 text-white border-blue-600 shadow-xs' : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:text-blue-700'"
+          >Criminal</button>
+          <button
+            type="button"
+            @click="selectCategory('bankruptcy')"
+            aria-pressed="false"
+            x-aria-pressed="activeCategory() === 'bankruptcy' ? 'true' : 'false'"
+            class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors bg-white text-gray-700 border-gray-200"
+            x-class="activeCategory() === 'bankruptcy' ? 'bg-blue-600 text-white border-blue-600 shadow-xs' : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:text-blue-700'"
+          >Bankruptcy</button>
+          <button
+            type="button"
+            @click="selectCategory('family')"
+            aria-pressed="false"
+            x-aria-pressed="activeCategory() === 'family' ? 'true' : 'false'"
+            class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors bg-white text-gray-700 border-gray-200"
+            x-class="activeCategory() === 'family' ? 'bg-blue-600 text-white border-blue-600 shadow-xs' : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:text-blue-700'"
+          >Family</button>
+          <button
+            type="button"
+            @click="selectCategory('probate')"
+            aria-pressed="false"
+            x-aria-pressed="activeCategory() === 'probate' ? 'true' : 'false'"
+            class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors bg-white text-gray-700 border-gray-200"
+            x-class="activeCategory() === 'probate' ? 'bg-blue-600 text-white border-blue-600 shadow-xs' : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:text-blue-700'"
+          >Probate</button>
         </div>
       </div>
 
@@ -561,10 +598,10 @@
   <div class="grid gap-8 grid-cols-1 lg:grid-cols-12 items-start mt-8">
     {{-- Primary Column: Live Review Feed --}}
     <section aria-label="Recent Activity" class="lg:col-span-8">
-      <div class="flex flex-wrap gap-3 items-center justify-between mb-5">
+      <div class="flex flex-wrap gap-3 items-center justify-between mb-5 min-h-[36px]">
         <div class="flex flex-wrap gap-2.5 items-baseline">
           <h2 class="font-bold text-gray-900 text-xl tracking-tight">Recent Activity</h2>
-          <span :show="feedCountLabel" style="display:none" class="font-medium tabular-nums text-gray-500 text-xs">{{ feedCountLabel }}</span>
+          <span :show="feedCountLabel" style="display:none" class="font-medium tabular-nums text-gray-600 text-xs">{{ feedCountLabel }}</span>
           <button
             :show="hasActiveCategory"
             style="display:none"
@@ -584,7 +621,7 @@
             x-aria-pressed="sortIsRecent ? 'true' : 'false'"
             @click="setSort('recent')"
             class="px-3 py-1.5 font-medium text-xs border rounded-full transition-colors"
-            x-class="sortIsRecent ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300'"
+            x-class="sortIsRecent ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
           >Most recent</button>
           <button
             type="button"
@@ -592,7 +629,7 @@
             x-aria-pressed="sortIsHelpful ? 'true' : 'false'"
             @click="setSort('helpful')"
             class="px-3 py-1.5 font-medium text-xs border rounded-full transition-colors"
-            x-class="sortIsHelpful ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300'"
+            x-class="sortIsHelpful ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
           >Most helpful</button>
         </div>
       </div>
@@ -614,7 +651,9 @@
         class="mb-4 px-4 py-2.5 text-red-800 text-sm bg-red-50 border border-red-200 rounded-xl"
       >{{ likeError }}</div>
 
-      {{-- Loading skeletons --}}
+      {{-- Feed content area (min-h reserves above-the-fold space so the disclaimer below never shifts on hydration -> 0 CLS) --}}
+      <div class="min-h-[960px]">
+        {{-- Loading skeletons --}}
       <div :if="isInitialLoading" class="space-y-4">
         <div :for="i in [1, 2, 3]" class="p-6 bg-white border border-gray-200/80 rounded-2xl animate-pulse">
           <div class="flex items-center justify-between">
@@ -710,6 +749,10 @@
               <img
                 alt="Judge"
                 src="/images/avatars/default-user.svg"
+                width="40"
+                height="40"
+                loading="lazy"
+                decoding="async"
                 class="flex-none object-cover h-10 w-10 ring-1 ring-gray-200 rounded-full"
                 x-src="review.judgeImageUrl || '/images/avatars/default-user.svg'"
                 x-alt="review.judgeName || 'Judge'"
@@ -717,12 +760,16 @@
               >
               <div class="min-w-0">
                 <p class="font-semibold text-gray-900 text-sm truncate group-hover:text-blue-700 group-hover:underline">{{ review.judgeName }}</p>
-                <p :if="review.judgeContext" class="text-gray-500 text-xs truncate">{{ review.judgeContext }}</p>
+                <p :if="review.judgeContext" class="text-gray-600 text-xs truncate">{{ review.judgeContext }}</p>
               </div>
             </StxLink>
             <div class="flex flex-none gap-2 items-center">
-              <span :if="review.practiceLabel" class="inline-flex items-center px-2 py-0.5 font-medium text-gray-600 text-xs bg-white border border-gray-200 rounded-full">{{ review.practiceLabel }}</span>
-              <div class="flex gap-1 items-center px-2.5 py-1 bg-white border border-amber-200/80 rounded-full" aria-label="Rating">
+              <span :if="review.practiceLabel" class="inline-flex items-center px-2 py-0.5 font-medium text-gray-700 text-xs bg-white border border-gray-200 rounded-full">{{ review.practiceLabel }}</span>
+              <div
+                role="img"
+                x-aria-label="`Rated ${review.ratingLabel} out of 5`"
+                class="flex gap-1 items-center px-2.5 py-1 bg-white border border-amber-200/80 rounded-full"
+              >
                 <Icon
                   :for="star in stars"
                   name="heroicons:star-solid"
@@ -753,9 +800,9 @@
                 @click="toggleLike(review.id)"
                 class="inline-flex gap-1.5 items-center px-3 py-1.5 font-medium text-xs border rounded-full transition-colors"
                 x-class="review.likeBtnCls"
-                aria-label="Mark review as helpful"
               >
                 <svg
+                  aria-hidden="true"
                   viewBox="0 0 24 24"
                   width="14"
                   height="14"
@@ -815,6 +862,8 @@
         </article>
       </div>
 
+      </div>
+
       {{-- Pagination --}}
       <div
         :show="showPagination"
@@ -852,55 +901,18 @@
 
     {{-- Right Discovery Sidebar --}}
     <aside aria-label="Discover judges and reviewers" class="lg:col-span-4 space-y-6 lg:sticky lg:top-6">
-      {{-- Trending this week --}}
-      <div
-        :show="showTrending"
-        style="display:none"
-        class="p-5 bg-white border border-gray-200/80 rounded-2xl shadow-xs"
-      >
-        <div class="flex items-baseline justify-between mb-3">
-          <div>
-            <h2 class="font-semibold text-base text-gray-900">Trending this week</h2>
-            <p class="text-gray-500 text-xs">Most reviewed over the last 7 days</p>
-          </div>
-          <StxLink to="/judges" class="font-semibold text-blue-700 text-xs hover:text-blue-900">All →</StxLink>
-        </div>
-        <div class="divide-gray-100 divide-y">
-          <StxLink
-            :for="judge in trendingJudges"
-            x-to="`/judges/${judge.id}/profile`"
-            class="flex gap-3 items-center py-3 first:pt-1 last:pb-0 group"
-          >
-            <img
-              alt="Judge"
-              src="/images/avatars/default-user.svg"
-              class="flex-none object-cover h-10 w-10 ring-1 ring-gray-200 rounded-full"
-              x-src="judge.image_url || '/images/avatars/default-user.svg'"
-              x-alt="judge.name || 'Judge'"
-              @error="onJudgeImgError($event)"
-            >
-            <div class="flex-1 min-w-0">
-              <p class="font-semibold text-gray-900 text-sm truncate group-hover:text-blue-700">{{ judge.name }}</p>
-              <p :if="judge.court_name" class="text-gray-500 text-xs truncate">{{ judge.court_name }}</p>
-              <p class="mt-0.5 text-gray-400 text-xs">{{ `${judge.review_count} ${judge.review_count === 1 ? 'review' : 'reviews'} this week` }}</p>
-            </div>
-            <span :if="judge.ratingLabel" class="flex-none inline-flex gap-0.5 items-center px-2 py-0.5 font-semibold tabular-nums text-amber-700 text-xs bg-amber-50 ring-1 ring-amber-200/70 rounded-full">{{ `★ ${judge.ratingLabel}` }}</span>
-          </StxLink>
-        </div>
-      </div>
-
-      {{-- Top-Rated / Featured Judges --}}
-      <div class="p-5 bg-white border border-gray-200/80 rounded-2xl shadow-xs">
+      {{-- Top-Rated / Featured Judges (pinned first with fixed-height skeleton to prevent CLS) --}}
+      <div class="p-5 min-h-[465px] bg-white border border-gray-200/80 rounded-2xl shadow-xs">
         <div class="flex items-baseline justify-between mb-3">
           <div>
             <h2 class="font-semibold text-base text-gray-900">{{ topJudgesTitle }}</h2>
-            <p class="text-gray-500 text-xs">{{ topJudgesSubtitle }}</p>
+            <p class="text-gray-600 text-xs">{{ topJudgesSubtitle }}</p>
           </div>
           <StxLink to="/judges" class="font-semibold text-blue-700 text-xs hover:text-blue-900">View all →</StxLink>
         </div>
 
         <div :if="sidebarJudgesLoading" class="space-y-3 animate-pulse">
-          <div :for="i in [1, 2, 3, 4]" class="flex gap-3 items-center py-1">
+          <div :for="i in [1, 2, 3, 4, 5]" class="flex gap-3 items-center py-3">
             <div class="h-10 w-10 bg-gray-200 rounded-full"></div>
             <div class="flex-1 space-y-1.5">
               <div class="h-3 w-3/4 bg-gray-200 rounded"></div>
@@ -918,6 +930,10 @@
             <img
               alt="Judge"
               src="/images/avatars/default-user.svg"
+              width="40"
+              height="40"
+              loading="lazy"
+              decoding="async"
               class="flex-none object-cover h-10 w-10 ring-1 ring-gray-200 rounded-full"
               x-src="judge.imageUrl || '/images/avatars/default-user.svg'"
               x-alt="judge.name || 'Judge'"
@@ -925,40 +941,15 @@
             >
             <div class="flex-1 min-w-0">
               <p class="font-semibold text-gray-900 text-sm truncate group-hover:text-blue-700">{{ judge.name }}</p>
-              <p :if="judge.courtName" class="text-gray-500 text-xs truncate">{{ judge.courtName }}</p>
-              <p class="mt-0.5 text-gray-400 text-xs">{{ judge.reviewLabel }}</p>
+              <p :if="judge.courtName" class="text-gray-600 text-xs truncate">{{ judge.courtName }}</p>
+              <p class="mt-0.5 text-gray-600 text-xs">{{ judge.reviewLabel }}</p>
             </div>
-            <span :if="judge.hasRating" class="flex-none inline-flex gap-0.5 items-center px-2 py-0.5 font-semibold tabular-nums text-amber-700 text-xs bg-amber-50 ring-1 ring-amber-200/70 rounded-full">{{ `★ ${judge.ratingLabel}` }}</span>
+            <span :if="judge.hasRating" class="flex-none inline-flex gap-0.5 items-center px-2 py-0.5 font-semibold tabular-nums text-amber-800 text-xs bg-amber-50 ring-1 ring-amber-200/70 rounded-full">{{ `★ ${judge.ratingLabel}` }}</span>
           </StxLink>
         </div>
       </div>
 
-      {{-- Active Reviewers (last 30 days) --}}
-      <div
-        :show="showActiveReviewers"
-        style="display:none"
-        class="p-5 bg-white border border-gray-200/80 rounded-2xl shadow-xs"
-      >
-        <div class="flex items-baseline justify-between mb-3">
-          <div>
-            <h2 class="font-semibold text-base text-gray-900">Top reviewers</h2>
-            <p class="text-gray-500 text-xs">Most active in the last 30 days</p>
-          </div>
-        </div>
-        <ul class="space-y-3">
-          <li :for="reviewer in activeReviewers">
-            <StxLink x-to="`/user/${reviewer.id}`" class="flex gap-3 items-center group">
-              <div class="flex flex-none items-center justify-center h-9 w-9 font-semibold text-blue-700 text-xs bg-blue-50 ring-1 ring-blue-200/60 rounded-full">{{ reviewer.initials }}</div>
-              <div class="flex-1 min-w-0">
-                <p class="font-medium text-gray-900 text-sm truncate group-hover:text-blue-700 group-hover:underline">{{ reviewer.name }}</p>
-                <p class="text-gray-500 text-xs">{{ `${reviewer.review_count} ${reviewer.review_count === 1 ? 'review' : 'reviews'}` }}</p>
-              </div>
-            </StxLink>
-          </li>
-        </ul>
-      </div>
-
-      {{-- Explore Bench Review directory links --}}
+      {{-- Explore Bench Review directory links (pinned before lazy cards so nothing below gets pushed down) --}}
       <div class="p-5 bg-white border border-gray-200/80 rounded-2xl shadow-xs">
         <h2 class="font-semibold text-base text-gray-900">Explore Bench Review</h2>
         <div class="grid gap-2 grid-cols-2 mt-3">
@@ -975,6 +966,72 @@
             Guidelines →
           </StxLink>
         </div>
+      </div>
+
+      {{-- Trending this week (appended below static cards -> zero CLS) --}}
+      <div
+        :show="showTrending"
+        style="display:none"
+        class="p-5 bg-white border border-gray-200/80 rounded-2xl shadow-xs"
+      >
+        <div class="flex items-baseline justify-between mb-3">
+          <div>
+            <h2 class="font-semibold text-base text-gray-900">Trending this week</h2>
+            <p class="text-gray-600 text-xs">Most reviewed over the last 7 days</p>
+          </div>
+          <StxLink to="/judges" class="font-semibold text-blue-700 text-xs hover:text-blue-900">All →</StxLink>
+        </div>
+        <div class="divide-gray-100 divide-y">
+          <StxLink
+            :for="judge in trendingJudges"
+            x-to="`/judges/${judge.id}/profile`"
+            class="flex gap-3 items-center py-3 first:pt-1 last:pb-0 group"
+          >
+            <img
+              alt="Judge"
+              src="/images/avatars/default-user.svg"
+              width="40"
+              height="40"
+              loading="lazy"
+              decoding="async"
+              class="flex-none object-cover h-10 w-10 ring-1 ring-gray-200 rounded-full"
+              x-src="avatarUrl(judge.image_url)"
+              x-alt="judge.name || 'Judge'"
+              @error="onJudgeImgError($event)"
+            >
+            <div class="flex-1 min-w-0">
+              <p class="font-semibold text-gray-900 text-sm truncate group-hover:text-blue-700">{{ judge.name }}</p>
+              <p :if="judge.court_name" class="text-gray-600 text-xs truncate">{{ judge.court_name }}</p>
+              <p class="mt-0.5 text-gray-600 text-xs">{{ `${judge.review_count} ${judge.review_count === 1 ? 'review' : 'reviews'} this week` }}</p>
+            </div>
+            <span :if="judge.ratingLabel" class="flex-none inline-flex gap-0.5 items-center px-2 py-0.5 font-semibold tabular-nums text-amber-800 text-xs bg-amber-50 ring-1 ring-amber-200/70 rounded-full">{{ `★ ${judge.ratingLabel}` }}</span>
+          </StxLink>
+        </div>
+      </div>
+
+      {{-- Active Reviewers (last 30 days) --}}
+      <div
+        :show="showActiveReviewers"
+        style="display:none"
+        class="p-5 bg-white border border-gray-200/80 rounded-2xl shadow-xs"
+      >
+        <div class="flex items-baseline justify-between mb-3">
+          <div>
+            <h2 class="font-semibold text-base text-gray-900">Top reviewers</h2>
+            <p class="text-gray-600 text-xs">Most active in the last 30 days</p>
+          </div>
+        </div>
+        <ul class="space-y-3">
+          <li :for="reviewer in activeReviewers">
+            <StxLink x-to="`/user/${reviewer.id}`" class="flex gap-3 items-center group">
+              <div class="flex flex-none items-center justify-center h-9 w-9 font-semibold text-blue-700 text-xs bg-blue-50 ring-1 ring-blue-200/60 rounded-full">{{ reviewer.initials }}</div>
+              <div class="flex-1 min-w-0">
+                <p class="font-medium text-gray-900 text-sm truncate group-hover:text-blue-700 group-hover:underline">{{ reviewer.name }}</p>
+                <p class="text-gray-600 text-xs">{{ `${reviewer.review_count} ${reviewer.review_count === 1 ? 'review' : 'reviews'}` }}</p>
+              </div>
+            </StxLink>
+          </li>
+        </ul>
       </div>
     </aside>
   </div>

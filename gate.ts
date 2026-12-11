@@ -758,6 +758,8 @@ for (const p of pages) html.set(p, await Bun.file(p).text())
     // state the page arrives in; the emailed-code step it hands off to is the
     // one that must not paint (bench-review#56).
     `codeStep() ? 'hidden' : ''`,
+    // ArticleEdit.stx — "Verifying access…" shell visible while ownership loads.
+    `ready ? 'hidden' : ''`,
   ])
   const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'])
   // The attribute star reads as a nested quantifier, but it is linear: the three

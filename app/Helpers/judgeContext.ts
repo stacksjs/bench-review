@@ -25,6 +25,7 @@ export interface JudgeContext {
   jurisdiction: string | null
   state: string | null
   image_url: string | null
+  practice_area: string | null
   /**
    * Courthouse, jurisdiction and state as one line, ready to render.
    *
@@ -56,7 +57,7 @@ export async function attachJudgeContext<T extends Record<string, any>>(rows: T[
     return rows
 
   const judges = await db.selectFrom('judges')
-    .select(['id', 'name', 'slug', 'jurisdiction', 'state', 'image_url', 'court_house_id'])
+    .select(['id', 'name', 'slug', 'jurisdiction', 'state', 'image_url', 'practice_area', 'court_house_id'])
     .where('id', 'in', judgeIds as any)
     .execute() as Array<Record<string, any>>
 
@@ -81,6 +82,7 @@ export async function attachJudgeContext<T extends Record<string, any>>(rows: T[
       jurisdiction: j.jurisdiction ?? null,
       state: j.state ?? null,
       image_url: j.image_url ?? null,
+      practice_area: j.practice_area ?? null,
       context_line: lineFor(court, j.jurisdiction ?? null, j.state ?? null),
     })
   }

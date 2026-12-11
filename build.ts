@@ -102,13 +102,15 @@ catch (err) {
   console.warn('[build] SEO head injection skipped:', err instanceof Error ? err.message : err)
 }
 
-// ts-analytics: inject the shared tracker into every built page's <head>.
-// buildApp()'s SSG output ignores config.app.head, so — like the SEO step
-// above — splice the tag in post-build. Keyed by App ID (shared with
-// stx.config.ts via config/ts-analytics.ts, so serve + static match); the
-// endpoint is baked into the integration (override via TS_ANALYTICS_ENDPOINT).
+// ts-analytics: inject the shared tracker into every built page's <head> ONLY
+// when TS_ANALYTICS_ENDPOINT is explicitly configured. Skipping when unset
+// avoids firing dead ERR_CONNECTION_REFUSED requests at localhost:2027 in local
+// previews and keeps Lighthouse Best Practices at 100.
 try {
-  const tag = tsAnalyticsTag({ appId: TS_ANALYTICS_APP_ID })
+  const analyticsEndpoint = (process.env.TS_ANALYTICS_ENDPOINT ?? '').trim()
+  const tag = analyticsEndpoint
+    ? tsAnalyticsTag({ appId: TS_ANALYTICS_APP_ID, apiEndpoint: analyticsEndpoint })
+    : ''
   if (tag) {
     const glob = new Bun.Glob('**/*.html')
     let injected = 0
@@ -117,7 +119,7 @@ try {
       const path = `dist/${file}`
       // eslint-disable-next-line ts/no-top-level-await
       const html = await Bun.file(path).text()
-      if (!html.includes('</head>') || html.includes(tag))
+      if (!html.includes('</head>') || html.includes(tag) || html.includes(`data-site="${TS_ANALYTICS_APP_ID}"`))
         continue
       // eslint-disable-next-line ts/no-top-level-await
       await Bun.write(path, html.replace('</head>', `${tag}</head>`))
@@ -128,6 +130,81 @@ try {
 }
 catch (err) {
   console.warn('[build] ts-analytics injection skipped:', err instanceof Error ? err.message : err)
+}
+
+// Externalize & minify shared inline stx bundles (`data-stx-stores` and
+// `data-stx-composables`). buildApp() inlines ~99 KB of unminified stores +
+// composables into every single HTML document's <head>; hoisting each unique
+// body into a hashed, minified `/_stx/*.js` file cuts HTML payload in half and
+// makes the bundle cacheable across all 3,028 pages. Runs BEFORE CSP hashing.
+try {
+  const externalCache = new Map<string, string>()
+  const minifyBundle = async (kind: string, code: string): Promise<string> => {
+    const rawHash = new Bun.CryptoHasher('sha256').update(code, 'utf8').digest('hex').slice(0, 8)
+    const cacheKey = `${kind}:${rawHash}`
+    const existing = externalCache.get(cacheKey)
+    if (existing)
+      return existing
+
+    const tmpPath = `dist/_stx/.tmp-${kind}-${rawHash}.js`
+    await Bun.write(tmpPath, code)
+    let outCode = code
+    try {
+      const built = await Bun.build({ entrypoints: [tmpPath], minify: true, target: 'browser' })
+      if (built.success && built.outputs[0])
+        outCode = await built.outputs[0].text()
+    }
+    finally {
+      await Bun.file(tmpPath).unlink().catch(() => {})
+    }
+    const outHash = new Bun.CryptoHasher('sha256').update(outCode, 'utf8').digest('hex').slice(0, 8)
+    const publicPath = `/_stx/${kind}.${outHash}.js`
+    await Bun.write(`dist${publicPath}`, outCode)
+    externalCache.set(cacheKey, publicPath)
+    return publicPath
+  }
+
+  const glob = new Bun.Glob('**/*.html')
+  let externalizedPages = 0
+  let bytesSaved = 0
+  const STORES_RE = /<script\s+data-stx-stores>([\s\S]*?)<\/script>/
+  const COMPOSABLES_RE = /<script\s+data-stx-composables>([\s\S]*?)<\/script>/
+
+  // eslint-disable-next-line ts/no-top-level-await
+  for await (const file of glob.scan('dist')) {
+    const path = `dist/${file}`
+    // eslint-disable-next-line ts/no-top-level-await
+    let html = await Bun.file(path).text()
+    const before = html.length
+    let changed = false
+
+    const storesMatch = html.match(STORES_RE)
+    if (storesMatch && storesMatch[1].trim().length > 0) {
+      // eslint-disable-next-line ts/no-top-level-await
+      const src = await minifyBundle('stores', storesMatch[1])
+      html = html.replace(STORES_RE, () => `<script data-stx-stores src="${src}"></script>`)
+      changed = true
+    }
+
+    const compMatch = html.match(COMPOSABLES_RE)
+    if (compMatch && compMatch[1].trim().length > 0) {
+      // eslint-disable-next-line ts/no-top-level-await
+      const src = await minifyBundle('composables', compMatch[1])
+      html = html.replace(COMPOSABLES_RE, () => `<script data-stx-composables src="${src}"></script>`)
+      changed = true
+    }
+
+    if (changed) {
+      // eslint-disable-next-line ts/no-top-level-await
+      await Bun.write(path, html)
+      externalizedPages++
+      bytesSaved += Math.max(0, before - html.length)
+    }
+  }
+  console.log(`[build] externalized stores/composables across ${externalizedPages} pages (${Math.round(bytesSaved / 1024)} KB removed from HTML)`)
+}
+catch (err) {
+  console.warn('[build] stores/composables externalization skipped:', err instanceof Error ? err.message : err)
 }
 
 // Webfont (self-hosted Geist): preload + @font-face + body font-family.
@@ -242,7 +319,9 @@ try {
   // Per-page policy: the baseline plus a script-src carrying a sha256 for each
   // inline script ON THAT PAGE. Runs last, after every pass that can add a
   // script, because it hashes what is actually there.
-  const analyticsOrigin = resolveApiEndpoint()
+  const analyticsOrigin = (process.env.TS_ANALYTICS_ENDPOINT ?? '').trim()
+    ? resolveApiEndpoint()
+    : ''
   const glob = new Bun.Glob('**/*.html')
   let injected = 0
   // eslint-disable-next-line ts/no-top-level-await

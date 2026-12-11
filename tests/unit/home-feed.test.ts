@@ -31,7 +31,7 @@ describe('Yelp-style homepage review feed', () => {
 
     expect(feed).toContain('Recent Activity')
     expect(feed).toContain('Welcome back, {{ firstName }}')
-    expect(feed).toContain('selectCategory(chip.key)')
+    expect(feed).toContain('selectCategory(\'civil\')')
     expect(feed).toContain('setSort(\'recent\')')
     expect(feed).toContain('setSort(\'helpful\')')
     expect(feed).toContain('toggleLike(review.id)')
