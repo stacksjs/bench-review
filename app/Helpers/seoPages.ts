@@ -27,6 +27,10 @@ interface PageSeo {
 
 /** dist filename -> SEO. Static, indexable pages only. */
 export const SEO_PAGES: Record<string, PageSeo> = {
+  'index.html': {
+    path: '/',
+    description: 'Bench Review is a public directory of judges with first-hand reviews from attorneys, clerks, and court staff. Search judges by name and court.',
+  },
   'home.html': {
     path: '/',
     description: 'Bench Review is a public directory of judges with first-hand reviews from attorneys, clerks, and court staff. Search judges by name and court.',
