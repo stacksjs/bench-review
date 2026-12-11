@@ -1,9 +1,9 @@
 <script client>
-  import type { CustomToolbarButton, WysiwygEditorInstance } from 'ts-wysiwyg/wysiwyg'
-  import { createWysiwyg } from 'ts-wysiwyg/wysiwyg'
+  import 'ts-wysiwyg/css/wysiwyg.css'
+  import type { CustomToolbarButton } from 'ts-wysiwyg/wysiwyg'
+  import { mountWysiwyg } from 'ts-wysiwyg/stx'
 
-  const composeDraft = useLocalStorage<string>('bench-review:compose-draft', '')
-
+  // Crisp stroke SVG icons + shortcut tooltips until ts-wysiwyg ships built-in SVG icons.
   const TOOLBAR_ICONS: Record<string, string> = {
     bold: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5h6.5a3.5 3.5 0 0 1 0 7H7z"/><path d="M7 12h7.5a3.5 3.5 0 0 1 0 7H7z"/></svg>',
     italic: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="4" x2="10" y2="4"/><line x1="14" y1="20" x2="5" y2="20"/><line x1="15" y1="4" x2="9" y2="20"/></svg>',
@@ -29,6 +29,7 @@
     orderedList: 'Numbered list',
   }
 
+  // Individual alignment buttons until ts-wysiwyg exposes alignLeft/alignCenter/alignRight items.
   const alignButtons: CustomToolbarButton[] = [
     {
       name: 'justifyLeft',
@@ -82,42 +83,25 @@
 
     const noDraft = Boolean(host.closest('[data-no-draft]'))
     const placeholderText = host.getAttribute('data-placeholder') || 'Tell your story…'
-    const initialHtml = !noDraft && composeDraft() ? composeDraft() : ''
-
-    let saveTimer: ReturnType<typeof setTimeout> | null = null
-    let editor: WysiwygEditorInstance | null = null
-
-    function dispatchChange(html: string, isEmpty: boolean): void {
-      if (!noDraft) {
-        if (saveTimer) clearTimeout(saveTimer)
-        saveTimer = setTimeout(() => {
-          composeDraft.set(isEmpty ? '' : html)
-        }, 500)
-      }
-      host.dispatchEvent(new CustomEvent('richtext-change', {
-        bubbles: true,
-        detail: { html },
-      }))
-    }
 
     host.replaceChildren()
-    editor = createWysiwyg({
+    const mounted = mountWysiwyg({
       element: host,
       mode: 'toolbar',
       format: 'html',
-      defaultValue: initialHtml,
+      storageKey: noDraft ? false : 'bench-review:wysiwyg-draft',
+      saveDebounceMs: 500,
+      changeEvent: 'richtext-change',
       placeholder: placeholderText,
       slashCommands: true,
       markdownShortcuts: true,
       anchorPreview: true,
       spellcheck: true,
       toolbar: ['bold', 'italic', 'link', 'h2', 'h3', 'blockquote', 'bulletList', 'orderedList', ...alignButtons],
-      onChange(payload) {
-        dispatchChange(payload.html, payload.isEmpty)
-      },
     })
 
-    editor.surface.classList.add('px-3', 'py-2', 'min-h-[200px]', 'outline-none')
+    const { editor } = mounted
+    editor.surface.classList.add('min-h-[200px]')
 
     const labelHost = host.closest('[data-richtext-label]')
     const labelId = labelHost ? labelHost.getAttribute('data-richtext-label') : ''
@@ -131,29 +115,28 @@
 
     applyToolbarIcons(editor.toolbarElement)
 
-    if (initialHtml) {
+    if (!noDraft && !editor.isEmpty()) {
       host.dispatchEvent(new CustomEvent('richtext-change', {
         bubbles: true,
-        detail: { html: initialHtml },
+        detail: { html: editor.getHtml() },
       }))
     }
 
-    const activeEditor = editor
     const handle = {
       setContent(html: string): void {
-        activeEditor.setHtml(html)
-        dispatchChange(activeEditor.getHtml(), activeEditor.isEmpty())
+        mounted.setValue(html, 'html')
+        if (!html.trim()) mounted.clearDraft()
+        host.dispatchEvent(new CustomEvent('richtext-change', {
+          bubbles: true,
+          detail: { html: editor.getHtml() },
+        }))
       },
-      html: () => activeEditor.getHtml(),
-      isMounted: () => activeEditor.surface.isConnected,
+      html: (): string => editor.getHtml(),
+      isMounted: (): boolean => editor.surface.isConnected,
     }
 
     const teardown = (): void => {
-      if (saveTimer) {
-        clearTimeout(saveTimer)
-        saveTimer = null
-      }
-      activeEditor.destroy()
+      mounted.teardown()
       ;(host as HTMLElement & { __richtextMounted?: boolean }).__richtextMounted = false
     }
 
@@ -175,10 +158,11 @@
   })
 </script>
 
-{{-- Plain div host powered by ts-wysiwyg in static toolbar + slash-command mode. --}}
+{{-- Host powered by ts-wysiwyg/stx mountWysiwyg + ts-wysiwyg/css/wysiwyg.css. --}}
 <div
   ref="richtext-host"
   data-richtext-host
+  data-theme="light"
   data-placeholder="Share your experience. Type / for blocks, or just start writing…"
   class="block">
 </div>
@@ -186,229 +170,34 @@
 @push('styles')
 <style>
 [data-richtext-host] {
-  display: flex;
-  flex-direction: column;
-  position: relative;
+  --wysiwyg-bg: #ffffff;
+  --wysiwyg-surface-bg: #ffffff;
+  --wysiwyg-toolbar-bg: #f9fafb;
+  --wysiwyg-popover-bg: #ffffff;
+  --wysiwyg-text: #111827;
+  --wysiwyg-muted: #4b5563;
+  --wysiwyg-placeholder: #6b7280;
+  --wysiwyg-border: #e5e7eb;
+  --wysiwyg-border-focus: #2563eb;
+  --wysiwyg-btn-hover-bg: #ffffff;
+  --wysiwyg-btn-text: #4b5563;
+  --wysiwyg-btn-active-bg: #111827;
+  --wysiwyg-btn-active-text: #ffffff;
+  --wysiwyg-quote-border: #2563eb;
+  --wysiwyg-radius: 0px;
 }
-
-.wysiwyg-toolbar {
-  position: relative;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-  background-color: #f9fafb;
-  border-bottom: 1px solid #e5e7eb;
-  padding: 6px 8px;
-  font-family: inherit;
-  font-size: 14px;
-  user-select: none;
+[data-richtext-host] .wysiwyg-toolbar-btn.is-active:hover:not(:disabled),
+[data-richtext-host] .wysiwyg-toolbar-btn[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--wysiwyg-btn-active-bg);
+  color: var(--wysiwyg-btn-active-text);
 }
-
-.wysiwyg-toolbar .wysiwyg-toolbar-btn {
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  box-sizing: border-box;
-  color: #6b7280;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13px;
-  font-weight: 600;
-  height: 32px;
-  width: 32px;
-  line-height: 1;
-  margin: 0;
-  padding: 0;
-  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
-}
-
-.wysiwyg-toolbar .wysiwyg-toolbar-btn svg {
-  display: block;
-  color: inherit;
-}
-
-.wysiwyg-toolbar .wysiwyg-toolbar-btn:hover {
-  background-color: #ffffff;
-  border-color: #e5e7eb;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-  color: #111827;
-}
-
-.wysiwyg-toolbar .wysiwyg-toolbar-btn:focus-visible {
-  outline: 2px solid #111827;
-  outline-offset: 1px;
-}
-
-.wysiwyg-toolbar .wysiwyg-toolbar-btn.is-active,
-.wysiwyg-toolbar .wysiwyg-toolbar-btn[aria-pressed='true'] {
-  background-color: #111827;
-  border-color: #111827;
-  color: #ffffff;
-}
-
-.wysiwyg-popover {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 8px;
-  z-index: 60;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 8px;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
-}
-
-.wysiwyg-popover[hidden],
-.wysiwyg-slash-menu[hidden],
-.wysiwyg-anchor-preview[hidden] {
-  display: none;
-}
-
-.wysiwyg-popover-input {
-  background: #ffffff;
-  border: 1px solid #d1d5db;
-  border-radius: 6px;
-  color: #111827;
-  font-family: inherit;
-  font-size: 13px;
-  height: 28px;
-  padding: 0 8px;
-  width: 210px;
-  outline: none;
-}
-
-.wysiwyg-popover-input:focus {
-  border-color: #111827;
-}
-
-.wysiwyg-popover-btn {
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid #d1d5db;
-  border-radius: 6px;
-  background: #f9fafb;
-  color: #111827;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.wysiwyg-popover-btn--primary {
-  background: #111827;
-  border-color: #111827;
-  color: #ffffff;
-}
-
-.wysiwyg-surface {
-  position: relative;
-  outline: none;
-  margin: 0;
+[data-richtext-host] .wysiwyg-root {
   border: 0;
-  background: transparent;
+  box-shadow: none;
 }
-
-.wysiwyg-surface.is-empty::before {
-  content: attr(data-placeholder);
-  color: #9ca3af;
-  font-style: italic;
-  position: absolute;
-  left: 0;
-  top: 0;
-  padding: inherit;
-  pointer-events: none;
-  white-space: pre-wrap;
-}
-
-.wysiwyg-surface p:first-child { margin-top: 0; }
-.wysiwyg-surface > * + * { margin-top: 0.75em; }
-.wysiwyg-surface h2 { font-size: 1.25em; font-weight: 600; line-height: 1.3; }
-.wysiwyg-surface h3 { font-size: 1.125em; font-weight: 600; }
-.wysiwyg-surface ul, .wysiwyg-surface ol { padding-left: 1.25rem; }
-.wysiwyg-surface ul { list-style-type: disc; }
-.wysiwyg-surface ol { list-style-type: decimal; }
-.wysiwyg-surface blockquote { padding-left: 1rem; border-left: 3px solid rgba(13, 13, 13, 0.1); color: #6b7280; font-style: italic; }
-.wysiwyg-surface a { color: #4b5563; text-decoration: underline; }
-.wysiwyg-surface pre { background: #f8f9fa; border: 1px solid #e9ecef; border-radius: 6px; padding: 0.75rem 1rem; font-family: 'SF Mono', Monaco, Menlo, Consolas, monospace; font-size: 0.85em; line-height: 1.55; overflow-x: auto; }
-.wysiwyg-surface pre > code { display: block; white-space: pre; background: transparent; padding: 0; }
-.wysiwyg-surface table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; font-size: 0.95em; }
-.wysiwyg-surface th, .wysiwyg-surface td { border: 1px solid #e5e7eb; padding: 0.45rem 0.6rem; min-width: 60px; vertical-align: top; }
-.wysiwyg-surface ul[data-task-list='true'] { list-style: none; padding-left: 0.25rem; margin: 0.5rem 0; }
-.wysiwyg-surface ul[data-task-list='true'] li { display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.15rem 0; }
-.wysiwyg-surface ul[data-task-list='true'] li > input[type='checkbox'] { margin-top: 0.35rem; cursor: pointer; flex-shrink: 0; }
-.wysiwyg-surface ul[data-task-list='true'] li[data-checked='true'] > span { color: #9ca3af; text-decoration: line-through; }
-
-.wysiwyg-slash-menu {
-  position: absolute;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  min-width: 15rem;
-  max-height: 18rem;
-  overflow-y: auto;
-  padding: 4px;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 10px;
-  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.14);
-  font-family: inherit;
-}
-
-.wysiwyg-slash-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: #111827;
-  text-align: left;
-  cursor: pointer;
-}
-
-.wysiwyg-slash-item.is-active,
-.wysiwyg-slash-item:hover {
-  background: #f3f4f6;
-}
-
-.wysiwyg-slash-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  border: 1px solid #e5e7eb;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.wysiwyg-slash-body { display: flex; flex-direction: column; }
-.wysiwyg-slash-label { font-size: 13px; font-weight: 500; }
-.wysiwyg-slash-desc { font-size: 11px; color: #6b7280; }
-
-.wysiwyg-anchor-preview {
-  position: absolute;
-  z-index: 55;
-  background: #111827;
-  border-radius: 9999px;
-  color: #f3f4f6;
-  font-size: 13px;
-  max-width: 280px;
-  padding: 6px 12px;
-  word-break: break-all;
-}
-
-.wysiwyg-anchor-preview a {
-  color: #f3f4f6;
-  text-decoration: underline;
+[data-richtext-host] .wysiwyg-surface {
+  font-size: 0.9375rem;
+  padding: 0.75rem 0.875rem;
 }
 </style>
 @endpush

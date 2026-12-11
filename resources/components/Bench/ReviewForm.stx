@@ -33,6 +33,7 @@
   const reviewsStore = useStore('reviews')
   const judgesStore = useStore('judges')
   const toast = useStore('toast')
+  const auth = useStore('auth')
 
   // ── URL-driven judge preload ──────────────────────────────────────
   //
@@ -430,7 +431,7 @@
   // wins over server for content specifically since that's the
   // editor's authoritative cache.
   async function hydrateFromServerDraft(): Promise<void> {
-    if (await authStore.sessionChecked() !== 'signed-in') return
+    if (await auth.sessionChecked() !== 'signed-in') return
     const res = await reviewsStore.fetchDraft()
     if (!res.ok || !res.draft) return
     const d: any = res.draft
