@@ -147,11 +147,11 @@
             <p :if="flag.review" class="mt-1.5 text-gray-700 text-sm">
               On review:
               <StxLink x-to="`/article/${flag.review.id}`" class="font-semibold text-gray-900 hover:underline">{{ flag.review.title }}</StxLink>
-              <span class="text-gray-400"> · {{ flag.review.status }}</span>
+              <span class="text-gray-600"> · {{ flag.review.status }}</span>
             </p>
-            <p :if="!flag.review" class="mt-1.5 text-gray-400 text-sm">The flagged review no longer exists.</p>
+            <p :if="!flag.review" class="mt-1.5 text-gray-600 text-sm">The flagged review no longer exists.</p>
             <p :if="flag.details" class="mt-1 text-gray-600 text-sm">{{ flag.details }}</p>
-            <p class="mt-1 text-gray-400 text-xs">{{ flag.user_id ? 'Reported by user #' + flag.user_id : 'Reported anonymously' }}</p>
+            <p class="mt-1 text-gray-600 text-xs">{{ flag.user_id ? 'Reported by user #' + flag.user_id : 'Reported anonymously' }}</p>
             <p :if="flag.moderator_note" class="mt-1 italic text-gray-500 text-xs">Moderator note: {{ flag.moderator_note }}</p>
           </div>
           <div class="flex flex-shrink-0 gap-x-2 items-start" x-class="flag.status === 'open' ? '' : 'hidden'">

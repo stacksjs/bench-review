@@ -38,7 +38,6 @@
     "bun-query-builder": "0.6.7",
     "chart.js": "^4.6.2",
     "craft-native": "0.0.577",
-    "leaflet": "^1.9.4",
     "ofetch": "^1.5.1",
     "perfect-debounce": "^2.1.0",
     "pretty-bytes": "^7.2.0",
@@ -52,7 +51,6 @@
     "@stacksjs/stx": "^0.2.170",
     "@stacksjs/ts-analytics": "^0.1.6",
     "@stacksjs/ts-i18n": "0.1.11",
-    "@types/leaflet": "^1.9.23",
     "better-dx": "^0.2.43",
     "bun-plugin-auto-imports": "^0.4.6",
     "bun-plugin-stx": "^0.2.170"

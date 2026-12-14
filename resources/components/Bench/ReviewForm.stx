@@ -78,27 +78,25 @@
   function applyPreloadedJudge(): void {
     if (!preloadJudgeId) return
     if (judge()) return // already set
-    const list = judgesStore.judges()
-    const found = list.find((j: any) => Number(j.id) === preloadJudgeId)
-    if (!found) return
+    const cached = judgesStore.judgesById()[preloadJudgeId]
+      || judgesStore.judges().find((j: any) => Number(j.id) === preloadJudgeId)
+    if (!cached) return
     judge.set({
-      id: String((found as any).id),
-      name: (found as any).name,
-      court: (found as any).court?.name ?? '',
-      department: (found as any).department ?? '',
-      photo: (found as any).photo ?? '',
+      id: String((cached as any).id),
+      name: (cached as any).name,
+      court: (cached as any).court?.name ?? '',
+      department: (cached as any).department ?? '',
+      photo: (cached as any).photo ?? '',
     })
   }
 
-  // Kick the directory fetch if we have a target id and the list is
-  // empty. The effect below reacts when the list lands.
-  if (preloadJudgeId && judgesStore.judges().length === 0)
-    judgesStore.fetchJudges()
+  // Fetch only the single judge (~500 B) instead of the entire 891 KB directory.
+  if (preloadJudgeId && !judgesStore.judgesById()[preloadJudgeId])
+    void judgesStore.fetchJudgeById(preloadJudgeId)
 
-  // Reactive resolve — fires now (synchronously, with whatever's
-  // cached) and again whenever `judges()` flips from [] to populated.
+  // Reactive resolve — fires now (with whatever's cached) and when fetchJudgeById lands.
   effect(() => {
-    // Touch `judges()` so this effect subscribes to it.
+    void judgesStore.judgesById()[preloadJudgeId]
     void judgesStore.judges().length
     applyPreloadedJudge()
   })
