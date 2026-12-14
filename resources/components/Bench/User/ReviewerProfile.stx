@@ -10,23 +10,6 @@
 
   const authStore = useStore('auth')
 
-  // OG / Twitter card defaults (bench-review#32). Generic per-page-
-  // type baseline; per-reviewer interpolation needs server-side
-  // data resolution (follow-up). Reviewer profiles default to
-  // ogType=profile so platforms render them as person/profile cards
-  // rather than generic articles.
-  useSeoMeta({
-    description: 'Reviewer profile on Bench Review — see what reviews this person has published about judges across the United States.',
-    ogTitle: 'Reviewer profile — Bench Review',
-    ogDescription: 'A Bench Review contributor and the reviews they\'ve published about judges.',
-    ogType: 'profile',
-    ogImage: '/images/og-image.png',
-    twitterCard: 'summary',
-    twitterTitle: 'Reviewer profile — Bench Review',
-    twitterDescription: 'A Bench Review contributor and the reviews they\'ve published about judges.',
-    twitterImage: '/images/og-image.png',
-  })
-
   interface VerifiedCredential {
     type: 'bar_admission' | 'clerk_position' | 'court_staff' | 'judicial_appointment'
     state: string
@@ -109,33 +92,34 @@
   }
 
   onMount(() => {
-    loadProfile()
-    loadReviews()
+    setTimeout(() => {
+      void loadProfile()
+      void loadReviews()
+    }, 0)
   })
 
-  // Display helpers.
-  const displayName = derived<string>(() => user()?.name || '')
-  const memberSince = derived<string>(() => {
+  function displayName(): string {
+    return user()?.name || ''
+  }
+  function memberSince(): string {
     const u = user()
     if (!u?.created_at) return ''
     const d = new Date(u.created_at)
     if (Number.isNaN(d.getTime())) return ''
     return d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
-  })
-  // Two-letter avatar fallback. Same convention as the bell-dropdown
-  // and BenchHeader user-menu — keeps the cross-surface look consistent.
-  const initials = derived<string>(() => {
+  }
+  function initials(): string {
     const raw = (user()?.name || '').replace(/^(hon\.|judge|mr\.|mrs\.|ms\.|dr\.)\s+/i, '').trim()
     const parts = raw.split(/\s+/).filter(Boolean)
     if (parts.length === 0) return '?'
     if (parts.length === 1) return parts[0].slice(0, 1).toUpperCase()
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
-  })
-  const reviewCountLabel = derived<string>(() => {
+  }
+  function reviewCountLabel(): string {
     const u = user()
     if (!u) return '0 reviews'
     return `${u.review_count} ${u.review_count === 1 ? 'review' : 'reviews'}`
-  })
+  }
 
   function formatDate(dateStr: string | null | undefined): string {
     if (!dateStr) return ''
@@ -150,20 +134,14 @@
     return text.length > max ? `${text.slice(0, max - 1)}…` : text
   }
 
-  // Is this the viewer looking at their own profile? Switch the
-  // primary CTA from "Write a review" to "Edit your profile" in that
-  // case, and surface the link to /my-reviews.
-  const isOwnProfile = derived<boolean>(() => {
+  function isOwnProfile(): boolean {
     const me = authStore.user()
     return !!me && Number((me as any).id) === userId
-  })
-
-  // Verified-credential badge (bench-review#37). Renders next to the
-  // reviewer name when a moderator has approved their claim. The
-  // tooltip-style hover content explains what the badge means; the
-  // type label maps from the stored enum to human-friendly copy.
-  const verifiedCredential = derived<VerifiedCredential | null>(() => user()?.credential ?? null)
-  const credentialLabel = derived<string>(() => {
+  }
+  function verifiedCredential(): VerifiedCredential | null {
+    return user()?.credential ?? null
+  }
+  function credentialLabel(): string {
     const c = verifiedCredential()
     if (!c) return ''
     const typeLabel = c.type === 'bar_admission' ? 'Verified attorney'
@@ -173,10 +151,11 @@
       : 'Verified'
     const stateLabel = c.state === 'FEDERAL' ? 'federal' : c.state
     return `${typeLabel} — ${stateLabel}`
-  })
+  }
 </script>
 
 <div class="min-h-screen bg-gray-50">
+  <div class="min-h-[820px]">
   {{-- Not-found state. Renders inline so the layout chrome stays
       intact (no full-page 404). --}}
   <div :if="userNotFound" class="mx-auto px-4 py-24 sm:px-6 lg:px-8 max-w-3xl text-center">
@@ -191,21 +170,18 @@
   {{-- Loaded state --}}
   <div :if="!userNotFound" class="mx-auto px-4 py-10 sm:px-6 lg:px-8 max-w-5xl">
     {{-- Identity header --}}
-    <div class="overflow-hidden bg-[#0b1e3b] rounded-2xl">
+    <div class="overflow-hidden min-h-[168px] bg-[#0b1e3b] rounded-2xl">
       <div class="p-10">
         <div class="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
           <div class="flex gap-4 items-center">
-            <span class="inline-flex items-center justify-center h-20 w-20 font-semibold text-blue-700 text-xl bg-blue-50 ring-2 ring-white/20 rounded-full">{{ initials }}</span>
-            <div>
+            <span class="inline-flex items-center justify-center h-20 w-20 font-semibold text-blue-700 text-xl bg-blue-50 ring-2 ring-white/20 rounded-full" x-text="initials()">?</span>
+            <div class="min-h-[76px]">
               <div class="flex flex-wrap gap-2 items-center">
-                <h1 class="font-bold text-2xl text-white">{{ displayName }}</h1>
-                {{-- Verified-credential badge (bench-review#37). Emerald
-                    check pill, only rendered when the API surfaced a
-                    non-null credential block (admin-approved). --}}
+                <h1 class="min-h-[2rem] font-bold text-2xl text-white" x-text="displayName() || 'Reviewer'">Reviewer</h1>
                 <span
-                  :if="verifiedCredential"
+                  :if="verifiedCredential()"
                   class="inline-flex gap-1 items-center px-2 py-0.5 font-medium text-emerald-200 text-xs bg-emerald-500/20 ring-1 ring-emerald-400/40 rounded-full"
-                  x-title="credentialLabel"
+                  x-title="credentialLabel()"
                 >
                   <svg
                     viewBox="0 0 16 16"
@@ -219,19 +195,19 @@
                   Verified
                 </span>
               </div>
-              <p :if="memberSince" class="mt-1 text-gray-400 text-sm">{{ `Member since ${memberSince}` }}</p>
-              <p :if="verifiedCredential" class="text-gray-400 text-xs">{{ credentialLabel }}</p>
-              <p class="mt-1 text-gray-400 text-xs">{{ reviewCountLabel }}</p>
+              <p :if="memberSince()" class="mt-1 text-gray-300 text-sm">{{ `Member since ${memberSince()}` }}</p>
+              <p :if="verifiedCredential()" class="text-gray-300 text-xs">{{ credentialLabel() }}</p>
+              <p class="mt-1 text-gray-300 text-xs" x-text="reviewCountLabel()">0 reviews</p>
             </div>
           </div>
           <div class="flex flex-wrap gap-2">
             <StxLink
-              :if="isOwnProfile"
+              :if="isOwnProfile()"
               to="/settings"
               class="inline-flex items-center px-4 py-2 font-medium text-gray-900 text-sm bg-white hover:bg-gray-100 rounded-lg transition-colors"
             >Edit your profile</StxLink>
             <StxLink
-              :if="isOwnProfile"
+              :if="isOwnProfile()"
               to="/my-reviews"
               class="inline-flex items-center px-4 py-2 font-medium text-sm text-white bg-gray-700 hover:bg-gray-600 rounded-lg transition-colors"
             >Manage your reviews</StxLink>
@@ -243,26 +219,26 @@
     {{-- Aggregate stats --}}
     <div class="grid gap-4 grid-cols-2 lg:grid-cols-4 mt-8">
       <div class="p-6 bg-white border border-gray-200 rounded-xl">
-        <p class="text-gray-500 text-sm">Reviews</p>
-        <p class="mt-1 font-semibold text-3xl text-gray-900">{{ user()?.review_count ?? 0 }}</p>
+        <p class="text-gray-600 text-sm">Reviews</p>
+        <p class="mt-1 min-h-[2.25rem] font-semibold text-3xl text-gray-900" x-text="String(user()?.review_count ?? 0)">0</p>
       </div>
       <div class="p-6 bg-white border border-gray-200 rounded-xl">
-        <p class="text-gray-500 text-sm">Judges Reviewed</p>
-        <p class="mt-1 font-semibold text-3xl text-gray-900">{{ user()?.judges_reviewed ?? 0 }}</p>
+        <p class="text-gray-600 text-sm">Judges Reviewed</p>
+        <p class="mt-1 min-h-[2.25rem] font-semibold text-3xl text-gray-900" x-text="String(user()?.judges_reviewed ?? 0)">0</p>
       </div>
       <div class="p-6 bg-white border border-gray-200 rounded-xl">
-        <p class="text-gray-500 text-sm">Average Rating</p>
-        <p class="mt-1 font-semibold text-3xl text-gray-900">{{ user()?.avg_rating == null ? '—' : user().avg_rating }}</p>
+        <p class="text-gray-600 text-sm">Average Rating</p>
+        <p class="mt-1 min-h-[2.25rem] font-semibold text-3xl text-gray-900" x-text="user()?.avg_rating == null ? '—' : String(user().avg_rating)">—</p>
       </div>
       <div class="p-6 bg-white border border-gray-200 rounded-xl">
-        <p class="text-gray-500 text-sm">Total Likes</p>
-        <p class="mt-1 font-semibold text-3xl text-gray-900">{{ user()?.total_likes ?? 0 }}</p>
+        <p class="text-gray-600 text-sm">Total Likes</p>
+        <p class="mt-1 min-h-[2.25rem] font-semibold text-3xl text-gray-900" x-text="String(user()?.total_likes ?? 0)">0</p>
       </div>
     </div>
 
     {{-- Reviews list --}}
-    <div class="mt-10">
-      <h2 class="font-semibold text-base text-gray-900">{{ `${displayName}'s published reviews` }}</h2>
+    <div class="mt-10 min-h-[360px]">
+      <h2 class="font-semibold text-base text-gray-900" x-text="displayName() ? `${displayName()}'s published reviews` : 'Published reviews'">Published reviews</h2>
 
       {{-- Loading skeleton --}}
       <ul :if="!reviewsLoaded" class="mt-6 space-y-4">
@@ -312,5 +288,6 @@
         </li>
       </ul>
     </div>
+  </div>
   </div>
 </div>

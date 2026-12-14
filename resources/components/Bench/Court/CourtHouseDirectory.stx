@@ -117,9 +117,15 @@
     return rows
   })
 
-  const lastPage = derived<number>(() => Math.max(1, Math.ceil(filteredCourtHouses().length / PAGE_SIZE)))
-  const isFirstPage = derived<boolean>(() => currentPage() <= 1)
-  const isLastPage = derived<boolean>(() => currentPage() >= lastPage())
+  function lastPage(): number {
+    return Math.max(1, Math.ceil(filteredCourtHouses().length / PAGE_SIZE))
+  }
+  function isFirstPage(): boolean {
+    return currentPage() <= 1
+  }
+  function isLastPage(): boolean {
+    return currentPage() >= lastPage()
+  }
   const pageCourtHouses = derived(() => {
     const p = Math.max(1, Math.min(currentPage(), lastPage()))
     const start = (p - 1) * PAGE_SIZE
@@ -145,36 +151,41 @@
     page(last)
     return out
   }
-  const pages = derived(() => buildPages(Math.min(currentPage(), lastPage()), lastPage()).map(it => ({
-    ...it,
-    cls: it.gap
-      ? 'text-gray-400 border-transparent pointer-events-none'
-      : (it.active ? 'bg-blue-600 text-white border-blue-600' : 'text-gray-700 border-gray-300 hover:bg-gray-50'),
-  })))
+  interface CourtPageItem { n: number, label: string, gap: boolean, active: boolean, cls: string }
+  function pages(): CourtPageItem[] {
+    return buildPages(Math.min(currentPage(), lastPage()), lastPage()).map(it => ({
+      ...it,
+      cls: it.gap
+        ? 'text-gray-400 border-transparent pointer-events-none'
+        : (it.active ? 'bg-blue-600 text-white border-blue-600' : 'text-gray-700 border-gray-300 hover:bg-gray-50'),
+    }))
+  }
   function goToPage(n: number): void {
     if (n < 1 || n > lastPage() || n === currentPage()) return
     currentPage.set(n)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  // Local derived flags for the empty-state panel, computed in JS so the
-  // signal calls are unambiguous. Consumed via x-class (CSS toggle) — NOT
-  // :if — because bindIf drops the binding of an :if branch that was false
-  // at first render (data present on load, so "empty" is false), so
-  // filtering/searching down to an empty result never re-showed the panel
-  // (it stayed blank). x-class keeps the panel in the DOM with a live,
-  // reactive binding. Mirrors ReviewsFeed.stx's showFilteredEmpty/showGenuineEmpty.
-  // Gated on there being no load error -- see JudgeDirectory. An empty list
-  // during an outage is a failed request, not an empty directory.
-  const loadFailed = derived<boolean>(() => !judgesStore.loading() && !!judgesStore.loadError())
-  const showEmpty = derived<boolean>(() => filteredCourtHouses().length === 0 && !judgesStore.loading() && !judgesStore.loadError())
+  function loadFailed(): boolean {
+    return !judgesStore.loading() && !!judgesStore.loadError()
+  }
+  function showEmpty(): boolean {
+    return filteredCourtHouses().length === 0 && !judgesStore.loading() && !judgesStore.loadError()
+  }
 
   function retryLoad(): void {
     void judgesStore.fetchCourtHouses()
   }
-  const visibleStateOptions = derived(() => (statesDropdownReady() ? courtCounts().stateOptions : []))
-  const hasActiveFilters = derived<boolean>(() => stateFilter() !== 'all' || hasReviewsFilter() !== 'all' || searchQuery() !== '')
-  const allStatesLabel = derived<string>(() => t('courts.all_states_count', { count: courtCounts().byState.all }))
+  interface CourtStateOption { value: string, label: string }
+  function visibleStateOptions(): CourtStateOption[] {
+    return statesDropdownReady() ? courtCounts().stateOptions : []
+  }
+  function hasActiveFilters(): boolean {
+    return stateFilter() !== 'all' || hasReviewsFilter() !== 'all' || searchQuery() !== ''
+  }
+  function allStatesLabel(): string {
+    return t('courts.all_states_count', { count: courtCounts().byState.all })
+  }
 </script>
 
 <div class="min-h-screen">
@@ -201,8 +212,8 @@
         @change="setStateFilter($event.target.value)"
         class="pl-3 pr-9 py-1.5 text-gray-900 text-sm bg-white border border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm"
       >
-        <option value="all" x-text="allStatesLabel">All states</option>
-        <option :for="opt in visibleStateOptions" :value="opt.value" x-text="opt.label"></option>
+        <option value="all" x-text="allStatesLabel()">All states</option>
+        <option :for="opt in visibleStateOptions()" :value="opt.value" x-text="opt.label"></option>
       </select>
       <button
         type="button"
@@ -319,7 +330,7 @@
       <nav class="flex flex-wrap gap-1.5 items-center justify-center" aria-label="Pagination">
         <button
           type="button"
-          x-disabled="isFirstPage"
+          x-disabled="isFirstPage()"
           @click="goToPage(currentPage() - 1)"
           x-text="t('common.previous')"
           class="inline-flex items-center px-3 py-2 font-medium text-sm border rounded-md transition-colors"
@@ -336,7 +347,7 @@
         >{{ item.label }}</button>
         <button
           type="button"
-          x-disabled="isLastPage"
+          x-disabled="isLastPage()"
           @click="goToPage(currentPage() + 1)"
           x-text="t('common.next')"
           class="inline-flex items-center px-3 py-2 font-medium text-sm border rounded-md transition-colors"
@@ -363,7 +374,7 @@
       borrow the empty state's styling, and it offers the only action that
       helps. --}}
   <div
-    :show="loadFailed"
+    :show="loadFailed()"
     style="display:none"
     role="alert"
     class="mt-2 p-12 text-center bg-white border border-gray-200 rounded-2xl"
@@ -378,7 +389,7 @@
     >Try again</button>
   </div>
 
-    <div :show="showEmpty" style="display:none" class="mt-2 p-12 text-center bg-gray-50 border border-dashed border-gray-200 rounded-2xl">
+    <div :show="showEmpty()" style="display:none" class="mt-2 p-12 text-center bg-gray-50 border border-dashed border-gray-200 rounded-2xl">
       <svg
         class="mx-auto h-12 w-12 text-gray-300"
         viewBox="0 0 24 24"

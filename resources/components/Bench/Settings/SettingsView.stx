@@ -476,7 +476,7 @@
                 stroke-width="3"
                 stroke-linecap="round"
               ></path></svg>
-              <span>{{ photoUploading() ? 'Uploading…' : 'Change photo' }}</span>
+              <span x-text="photoUploading() ? 'Uploading…' : 'Change photo'">Change photo</span>
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
@@ -583,7 +583,7 @@
               stroke-width="3"
               stroke-linecap="round"
             ></path></svg>
-            <span>{{ saveStatus === 'saving' ? 'Saving…' : 'Save changes' }}</span>
+            <span x-text="saveStatus() === 'saving' ? 'Saving…' : 'Save changes'">Save changes</span>
           </button>
         </div>
       </div>
@@ -669,7 +669,7 @@
               stroke-width="3"
               stroke-linecap="round"
             ></path></svg>
-            <span>{{ pwStatus === 'saving' ? 'Updating…' : 'Update password' }}</span>
+            <span x-text="pwStatus() === 'saving' ? 'Updating…' : 'Update password'">Update password</span>
           </button>
         </div>
       </div>
@@ -766,7 +766,7 @@
               stroke-width="3"
               stroke-linecap="round"
             ></path></svg>
-            <span>{{ credentialStatus === 'saving' ? 'Submitting…' : 'Submit claim for verification' }}</span>
+            <span x-text="credentialStatus() === 'saving' ? 'Submitting…' : 'Submit claim for verification'">Submit claim for verification</span>
           </button>
         </div>
       </div>

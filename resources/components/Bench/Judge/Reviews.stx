@@ -3,71 +3,55 @@
 
   const reviewsStore = useStore('reviews')
   const authStore = useStore('auth')
-  const stars: number[] = [1, 2, 3, 4, 5]
 
-  // `:id` route param, resolved the same way every sibling judge component
-  // does it (JudgeTabs, ProfileHeader, RecentRulings).
-  //
-  // This used to read a bare `params.id`. There is no `params` in the client
-  // runtime — the setup IIFE destructures only stx's own exports — so the
-  // derived threw ReferenceError on every read. onMount swallowed it (its
-  // callbacks run in a try/catch), so fetchByJudge was never called, and every
-  // `:if` binding that touched a dependent derived also threw and evaluated
-  // falsy. The whole tab rendered as just the "Write a Review" button: no list,
-  // no loading state, no empty state, and no error anywhere.
-  //
-  // useRoute() first; the pathname fallback is for the shell-served tabs,
-  // where the injected param is the literal '_shell' (stx-standards 9.10).
   function resolveJudgeId(): number {
     if (typeof window === 'undefined') return 0
-    // stx-standards 9.10: route params come from useRoute(), never from
-    // window.stx._rp and never by re-parsing the URL. useRoute().params reads
-    // a signal the runtime primes from the id the build injects into <head>,
-    // ahead of the runtime itself, so it is populated on a hard reload too —
-    // which is what the older note about _rp being unset was working around.
-    // useRoute is auto-imported; do not hand-import it.
     const fromRouter = Number(useRoute().params.id)
     if (Number.isFinite(fromRouter) && fromRouter > 0) return fromRouter
     const m = window.location.pathname.match(/^\/judges\/(\d+)/)
     return m ? Number(m[1]) : 0
   }
 
-  const judgeId = derived<number>(() => resolveJudgeId())
+  function judgeId(): number {
+    return resolveJudgeId()
+  }
 
   onMount(() => {
     const id = judgeId()
     if (Number.isFinite(id) && id > 0)
-      reviewsStore.fetchByJudge(id)
+      setTimeout(() => { void reviewsStore.fetchByJudge(id) }, 0)
   })
 
-  const reviews = derived<JudgeReviewRow[]>(() => reviewsStore.reviewsForJudge(judgeId()))
-
-  // ── Sort order (bench-review#57) ─────────────────────────────────
-  //
-  // Server-side via ?sort=, so the ranking spans every published review
-  // for this judge rather than just the page on screen. On a judge with
-  // four pages of reviews, sorting the visible page would have been
-  // actively misleading -- it would claim to show the most helpful while
-  // only ever reordering the twenty newest.
-  const sortIsRecent = derived<boolean>(() => reviewsStore.judgeSort() === 'recent')
-  const sortIsHelpful = derived<boolean>(() => reviewsStore.judgeSort() === 'helpful')
+  function reviews(): JudgeReviewRow[] {
+    return reviewsStore.reviewsForJudge(judgeId())
+  }
+  function sortIsRecent(): boolean {
+    return reviewsStore.judgeSort() === 'recent'
+  }
+  function sortIsHelpful(): boolean {
+    return reviewsStore.judgeSort() === 'helpful'
+  }
   function setSort(next: string): void {
     void reviewsStore.setJudgeSort(judgeId(), next)
   }
-  const meta = derived<JudgeReviewMeta | null>(() => reviewsStore.judgeMeta(judgeId()))
-  // Headline count / average / distribution come from the server
-  // `summary` (computed over EVERY published review), not the current
-  // page — the list paginates but these aggregates must reflect the
-  // whole set. Falls back to the loaded slice before the first response.
-  const reviewCount = derived<number>(() => meta()?.summary?.total ?? reviews().length)
-  const isLoading = derived<boolean>(() => reviewsStore.isLoadingJudge(judgeId()))
-  const isEmpty = derived<boolean>(() => !isLoading() && reviewCount() === 0)
-
-  // Numbered pagination over the judge's reviews (server-side, replace).
-  const currentPage = derived<number>(() => meta()?.current_page ?? 1)
-  const lastPage = derived<number>(() => meta()?.last_page ?? 1)
-  // No inline-object type annotations — stx script type-stripping leaks
-  // the nested colons and breaks the compiled script. Keep types simple.
+  function meta(): JudgeReviewMeta | null {
+    return reviewsStore.judgeMeta(judgeId())
+  }
+  function reviewCount(): number {
+    return meta()?.summary?.total ?? reviews().length
+  }
+  function isLoading(): boolean {
+    return reviewsStore.isLoadingJudge(judgeId())
+  }
+  function isEmpty(): boolean {
+    return !isLoading() && reviewCount() === 0
+  }
+  function currentPage(): number {
+    return meta()?.current_page ?? 1
+  }
+  function lastPage(): number {
+    return meta()?.last_page ?? 1
+  }
   function buildPages(current: number, last: number) {
     if (last <= 1) return []
     const cur = Math.max(1, Math.min(current, last))
@@ -83,35 +67,31 @@
     page(last)
     return out
   }
-  const pages = derived(() => buildPages(currentPage(), lastPage()).map(it => ({
-    ...it,
-    cls: it.gap
-      ? 'text-gray-400 border-transparent pointer-events-none'
-      : (it.active ? 'bg-blue-600 text-white border-blue-600' : 'text-gray-700 border-gray-300 hover:bg-gray-50'),
-  })))
+  interface JudgePageItem { n: number, label: string, gap: boolean, active: boolean, cls: string }
+  function pages(): JudgePageItem[] {
+    return buildPages(currentPage(), lastPage()).map(it => ({
+      ...it,
+      cls: it.gap
+        ? 'text-gray-400 border-transparent pointer-events-none'
+        : (it.active ? 'bg-blue-600 text-white border-blue-600' : 'text-gray-700 border-gray-300 hover:bg-gray-50'),
+    }))
+  }
   function goToPage(n: number): void {
     if (n < 1 || n > lastPage() || n === currentPage()) return
-    // Ignore clicks while a page is already loading — currentPage()
-    // only updates after the fetch resolves, so without this a fast
-    // second click would fire a concurrent request that races.
     if (reviewsStore.isLoadingJudge(judgeId())) return
-    reviewsStore.fetchByJudge(judgeId(), n)
+    void reviewsStore.fetchByJudge(judgeId(), n)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
-
-  // Average rounded to one decimal so the headline number reads like
-  // "4.6" rather than "4.6000000001". Reuse across the summary chip
-  // and the distribution histogram.
-  const averageRating = derived<number>(() => {
+  function averageRating(): number {
     const summary = meta()?.summary
     if (summary && summary.total > 0) return summary.average
     const list = reviews()
     if (list.length === 0) return 0
     const sum = list.reduce((acc, r) => acc + (Number(r.rating) || 0), 0)
     return Math.round((sum / list.length) * 10) / 10
-  })
-
-  const ratingBuckets = derived<Array<{ stars: number, percentage: number }>>(() => {
+  }
+  interface RatingBucket { stars: number, percentage: number }
+  function ratingBuckets(): RatingBucket[] {
     const dist = meta()?.summary?.distribution
     if (dist && dist.length > 0)
       return dist.map(d => ({ stars: d.stars, percentage: d.percentage }))
@@ -122,7 +102,7 @@
       const count = list.filter(r => Math.round(Number(r.rating)) === s).length
       return { stars: s, percentage: Math.round((count / list.length) * 100) }
     })
-  })
+  }
 
   function formatDate(dateStr: string | null | undefined): string {
     if (!dateStr) return ''
@@ -171,7 +151,8 @@
   const flagSubmitting = state<boolean>(false)
   const flagError = state<string>('')
   const flagSubmitted = state<boolean>(false)
-  const flagReasonOptions = [
+  interface FlagOption { value: string, label: string }
+  const flagReasonOptions: FlagOption[] = [
     { value: 'off_topic', label: 'Off-topic — not actually about this judge' },
     { value: 'harassment', label: 'Harassment or personal attack' },
     { value: 'spam', label: 'Spam or promotional content' },
@@ -179,6 +160,9 @@
     { value: 'inaccurate', label: 'Factually inaccurate' },
     { value: 'other', label: 'Other — see details' },
   ]
+  function visibleFlagReasonOptions(): FlagOption[] {
+    return flagOpen() ? flagReasonOptions : []
+  }
   function openFlagDialog(reviewId: number): void {
     flagTargetId.set(reviewId)
     flagOpen.set(true)
@@ -234,23 +218,25 @@
     rendered blank. Moved in here, it IS the scope root, so the runtime
     uncloaks it. The emitted DOM is unchanged. --}}
 <div class="mx-auto px-4 py-8 sm:px-6 lg:px-8 max-w-7xl">
-<div class="lg:col-span-2 lg:row-end-2 lg:row-span-2 -mx-4 px-4 py-8 sm:mx-0 sm:pb-14 sm:px-8 xl:pb-20 xl:pt-16 xl:px-16 bg-white ring-1 ring-gray-900/5 sm:rounded-lg shadow-sm">
+<div class="lg:col-span-2 lg:row-end-2 lg:row-span-2 min-h-[560px] -mx-4 px-4 py-8 sm:mx-0 sm:pb-14 sm:px-8 xl:pb-20 xl:pt-16 xl:px-16 bg-white ring-1 ring-gray-900/5 sm:rounded-lg shadow-sm">
 
   {{-- Header: summary if reviews exist, write-CTA always --}}
   <div class="flex items-center justify-between">
     <div :if="reviewCount() > 0">
-      <h2 class="font-semibold text-2xl text-gray-900">{{ averageRating() }}</h2>
-      <div class="flex items-center">
-        <div class="flex items-center">
-          <Icon
-            :for="star in stars"
-            name="heroicons:star-solid"
-            size="20"
-            x-class="star <= Math.round(averageRating()) ? 'text-amber-400' : 'text-gray-300'"
-          />
-        </div>
-        <p class="ml-2 text-gray-500 text-sm">{{ `Based on ${reviewCount()} review${reviewCount() === 1 ? '' : 's'}` }}</p>
+      <div class="flex gap-2 items-center">
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          width="22"
+          height="22"
+          fill="currentColor"
+          class="text-amber-500"
+        >
+          <path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z" />
+        </svg>
+        <h2 class="font-semibold tabular-nums text-2xl text-gray-900">{{ `${averageRating()} / 5` }}</h2>
       </div>
+      <p class="mt-1 text-gray-600 text-sm">{{ `Based on ${reviewCount()} review${reviewCount() === 1 ? '' : 's'}` }}</p>
     </div>
     <div :if="reviewCount() === 0">
       <h2 class="font-semibold text-2xl text-gray-900">No reviews yet</h2>
@@ -307,18 +293,18 @@
           <button
             type="button"
             aria-pressed="true"
-            x-aria-pressed="sortIsRecent ? 'true' : 'false'"
+            x-aria-pressed="sortIsRecent() ? 'true' : 'false'"
             @click="setSort('recent')"
             class="inline-flex gap-2 items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
-            x-class="sortIsRecent ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
+            x-class="sortIsRecent() ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
           >Most recent</button>
           <button
             type="button"
             aria-pressed="false"
-            x-aria-pressed="sortIsHelpful ? 'true' : 'false'"
+            x-aria-pressed="sortIsHelpful() ? 'true' : 'false'"
             @click="setSort('helpful')"
             class="inline-flex gap-2 items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
-            x-class="sortIsHelpful ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
+            x-class="sortIsHelpful() ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
           >Most helpful</button>
         </div>
       </div>
@@ -341,16 +327,21 @@
                 <div class="flex items-center justify-center h-10 w-10 font-semibold text-gray-500 text-sm bg-gray-100 rounded-full">{{ (review.title || 'A').slice(0, 1).toUpperCase() }}</div>
                 <div class="ml-4">
                   <h4 class="font-semibold text-gray-900 text-sm">{{ review.title }}</h4>
-                  <div class="flex items-center">
-                    <div class="flex items-center">
-                      <Icon
-                        :for="star in stars"
-                        name="heroicons:star-solid"
-                        size="16"
-                        x-class="star <= review.rating ? 'text-amber-400' : 'text-gray-300'"
-                      />
-                    </div>
-                    <span class="ml-2 text-gray-500 text-sm">{{ formatDate(review.created_at) }}</span>
+                  <div class="flex gap-2 items-center mt-0.5">
+                    <span class="inline-flex gap-1 items-center font-medium tabular-nums text-gray-700 text-xs">
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        width="14"
+                        height="14"
+                        fill="currentColor"
+                        class="text-amber-500"
+                      >
+                        <path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z" />
+                      </svg>
+                      {{ `${review.rating}/5` }}
+                    </span>
+                    <span class="text-gray-600 text-xs">{{ formatDate(review.created_at) }}</span>
                   </div>
                 </div>
               </div>
@@ -422,7 +413,7 @@
       <div class="mt-4">
         <label class="block font-medium text-gray-900 text-xs">What's wrong with it?</label>
         <div class="mt-2 space-y-1.5">
-          <label :for="opt in flagReasonOptions" class="flex gap-2 items-center px-3 py-2 text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-200 rounded-md transition-colors cursor-pointer">
+          <label :for="opt in visibleFlagReasonOptions()" class="flex gap-2 items-center px-3 py-2 text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-200 rounded-md transition-colors cursor-pointer">
             <input
               type="radio"
               name="flag_reason"

@@ -86,16 +86,20 @@
   const flagSubmitting = state<boolean>(false)
   const flagError = state<string>('')
   const flagSubmitted = state<boolean>(false)
-  const flagReasonOptions = derived(() => [
-    { value: 'off_topic', label: t('reviews.flag_off_topic') },
-    { value: 'harassment', label: t('reviews.flag_harassment') },
-    { value: 'threat', label: t('reviews.flag_threat') },
-    { value: 'spam', label: t('reviews.flag_spam') },
-    { value: 'privacy', label: t('reviews.flag_privacy') },
-    { value: 'inaccurate', label: t('reviews.flag_inaccurate') },
-    { value: 'copyright', label: t('reviews.flag_copyright') },
-    { value: 'other', label: t('reviews.flag_other') },
-  ])
+  interface FeedFlagOption { value: string, label: string }
+  function flagReasonOptions(): FeedFlagOption[] {
+    if (!flagOpen()) return []
+    return [
+      { value: 'off_topic', label: t('reviews.flag_off_topic') },
+      { value: 'harassment', label: t('reviews.flag_harassment') },
+      { value: 'threat', label: t('reviews.flag_threat') },
+      { value: 'spam', label: t('reviews.flag_spam') },
+      { value: 'privacy', label: t('reviews.flag_privacy') },
+      { value: 'inaccurate', label: t('reviews.flag_inaccurate') },
+      { value: 'copyright', label: t('reviews.flag_copyright') },
+      { value: 'other', label: t('reviews.flag_other') },
+    ]
+  }
 
   function openFlag(reviewId: number): void {
     flagTargetId.set(reviewId)
@@ -259,49 +263,34 @@
   // first to write one." A visitor arriving during an outage was told
   // something untrue about the content, on a site whose whole product is the
   // content. `loadFailed` takes priority and offers a retry instead.
-  const loadFailed = derived<boolean>(() => !reviewsStore.loadingFeed() && !!reviewsStore.loadError())
-  const showFilteredEmpty = derived<boolean>(() =>
-    !reviewsStore.loadingFeed() && !reviewsStore.loadError() && reviews().length === 0 && !!judgesStore.activeCategory())
-  const showGenuineEmpty = derived<boolean>(() =>
-    !reviewsStore.loadingFeed() && !reviewsStore.loadError() && reviews().length === 0 && !judgesStore.activeCategory())
+  function loadFailed(): boolean {
+    return !reviewsStore.loadingFeed() && !!reviewsStore.loadError()
+  }
+  function showFilteredEmpty(): boolean {
+    return !reviewsStore.loadingFeed() && !reviewsStore.loadError() && reviews().length === 0 && !!judgesStore.activeCategory()
+  }
+  function showGenuineEmpty(): boolean {
+    return !reviewsStore.loadingFeed() && !reviewsStore.loadError() && reviews().length === 0 && !judgesStore.activeCategory()
+  }
 
   function retryFeed(): void {
     void reviewsStore.goToFeedPage(reviewsStore.feedPage(), 20)
   }
 
-  // ── Sort order (bench-review#57) ─────────────────────────────────
-  //
-  // The likes pivot has been the source of truth for "helpful" since the
-  // reactions work landed, but nothing ever read it for ordering: both
-  // list endpoints hardcoded created_at desc, so the most useful review
-  // about a judge sank out of sight within a week of being written. That
-  // is the wrong default for a reference site, where the best answer is
-  // usually not the newest one.
-  //
-  // Sorting is SERVER-side (?sort=), like the category filter — ranking
-  // only the rows on screen would leave the site's most-marked review off
-  // page 1 unless it also happened to be recent.
-  //
-  // Routed through local deriveds rather than reading the store signal
-  // inside x-class, per the scope-binding rule.
-  const sortIsRecent = derived<boolean>(() => reviewsStore.feedSort() === 'recent')
-  const sortIsHelpful = derived<boolean>(() => reviewsStore.feedSort() === 'helpful')
-  // Hidden until there is a list to sort. These buttons are inert without
-  // JS, so `:show` (which ships them hidden and reveals on hydration) is
-  // honest here rather than a flash of controls that do not work yet.
-  const showSortBar = derived<boolean>(() => reviews().length > 0)
+  function sortIsRecent(): boolean {
+    return reviewsStore.feedSort() === 'recent'
+  }
+  function sortIsHelpful(): boolean {
+    return reviewsStore.feedSort() === 'helpful'
+  }
+  function showSortBar(): boolean {
+    return reviews().length > 0
+  }
   function setSort(next: string): void {
     void reviewsStore.setFeedSort(next)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  // Numbered pagination. buildPages returns plain objects (no signal
-  // calls / no template ternary in the :for — footgun) describing each
-  // page button; the pages() derived adds the variant class. goToPage
-  // fetches a server page and replaces the feed. NOTE: no inline-object
-  // type annotations here — stx's script type-stripping leaks the nested
-  // colons from a return/var annotation like Array<{ n: number }>, which
-  // breaks the compiled script at doFragSwap. Keep types simple/inferred.
   function buildPages(current: number, last: number) {
     if (last <= 1) return []
     const cur = Math.max(1, Math.min(current, last))
@@ -317,14 +306,21 @@
     page(last)
     return out
   }
-  const isFirstFeedPage = derived<boolean>(() => reviewsStore.feedPage() <= 1)
-  const isLastFeedPage = derived<boolean>(() => reviewsStore.feedPage() >= reviewsStore.feedLastPage())
-  const pages = derived(() => buildPages(reviewsStore.feedPage(), reviewsStore.feedLastPage()).map(it => ({
-    ...it,
-    cls: it.gap
-      ? 'text-gray-400 border-transparent pointer-events-none'
-      : (it.active ? 'bg-blue-600 text-white border-blue-600' : 'text-gray-700 border-gray-300 hover:bg-gray-50'),
-  })))
+  function isFirstFeedPage(): boolean {
+    return reviewsStore.feedPage() <= 1
+  }
+  function isLastFeedPage(): boolean {
+    return reviewsStore.feedPage() >= reviewsStore.feedLastPage()
+  }
+  interface FeedPageItem { n: number, label: string, gap: boolean, active: boolean, cls: string }
+  function pages(): FeedPageItem[] {
+    return buildPages(reviewsStore.feedPage(), reviewsStore.feedLastPage()).map(it => ({
+      ...it,
+      cls: it.gap
+        ? 'text-gray-400 border-transparent pointer-events-none'
+        : (it.active ? 'bg-blue-600 text-white border-blue-600' : 'text-gray-700 border-gray-300 hover:bg-gray-50'),
+    }))
+  }
   function goToPage(n: number): void {
     if (n < 1 || n > reviewsStore.feedLastPage() || n === reviewsStore.feedPage()) return
     reviewsStore.goToFeedPage(n)
@@ -390,7 +386,7 @@
       (stx-standards 7.3, gate check 19). The class list carries `flex`
       so bindShow reveals it by clearing the inline property. --}}
   <div
-    :show="showSortBar"
+    :show="showSortBar()"
     style="display:none"
     class="flex flex-wrap gap-2 items-center mb-4"
     role="group"
@@ -400,20 +396,20 @@
     <button
       type="button"
       aria-pressed="false"
-      x-aria-pressed="sortIsRecent ? 'true' : 'false'"
+      x-aria-pressed="sortIsRecent() ? 'true' : 'false'"
       @click="setSort('recent')"
       x-text="t('common.sort_recent')"
       class="inline-flex gap-2 items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
-      x-class="sortIsRecent ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
+      x-class="sortIsRecent() ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
     >Most recent</button>
     <button
       type="button"
       aria-pressed="false"
-      x-aria-pressed="sortIsHelpful ? 'true' : 'false'"
+      x-aria-pressed="sortIsHelpful() ? 'true' : 'false'"
       @click="setSort('helpful')"
       x-text="t('common.sort_helpful')"
       class="inline-flex gap-2 items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
-      x-class="sortIsHelpful ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
+      x-class="sortIsHelpful() ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
     >Most helpful</button>
   </div>
   {{-- Loading skeleton (bench-review#35). Renders three placeholder
@@ -451,7 +447,7 @@
       different claim about the world, and it offers the one action that can
       help. --}}
   <div
-    :show="loadFailed"
+    :show="loadFailed()"
     style="display:none"
     role="alert"
     class="mt-2 p-10 text-center bg-white border border-gray-200 rounded-xl"
@@ -466,7 +462,7 @@
     >Try again</button>
   </div>
 
-  <div :show="showFilteredEmpty" style="display:none" class="mt-2 p-10 text-center bg-gray-50 border border-dashed border-gray-200 rounded-xl">
+  <div :show="showFilteredEmpty()" style="display:none" class="mt-2 p-10 text-center bg-gray-50 border border-dashed border-gray-200 rounded-xl">
     <svg
       class="mx-auto h-10 w-10 text-gray-300"
       viewBox="0 0 24 24"
@@ -480,7 +476,7 @@
     <p class="mt-1 text-gray-500 text-sm" x-text="t('reviews.empty_category_desc')">Be the first to share your courtroom experience here.</p>
     <StxLink to="/review" class="inline-flex items-center mt-5 px-4 py-2 font-medium text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"><span x-text="t('common.write_review')">Write a review</span></StxLink>
   </div>
-  <div :show="showGenuineEmpty" style="display:none" class="mt-2 p-10 text-center bg-gray-50 border border-dashed border-gray-200 rounded-xl">
+  <div :show="showGenuineEmpty()" style="display:none" class="mt-2 p-10 text-center bg-gray-50 border border-dashed border-gray-200 rounded-xl">
     <svg
       class="mx-auto h-10 w-10 text-gray-300"
       viewBox="0 0 24 24"
@@ -651,7 +647,7 @@
     <nav class="flex flex-wrap gap-1.5 items-center justify-center" aria-label="Pagination">
       <button
         type="button"
-        x-disabled="isFirstFeedPage"
+        x-disabled="isFirstFeedPage()"
         @click="goToPage(reviewsStore.feedPage() - 1)"
         x-text="t('common.previous')"
         class="inline-flex items-center px-3 py-2 font-medium text-sm border rounded-md transition-colors"
@@ -668,7 +664,7 @@
       >{{ item.label }}</button>
       <button
         type="button"
-        x-disabled="isLastFeedPage"
+        x-disabled="isLastFeedPage()"
         @click="goToPage(reviewsStore.feedPage() + 1)"
         x-text="t('common.next')"
         class="inline-flex items-center px-3 py-2 font-medium text-sm border rounded-md transition-colors"
@@ -705,7 +701,7 @@
       <div class="mt-4">
         <label class="block font-medium text-gray-900 text-xs" x-text="t('reviews.report_reason_label')">What's wrong with it?</label>
         <div class="mt-2 space-y-1.5">
-          <label :for="opt in flagReasonOptions" class="flex gap-2 items-center px-3 py-2 text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-200 rounded-md transition-colors cursor-pointer">
+          <label :for="opt in flagReasonOptions()" class="flex gap-2 items-center px-3 py-2 text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-200 rounded-md transition-colors cursor-pointer">
             <input
               type="radio"
               name="feed_flag_reason"
