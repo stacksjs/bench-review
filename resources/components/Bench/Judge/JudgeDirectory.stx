@@ -2,6 +2,10 @@
   import type { Judge, PracticeArea } from '~/resources/types'
 
   const judgesStore = useStore('judges')
+  const i18nStore = useStore('i18n')
+  function t(key: string, params?: Record<string, string | number>): string {
+    return i18nStore.t(key, params)
+  }
   const searchQuery = state<string>('')
   const stars: number[] = [1, 2, 3, 4, 5]
 
@@ -183,8 +187,8 @@
         _reviewCount: count,
         _avgRating: rating > 0 ? rating.toFixed(1) : '',
         _reviewLabel: count > 0
-          ? `${rating > 0 ? `${rating.toFixed(1)} · ` : ''}${count} ${count === 1 ? 'review' : 'reviews'}`
-          : 'No reviews yet',
+          ? `${rating > 0 ? `${rating.toFixed(1)} · ` : ''}${count === 1 ? t('common.review_one') : t('common.review_many', { count })}`
+          : t('common.no_reviews_yet'),
         _hasReviews: count > 0,
       }
     })
@@ -241,8 +245,8 @@
 <div class="min-h-screen">
   <div class="mx-auto px-4 py-16 sm:px-6 sm:py-24 lg:px-8 max-w-7xl">
     <div class="mb-16 text-center">
-      <h1 class="font-bold text-4xl text-gray-900 tracking-tight sm:text-5xl">Judicial Directory</h1>
-      <p class="mt-4 text-gray-600 text-lg">Find and review judges across the United States</p>
+      <h1 class="font-bold text-4xl text-gray-900 tracking-tight sm:text-5xl" x-text="t('judges.title')">Judicial Directory</h1>
+      <p class="mt-4 text-gray-600 text-lg" x-text="t('judges.subtitle')">Find and review judges across the United States</p>
     </div>
 
     {{-- Practice-area filter pills (bench-review#38). Sit above the
@@ -261,18 +265,19 @@
         class="inline-flex gap-2 items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
         x-class="practiceFilter === 'all' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
       >
-        All
+        <span x-text="t('practice.all')">All</span>
         <span class="px-1.5 py-0.5 tabular-nums text-xs rounded" x-class="practiceFilter === 'all' ? 'bg-white/15 text-white' : 'bg-gray-100 text-gray-600'">{{ practiceCounts.all }}</span>
       </button>
-      <button :for="area in PRACTICE_AREAS"
+      <button
+        :for="area in PRACTICE_AREAS"
         type="button"
         aria-pressed="false"
         x-aria-pressed="practiceFilter === area ? 'true' : 'false'"
         @click="setPracticeFilter(area)"
-        class="inline-flex gap-2 items-center px-3 py-1.5 capitalize font-medium text-sm border rounded-full transition-colors"
+        class="inline-flex gap-2 items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
         x-class="practiceFilter === area ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
       >
-        <span>{{ area }}</span>
+        <span>{{ i18nStore.formatPracticeArea(area) }}</span>
         <span class="px-1.5 py-0.5 tabular-nums text-xs rounded" x-class="practiceFilter === area ? 'bg-white/15 text-white' : 'bg-gray-100 text-gray-600'">{{ practiceCounts[area] }}</span>
       </button>
     </div>
@@ -287,6 +292,7 @@
               @input="resetWindow()"
               aria-label="Search judges by name, court, or location"
               placeholder="Search by name, court, or location..."
+              x-placeholder="t('judges.search_placeholder')"
               class="block pl-12 pr-4 py-3 w-full text-gray-900 sm:leading-6 sm:text-sm placeholder:text-gray-400 bg-gray-50 border-0 ring-1 ring-gray-200 ring-inset rounded-xl focus:ring-2 focus:ring-blue-600 focus:ring-inset duration-200 transition-all"
             >
             <div class="flex absolute inset-y-0 left-0 items-center pl-4">
@@ -302,7 +308,7 @@
     {{-- State filter (bench-review#30): compact select so 50+ states never
         push judge cards screens down on mobile. --}}
     <div :if="availableStates.length > 0" class="flex flex-wrap gap-3 items-center mb-4">
-      <label for="judge-state-filter" class="font-medium text-gray-700 text-sm">State</label>
+      <label for="judge-state-filter" class="font-medium text-gray-700 text-sm" x-text="t('judges.state_label')">State</label>
       <select
         id="judge-state-filter"
         aria-label="Filter by state"
@@ -310,7 +316,7 @@
         @change="setStateFilter($event.target.value)"
         class="pl-3 pr-9 py-1.5 text-gray-900 text-sm bg-white border border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm"
       >
-        <option value="all">All states</option>
+        <option value="all" x-text="t('judges.all_states')">All states</option>
         <option :for="s in availableStates" :value="s">{{ s }}</option>
       </select>
       <button
@@ -318,6 +324,7 @@
         :show="stateFilter() !== 'all'"
         style="display:none"
         @click="setStateFilter('all')"
+        x-text="t('judges.clear_state')"
         class="font-medium text-blue-600 text-xs hover:text-blue-700 hover:underline"
       >Clear state</button>
     </div>
@@ -331,6 +338,7 @@
         aria-pressed="false"
         x-aria-pressed="ratingFilter === 'all' ? 'true' : 'false'"
         @click="setRatingFilter('all')"
+        x-text="t('judges.any_rating')"
         class="inline-flex items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
         x-class="ratingFilter === 'all' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
       >Any rating</button>
@@ -339,25 +347,28 @@
         aria-pressed="false"
         x-aria-pressed="ratingFilter === '4' ? 'true' : 'false'"
         @click="setRatingFilter('4')"
+        x-text="t('judges.stars_up', { stars: 4 })"
         class="inline-flex items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
         x-class="ratingFilter === '4' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
-      >4★ and up</button>
+      >4★ &amp; up</button>
       <button
         type="button"
         aria-pressed="false"
         x-aria-pressed="ratingFilter === '3' ? 'true' : 'false'"
         @click="setRatingFilter('3')"
+        x-text="t('judges.stars_up', { stars: 3 })"
         class="inline-flex items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
         x-class="ratingFilter === '3' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
-      >3★ and up</button>
+      >3★ &amp; up</button>
       <button
         type="button"
         aria-pressed="false"
         x-aria-pressed="ratingFilter === '2' ? 'true' : 'false'"
         @click="setRatingFilter('2')"
+        x-text="t('judges.stars_up', { stars: 2 })"
         class="inline-flex items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
         x-class="ratingFilter === '2' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
-      >2★ and up</button>
+      >2★ &amp; up</button>
     </div>
 
     <div class="flex flex-wrap gap-2 mb-6" role="group" aria-label="Filter by review activity">
@@ -366,6 +377,7 @@
         aria-pressed="false"
         x-aria-pressed="hasReviewsFilter === 'all' ? 'true' : 'false'"
         @click="setHasReviewsFilter('all')"
+        x-text="t('judges.any_activity')"
         class="inline-flex items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
         x-class="hasReviewsFilter === 'all' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
       >Any activity</button>
@@ -374,6 +386,7 @@
         aria-pressed="false"
         x-aria-pressed="hasReviewsFilter === 'with' ? 'true' : 'false'"
         @click="setHasReviewsFilter('with')"
+        x-text="t('judges.with_reviews')"
         class="inline-flex items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
         x-class="hasReviewsFilter === 'with' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
       >With reviews</button>
@@ -382,6 +395,7 @@
         aria-pressed="false"
         x-aria-pressed="hasReviewsFilter === 'without' ? 'true' : 'false'"
         @click="setHasReviewsFilter('without')"
+        x-text="t('judges.without_reviews')"
         class="inline-flex items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
         x-class="hasReviewsFilter === 'without' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
       >Without reviews</button>
@@ -462,6 +476,7 @@
           type="button"
           x-disabled="isFirstPage"
           @click="goToPage(currentPage() - 1)"
+          x-text="t('common.previous')"
           class="inline-flex items-center px-3 py-2 font-medium text-sm border rounded-md transition-colors"
           x-class="currentPage() <= 1 ? 'text-gray-400 border-gray-200 cursor-not-allowed' : 'text-gray-700 border-gray-300 hover:bg-gray-50'"
           aria-label="Previous page"
@@ -478,12 +493,13 @@
           type="button"
           x-disabled="isLastPage"
           @click="goToPage(currentPage() + 1)"
+          x-text="t('common.next')"
           class="inline-flex items-center px-3 py-2 font-medium text-sm border rounded-md transition-colors"
           x-class="currentPage() >= lastPage() ? 'text-gray-400 border-gray-200 cursor-not-allowed' : 'text-gray-700 border-gray-300 hover:bg-gray-50'"
           aria-label="Next page"
         >Next</button>
       </nav>
-      <p class="text-gray-500 text-xs">{{ 'Page ' + Math.min(currentPage(), lastPage()) + ' of ' + lastPage() + ' · ' + filteredJudges().length + ' judges' }}</p>
+      <p class="text-gray-500 text-xs">{{ t('common.pagination_judges', { page: Math.min(currentPage(), lastPage()), last: lastPage(), total: filteredJudges().length }) }}</p>
     </div>
 
     {{-- Empty state. Gated on !loading so it doesn't flash during the
@@ -500,10 +516,11 @@
     class="mt-2 p-12 text-center bg-white border border-gray-200 rounded-2xl"
   >
     <p class="font-medium text-gray-900">{{ judgesStore.loadError() }}</p>
-    <p class="mt-1 text-gray-500 text-sm">This is a problem on our side, not with your connection to the rest of the site.</p>
+    <p class="mt-1 text-gray-500 text-sm" x-text="t('common.server_issue')">This is a problem on our side, not with your connection to the rest of the site.</p>
     <button
       type="button"
       @click="retryLoad()"
+      x-text="t('common.try_again')"
       class="inline-flex items-center mt-5 px-4 py-2 font-medium text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"
     >Try again</button>
   </div>
@@ -518,12 +535,13 @@
       >
         <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
       </svg>
-      <p class="mt-4 font-medium text-gray-900">{{ (practiceFilter() !== 'all' || stateFilter() !== 'all' || ratingFilter() !== 'all' || hasReviewsFilter() !== 'all' || searchQuery() !== '') ? 'No judges match these filters' : 'No judges yet' }}</p>
-      <p x-class="hasActiveFilters() ? '' : 'hidden'" class="mt-1 text-gray-500 text-sm">Try a different practice area or state, or clear the filters to see all judges.</p>
+      <p class="mt-4 font-medium text-gray-900">{{ (practiceFilter() !== 'all' || stateFilter() !== 'all' || ratingFilter() !== 'all' || hasReviewsFilter() !== 'all' || searchQuery() !== '') ? t('judges.empty_filtered') : t('judges.empty_none') }}</p>
+      <p x-class="hasActiveFilters() ? '' : 'hidden'" x-text="t('judges.empty_filtered_hint')" class="mt-1 text-gray-500 text-sm">Try broadening your search or clearing the active filters.</p>
       <button
         x-class="hasActiveFilters() ? '' : 'hidden'"
         type="button"
         @click="clearFilters()"
+        x-text="t('common.clear_filters')"
         class="inline-flex items-center mt-5 px-4 py-2 font-medium text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"
       >Clear filters</button>
     </div>

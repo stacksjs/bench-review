@@ -16,6 +16,10 @@
   ]
 
   const judgesStore = useStore('judges')
+  const i18nStore = useStore('i18n')
+  function t(key: string): string {
+    return i18nStore.t(key)
+  }
 
   // Fetch lightweight aggregate counts on hydration instead of pulling
   // the entire 2,740-row judge directory. Falls back to counting from
@@ -48,7 +52,7 @@
         counts[area] = (counts[area] || 0) + 1
       }
     }
-    return ORDER.map(({ key, label }) => ({ key, label, count: counts[key] || 0 }))
+    return ORDER.map(({ key }) => ({ key, label: i18nStore.formatPracticeArea(key), count: counts[key] || 0 }))
   })
 
   // Active category + toggle action live on the judges store so a
@@ -71,7 +75,7 @@
 </script>
 
 <div class="p-4 bg-white border border-gray-200 rounded-xl shadow-sm">
-  <h2 class="font-semibold text-base text-gray-900">Explore Categories</h2>
+  <h2 class="font-semibold text-base text-gray-900" x-text="t('reviews.explore_categories')">Explore Categories</h2>
   <nav class="flex lg:flex-col gap-2 lg:gap-1 overflow-x-auto mt-3 lg:mt-4 pb-1 lg:pb-0" aria-label="Practice area filters">
     <button
       :for="category in categories"

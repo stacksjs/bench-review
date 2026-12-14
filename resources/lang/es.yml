@@ -1,0 +1,48 @@
+lang:
+  label: Idioma
+  en: English
+  es: Español
+nav:
+  skip_to_content: Ir al contenido
+  find_judges: Buscar jueces
+  courthouses: Tribunales
+  write_review: Escribir reseña
+  reviews: Reseñas
+  submit_judge: Sugerir un juez
+  search_placeholder: Buscar jueces o tribunales...
+  log_in: Iniciar sesión
+  sign_up: Registrarse
+  notifications: Notificaciones
+  profile: Perfil
+  my_reviews: Mis reseñas
+  settings: Configuración
+  help_faq: Ayuda y preguntas
+  sign_out: Cerrar sesión
+practice:
+  all_reviews: Todas las reseñas
+  criminal: Penal
+  civil: Civil
+  family: Familia
+  probate: Sucesiones
+  appellate: Apelaciones
+  bankruptcy: Quiebras
+  other: Otros
+home:
+  hero_title: Descubre jueces y reseñas de tribunales
+  hero_subtitle: Reseñas directas sobre trato en sala, imparcialidad y fallos escritas por abogados, secretarios y personal judicial.
+  recent_activity: Actividad reciente
+judges:
+  title: Directorio Judicial
+  subtitle: Encuentra y califica jueces en todo Estados Unidos
+courts:
+  title: Directorio de Tribunales
+  subtitle: Encuentra tribunales en todo Estados Unidos
+reviews:
+  title: Últimas Reseñas
+  subtitle: Explora reseñas verificadas de la comunidad por área legal o fecha.
+  explore_categories: Explorar categorías
+auth:
+  login_title: Bienvenido de nuevo
+  register_title: Crea tu cuenta
+  sign_in: Iniciar sesión
+  sign_up: Registrarse

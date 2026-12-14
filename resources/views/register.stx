@@ -15,6 +15,10 @@
   useHead({ title: 'Register - Bench Review' })
 
   const auth = useStore('auth')
+  const i18nStore = useStore('i18n')
+  function t(key: string): string {
+    return i18nStore.t(key)
+  }
   void auth.requireGuest()
 
   const toast = useStore('toast')
@@ -46,19 +50,19 @@
     termsError.set(false)
 
     if (password() !== confirmPwd()) {
-      submitError.set('Passwords do not match.')
+      submitError.set(t('auth.err_passwords_mismatch'))
       passwordError.set(true)
       confirmError.set(true)
-      toast.error('Password', 'Passwords do not match.')
+      toast.error(t('auth.password'), t('auth.err_passwords_mismatch'))
       loading.set(false)
       // After loading clears: a disabled input cannot take focus.
       passwordField()?.focus()
       return
     }
     if (password().length < 8) {
-      submitError.set('Password must be at least 8 characters.')
+      submitError.set(t('auth.err_password_short'))
       passwordError.set(true)
-      toast.error('Password', 'Password must be at least 8 characters.')
+      toast.error(t('auth.password'), t('auth.err_password_short'))
       loading.set(false)
       // After loading clears: a disabled input cannot take focus.
       passwordField()?.focus()
@@ -66,7 +70,7 @@
     }
 
     if (!acceptedTerms()) {
-      submitError.set('Please confirm you are 18 or older and agree to the Terms of Service and Privacy Policy.')
+      submitError.set(t('auth.err_terms_required'))
       termsError.set(true)
       loading.set(false)
       return
@@ -81,7 +85,7 @@
     })
     loading.set(false)
     if (!result.ok) {
-      submitError.set(result.error || 'Registration failed. Please try again.')
+      submitError.set(result.error || t('auth.err_register_failed'))
       return
     }
     // Back to the page that asked for sign-in, if it is on this site.
@@ -92,11 +96,11 @@
 <div class="py-6 sm:py-12">
   <div class="sm:mx-auto sm:max-w-[480px] sm:w-full">
     <div class="px-6 py-10 sm:px-12 bg-white border border-gray-200/80 sm:rounded-xl shadow-sm">
-      <h1 class="mb-6 font-bold text-2xl text-center text-gray-900 tracking-tight">Create your account</h1>
+      <h1 class="mb-6 font-bold text-2xl text-center text-gray-900 tracking-tight" x-text="t('auth.register_title')">Create your account</h1>
 
       <form @submit.prevent="submit()" class="space-y-6">
         <div>
-          <label for="name" class="block font-medium text-gray-900 text-sm/6">Full name</label>
+          <label for="name" class="block font-medium text-gray-900 text-sm/6" x-text="t('auth.full_name')">Full name</label>
           <div class="mt-2">
             <input
               x-model="name"
@@ -112,7 +116,7 @@
         </div>
 
         <div>
-          <label for="email" class="block font-medium text-gray-900 text-sm/6">Email address</label>
+          <label for="email" class="block font-medium text-gray-900 text-sm/6" x-text="t('auth.email')">Email address</label>
           <div class="mt-2">
             <input
               x-model="email"
@@ -128,7 +132,7 @@
         </div>
 
         <div>
-          <label for="password" class="block font-medium text-gray-900 text-sm/6">Password</label>
+          <label for="password" class="block font-medium text-gray-900 text-sm/6" x-text="t('auth.password')">Password</label>
           <div class="relative mt-2">
             <input
               x-model="password"
@@ -150,13 +154,13 @@
               aria-pressed="false"
               x-aria-pressed="showPassword() ? 'true' : 'false'"
               class="flex absolute inset-y-0 right-0 items-center px-3 font-medium text-gray-500 text-xs hover:text-gray-800 rounded-r-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-[-2px]"
-            >{{ showPassword() ? 'Hide' : 'Show' }}</button>
+            >{{ showPassword() ? t('common.hide') : t('common.show') }}</button>
           </div>
-          <p class="mt-1 text-gray-500 text-xs">At least 8 characters.</p>
+          <p class="mt-1 text-gray-500 text-xs" x-text="t('auth.password_hint')">At least 8 characters.</p>
         </div>
 
         <div>
-          <label for="password_confirmation" class="block font-medium text-gray-900 text-sm/6">Confirm password</label>
+          <label for="password_confirmation" class="block font-medium text-gray-900 text-sm/6" x-text="t('auth.confirm_password')">Confirm password</label>
           <div class="mt-2">
             <input
               type="password"
@@ -185,20 +189,20 @@
             class="flex-none mt-0.5 h-4 w-4 text-blue-600 border-gray-300 rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2"
           >
           <label for="terms-accepted" class="text-gray-600 text-sm" x-class="termsError() ? 'text-red-700' : 'text-gray-600'">
-            I am 18 or older and agree to the
+            <span x-text="t('auth.terms_prefix')">I am 18 or older and agree to the</span>
             <a
               href="/terms"
               target="_blank"
               rel="noopener"
               class="font-medium text-blue-700 underline underline-offset-2 hover:text-blue-900"
-            >Terms of Service</a>
-            and
+            ><span x-text="t('disclaimer.terms')">Terms of Service</span></a>
+            <span x-text="t('auth.terms_and')">and</span>
             <a
               href="/privacy"
               target="_blank"
               rel="noopener"
               class="font-medium text-blue-700 underline underline-offset-2 hover:text-blue-900"
-            >Privacy Policy</a>.
+            ><span x-text="t('auth.privacy_policy')">Privacy Policy</span></a>.
           </label>
         </div>
 
@@ -238,14 +242,14 @@
             stroke-width="3"
             stroke-linecap="round"
           ></path></svg>
-          <span>{{ loading() ? 'Creating account...' : 'Sign up' }}</span>
+          <span>{{ loading() ? t('auth.creating_account') : t('nav.sign_up') }}</span>
         </button>
       </form>
     </div>
 
     <p class="mt-8 text-center text-gray-500 text-sm/6">
-      Already have an account?
-      <StxLink to="/login" x-to="auth.signInUrl('/login')" class="font-semibold text-blue-600 hover:text-blue-700 transition-colors">Sign in</StxLink>
+      <span x-text="t('auth.already_have_account')">Already have an account?</span>
+      <StxLink to="/login" x-to="auth.signInUrl('/login')" class="font-semibold text-blue-600 hover:text-blue-700 transition-colors"><span x-text="t('auth.sign_in')">Sign in</span></StxLink>
     </p>
   </div>
 </div>

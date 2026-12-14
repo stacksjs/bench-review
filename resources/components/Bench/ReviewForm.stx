@@ -33,6 +33,10 @@
   const reviewsStore = useStore('reviews')
   const judgesStore = useStore('judges')
   const toast = useStore('toast')
+  const i18nStore = useStore('i18n')
+  function t(key: string): string {
+    return i18nStore.t(key)
+  }
   const auth = useStore('auth')
 
   // ── URL-driven judge preload ──────────────────────────────────────
@@ -621,13 +625,13 @@
       per-aspect "Judge's Performance" scorecard was dropped), and the
       freeform text. One card, only enabled once a judge is set. --}}
   <div :if="judge && !submitted" class="mt-2 p-6 sm:p-8 bg-white border border-gray-200 rounded-2xl shadow-sm">
-    <h2 class="font-semibold text-base text-gray-900">Your review</h2>
+    <h2 class="font-semibold text-base text-gray-900" x-text="t('review_form.your_review')">Your review</h2>
     <p class="mt-1 text-gray-500 text-sm">A title, your overall rating, and your written feedback.</p>
 
     <div class="mt-6 space-y-8">
       {{-- Title --}}
       <div>
-        <label for="title" class="block font-medium text-gray-900 text-sm">Review Title</label>
+        <label for="title" class="block font-medium text-gray-900 text-sm" x-text="t('review_form.review_title')">Review Title</label>
         <div class="mt-2">
           <input
             type="text"
@@ -637,6 +641,7 @@
             x-model="reviewTitle"
             x-disabled="!judge"
             placeholder="Brief summary of your experience"
+            x-placeholder="t('review_form.review_title_placeholder')"
             class="block px-3 py-2 w-full text-gray-900 text-sm placeholder:text-gray-400 bg-white border rounded-md focus:outline-none shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
             {{--
             The
@@ -715,7 +720,7 @@
             so the `for` pointed at nothing and the group had no accessible
             name. `aria-labelledby` on the radiogroup is the shape that
             actually works (bench-review#58). --}}
-        <span id="rating-label" class="block font-medium text-gray-900 text-sm">Overall Rating</span>
+        <span id="rating-label" class="block font-medium text-gray-900 text-sm" x-text="t('review_form.overall_rating')">Overall Rating</span>
         <div class="flex items-center mt-2 space-x-2">
           <div
             role="radiogroup"
@@ -766,7 +771,7 @@
             is read by Bench/RichTextEditor, which puts `aria-labelledby` on
             the editable once it exists — the only way to name a control that
             does not exist at render time (bench-review#58). --}}
-        <span id="review-label" class="block font-medium text-gray-900 text-sm">Your Review</span>
+        <span id="review-label" class="block font-medium text-gray-900 text-sm" x-text="t('review_form.your_review')">Your Review</span>
         <div
           data-richtext-label="review-label"
           class="mt-2 border shadow-sm transition-colors"
@@ -775,7 +780,7 @@
         >
           @include('Bench/RichTextEditor')
         </div>
-        <p class="mt-2 text-gray-500 text-xs">Please be specific about your experience and maintain a professional tone.</p>
+        <p class="mt-2 text-gray-500 text-xs" x-text="t('review_form.professional_tone')">Please be specific about your experience and maintain a professional tone.</p>
       </div>
     </div>
   </div>
@@ -830,7 +835,12 @@
     </p>
 
     <div class="flex gap-x-4 items-center justify-end">
-      <button type="button" @click="handleCancel()" class="px-4 py-2 font-semibold text-gray-700 text-sm hover:bg-gray-50 border border-gray-200 rounded-md hover:border-gray-300 transition-colors">Cancel</button>
+      <button
+        type="button"
+        @click="handleCancel()"
+        x-text="t('reviews.report_cancel')"
+        class="px-4 py-2 font-semibold text-gray-700 text-sm hover:bg-gray-50 border border-gray-200 rounded-md hover:border-gray-300 transition-colors"
+      >Cancel</button>
       {{-- Call-syntax `judge()` / `reviewsStore.submitting()` on
           purpose. Bare `reviewsStore.submitting` returned the
           function reference in this scope (not the unwrapped value)
@@ -866,7 +876,7 @@
         stroke="currentColor"
         stroke-width="3"
         stroke-linecap="round"
-      ></path></svg><span>{{ reviewsStore.submitting() ? 'Submitting…' : 'Submit Review' }}</span></button>
+      ></path></svg><span>{{ reviewsStore.submitting() ? t('review_form.submitting') : t('review_form.submit') }}</span></button>
     </div>
   </div>
 

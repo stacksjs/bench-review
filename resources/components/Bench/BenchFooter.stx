@@ -1,3 +1,10 @@
+<script client>
+  const i18nStore = useStore('i18n')
+  function t(key: string, params?: Record<string, string | number>): string {
+    return i18nStore.t(key, params)
+  }
+</script>
+
 <footer class="text-slate-300 bg-[#0b1e3b]">
   <div class="mx-auto px-6 py-14 lg:px-8 max-w-7xl">
     {{-- Main footer grid --}}
@@ -14,39 +21,39 @@
             class="h-12 w-auto brightness-0 invert"
           />
         </StxLink>
-        <p class="mt-4 max-w-xs leading-6 text-slate-400 text-sm">
+        <p class="mt-4 max-w-xs leading-6 text-slate-400 text-sm" x-text="t('footer.tagline')">
           Like Glassdoor for the judiciary. Reviews from clerks, attorneys, and court staff to bring transparency to the bench.
         </p>
       </div>
 
       <div>
-        <h2 class="font-semibold text-sm text-white">Discover</h2>
+        <h2 class="font-semibold text-sm text-white" x-text="t('footer.discover')">Discover</h2>
         <ul class="mt-4 space-y-3 text-sm">
-          <li><StxLink to="/judges" class="text-slate-400 hover:text-white transition-colors">Find Judges</StxLink></li>
-          <li><StxLink to="/court-houses" class="text-slate-400 hover:text-white transition-colors">Court Houses</StxLink></li>
-          <li><StxLink to="/reviews" class="text-slate-400 hover:text-white transition-colors">Latest Reviews</StxLink></li>
+          <li><StxLink to="/judges" class="text-slate-400 hover:text-white transition-colors"><span x-text="t('nav.find_judges')">Find Judges</span></StxLink></li>
+          <li><StxLink to="/court-houses" class="text-slate-400 hover:text-white transition-colors"><span x-text="t('nav.court_houses')">Court Houses</span></StxLink></li>
+          <li><StxLink to="/reviews" class="text-slate-400 hover:text-white transition-colors"><span x-text="t('footer.latest_reviews')">Latest Reviews</span></StxLink></li>
         </ul>
       </div>
 
       <div>
-        <h2 class="font-semibold text-sm text-white">Contribute</h2>
+        <h2 class="font-semibold text-sm text-white" x-text="t('footer.contribute')">Contribute</h2>
         <ul class="mt-4 space-y-3 text-sm">
-          <li><StxLink to="/review" class="text-slate-400 hover:text-white transition-colors">Write a Review</StxLink></li>
-          <li><StxLink to="/judges/submit" class="text-slate-400 hover:text-white transition-colors">Submit a Judge</StxLink></li>
-          <li><StxLink to="/judges/signup" class="text-slate-400 hover:text-white transition-colors">Are you a judge? Claim your profile</StxLink></li>
-          <li><StxLink to="/register" class="text-slate-400 hover:text-white transition-colors">Create Account</StxLink></li>
+          <li><StxLink to="/review" class="text-slate-400 hover:text-white transition-colors"><span x-text="t('nav.write_review')">Write a Review</span></StxLink></li>
+          <li><StxLink to="/judges/submit" class="text-slate-400 hover:text-white transition-colors"><span x-text="t('nav.submit_judge')">Submit a Judge</span></StxLink></li>
+          <li><StxLink to="/judges/signup" class="text-slate-400 hover:text-white transition-colors"><span x-text="t('footer.claim_profile')">Are you a judge? Claim your profile</span></StxLink></li>
+          <li><StxLink to="/register" class="text-slate-400 hover:text-white transition-colors"><span x-text="t('footer.create_account')">Create Account</span></StxLink></li>
         </ul>
       </div>
 
       <div>
-        <h2 class="font-semibold text-sm text-white">Company</h2>
+        <h2 class="font-semibold text-sm text-white" x-text="t('footer.company')">Company</h2>
         <ul class="mt-4 space-y-3 text-sm">
-          <li><StxLink to="/about" class="text-slate-400 hover:text-white transition-colors">About</StxLink></li>
-          <li><StxLink to="/faq" class="text-slate-400 hover:text-white transition-colors">FAQ</StxLink></li>
-          <li><StxLink to="/contact" class="text-slate-400 hover:text-white transition-colors">Contact</StxLink></li>
-          <li><StxLink to="/guidelines" class="text-slate-400 hover:text-white transition-colors">Guidelines</StxLink></li>
-          <li><StxLink to="/privacy" class="text-slate-400 hover:text-white transition-colors">Privacy</StxLink></li>
-          <li><StxLink to="/terms" class="text-slate-400 hover:text-white transition-colors">Terms</StxLink></li>
+          <li><StxLink to="/about" class="text-slate-400 hover:text-white transition-colors"><span x-text="t('footer.about')">About</span></StxLink></li>
+          <li><StxLink to="/faq" class="text-slate-400 hover:text-white transition-colors"><span x-text="t('footer.faq')">FAQ</span></StxLink></li>
+          <li><StxLink to="/contact" class="text-slate-400 hover:text-white transition-colors"><span x-text="t('footer.contact')">Contact</span></StxLink></li>
+          <li><StxLink to="/guidelines" class="text-slate-400 hover:text-white transition-colors"><span x-text="t('footer.guidelines')">Guidelines</span></StxLink></li>
+          <li><StxLink to="/privacy" class="text-slate-400 hover:text-white transition-colors"><span x-text="t('footer.privacy')">Privacy</span></StxLink></li>
+          <li><StxLink to="/terms" class="text-slate-400 hover:text-white transition-colors"><span x-text="t('footer.terms')">Terms</span></StxLink></li>
         </ul>
       </div>
     </div>
@@ -68,7 +75,7 @@
           height="40"
           class="h-10 w-auto brightness-0 invert"
         />
-        <p class="text-slate-400 text-sm/6">&copy; 2026 Bench Review. All rights reserved. Built with <a href="https://github.com/stacksjs/stacks" class="text-slate-200 underline underline-offset-2 hover:text-white">Stacks</a>.</p>
+        <p class="text-slate-400 text-sm/6"><span x-text="`© 2026 Bench Review. ${t('footer.rights')}`">&copy; 2026 Bench Review. All rights reserved. Built with</span> <a href="https://github.com/stacksjs/stacks" class="text-slate-200 underline underline-offset-2 hover:text-white">Stacks</a>.</p>
       </div>
 
       <div class="flex gap-x-6 justify-center">

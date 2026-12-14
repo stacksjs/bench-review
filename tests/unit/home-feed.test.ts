@@ -30,7 +30,7 @@ describe('Yelp-style homepage review feed', () => {
     const feed = await read('resources/components/Bench/HomeFeed.stx')
 
     expect(feed).toContain('Recent Activity')
-    expect(feed).toContain('Welcome back, {{ firstName }}')
+    expect(feed).toContain('t(\'home.welcome_back\', { name: firstName() })')
     expect(feed).toContain('selectCategory(\'civil\')')
     expect(feed).toContain('setSort(\'recent\')')
     expect(feed).toContain('setSort(\'helpful\')')

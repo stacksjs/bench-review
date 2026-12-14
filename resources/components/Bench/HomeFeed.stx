@@ -96,6 +96,11 @@
   const reviewsStore = useStore('reviews')
   const authStore = useStore('auth')
   const profileStore = useStore('profile')
+  const i18nStore = useStore('i18n')
+
+  function t(key: string, params?: Record<string, string | number>): string {
+    return i18nStore.t(key, params)
+  }
 
   const FEED_PER_PAGE = 10
   const stars: number[] = [1, 2, 3, 4, 5]
@@ -128,10 +133,7 @@
   }
 
   function formatDate(dateStr: string | null | undefined): string {
-    if (!dateStr) return ''
-    const d = new Date(dateStr)
-    if (Number.isNaN(d.getTime())) return ''
-    return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+    return i18nStore.formatDate(dateStr)
   }
 
   function snippet(html: string | null | undefined, max = 240): string {
@@ -142,7 +144,7 @@
 
   function formatPractice(area: string | null | undefined): string {
     if (!area || area === 'other') return ''
-    return area.charAt(0).toUpperCase() + area.slice(1)
+    return i18nStore.formatPracticeArea(area)
   }
 
   function avatarUrl(raw: string | null | undefined): string {
@@ -209,18 +211,17 @@
   const userInitials = derived<string>(() => initialsFor(authStore.user()?.name))
 
   const myReviewSummary = derived<string>(() => {
-    if (!profileStore.loaded()) return 'Share your courtroom experience with the community.'
+    if (!profileStore.loaded()) return t('home.summary_loading')
     const count = profileStore.myReviews().length
-    if (count === 0) return 'You haven\'t written a review yet. Share your first courtroom experience.'
-    return count === 1 ? 'You\'ve shared 1 review. Ready to review another judge?' : `You've shared ${count} reviews. Thanks for keeping the bench transparent.`
+    if (count === 0) return t('home.summary_empty')
+    return count === 1 ? t('home.summary_one') : t('home.summary_many', { count })
   })
 
   const activeCategory = derived<string>(() => judgesStore.activeCategory())
 
   const activeCategoryLabel = derived<string>(() => {
     const active = judgesStore.activeCategory()
-    const match = PRACTICE_OPTIONS.find(o => o.key === active)
-    return match && match.key ? match.label : ''
+    return active ? i18nStore.formatPracticeArea(active) : ''
   })
 
   const hasActiveCategory = derived<boolean>(() => !!judgesStore.activeCategory())
@@ -238,7 +239,7 @@
       .map((r: JudgeReviewRow) => {
         const j = byId[Number(r.judge_id)]
         const rv = (r as any).reviewer
-        const authorName = rv && rv.name ? String(rv.name) : 'Reviewer'
+        const authorName = rv && rv.name ? String(rv.name) : t('common.reviewer')
         const authorId = rv && rv.id ? (Number(rv.id) || 0) : 0
         const liked = !!(r as any).liked_by_me
         const isOwn = !!(r as any).is_mine
@@ -250,7 +251,7 @@
 
         return {
           id: r.id,
-          title: r.title || 'Untitled review',
+          title: r.title || t('common.untitled_review'),
           excerpt: snippet(r.content, 240),
           rating,
           ratingLabel: rating > 0 ? rating.toFixed(1) : '—',
@@ -261,13 +262,13 @@
             ? 'bg-blue-50 text-blue-700 border-blue-200'
             : 'bg-white text-gray-600 border-gray-200 hover:border-gray-300 hover:text-gray-900',
           comments,
-          commentLabel: comments === 0 ? 'Discuss' : (comments === 1 ? '1 comment' : `${comments} comments`),
+          commentLabel: comments === 0 ? t('common.discuss') : (comments === 1 ? t('common.comment_one') : t('common.comment_many', { count: comments })),
           date: formatDate(r.created_at),
           authorId,
           authorName,
           authorInitials: initialsFor(authorName),
           judgeId: Number(j ? j.id : r.judge_id),
-          judgeName: j ? j.name : ((r as any).judge?.name || 'Judge'),
+          judgeName: j ? j.name : ((r as any).judge?.name || t('common.judge')),
           judgeImageUrl: avatarUrl((j as any)?.photo || (j as any)?.image_url || (r as any).judge?.image_url),
           judgeContext,
           practiceLabel: formatPractice((j as any)?.practice_area || (r as any).judge?.practice_area),
@@ -283,20 +284,22 @@
     !reviewsStore.loadingFeed() && !reviewsStore.loadError() && feedItems().length === 0 && !judgesStore.activeCategory())
   const hasLikeError = derived<boolean>(() => !!likeError())
   const showPagination = derived<boolean>(() => reviewsStore.feedLastPage() > 1)
+  const isFirstFeedPage = derived<boolean>(() => reviewsStore.feedPage() <= 1)
+  const isLastFeedPage = derived<boolean>(() => reviewsStore.feedPage() >= reviewsStore.feedLastPage())
 
   const feedCountLabel = derived<string>(() => {
     const total = reviewsStore.feedTotal()
     if (total <= 0) return ''
-    return total === 1 ? '1 review' : `${total} reviews`
+    return total === 1 ? t('common.review_one') : t('common.review_many', { count: total })
   })
 
   const showTrending = derived<boolean>(() => trendingJudges().length > 0)
   const showTopRated = derived<boolean>(() => topRatedJudges().length > 0)
   const showActiveReviewers = derived<boolean>(() => activeReviewers().length > 0)
 
-  const topJudgesTitle = derived<string>(() => showTopRated() ? 'Top-rated judges' : 'Featured judges')
+  const topJudgesTitle = derived<string>(() => showTopRated() ? t('home.top_rated_title') : t('home.featured_title'))
   const topJudgesSubtitle = derived<string>(() =>
-    showTopRated() ? 'Highest-rated based on published reviews' : 'From the Bench Review directory')
+    showTopRated() ? t('home.top_rated_subtitle') : t('home.featured_subtitle'))
 
   const sidebarJudges = derived<SidebarJudge[]>(() => {
     if (topRatedJudges().length > 0) {
@@ -306,7 +309,7 @@
         courtName: j.court_name || '',
         imageUrl: avatarUrl(j.image_url),
         ratingLabel: j.avg_rating != null ? j.avg_rating.toFixed(1) : '',
-        reviewLabel: j.review_count === 1 ? '1 review' : `${j.review_count} reviews`,
+        reviewLabel: j.review_count === 1 ? t('common.review_one') : t('common.review_many', { count: j.review_count }),
         hasRating: j.avg_rating != null && j.avg_rating > 0,
       }))
     }
@@ -436,10 +439,10 @@
   <section aria-label="Search and quick actions" class="pb-8 border-b border-gray-200/80">
     <div class="grid gap-6 grid-cols-1 lg:grid-cols-12 items-stretch">
       <div class="lg:col-span-8 flex flex-col justify-center">
-        <h1 class="font-bold text-3xl text-gray-900 tracking-tight sm:text-4xl">
+        <h1 class="font-bold text-3xl text-gray-900 tracking-tight sm:text-4xl" x-text="t('home.hero_title')">
           Discover judges &amp; courtroom reviews
         </h1>
-        <p class="mt-2 max-w-2xl text-gray-600 text-sm sm:text-base">
+        <p class="mt-2 max-w-2xl text-gray-600 text-sm sm:text-base" x-text="t('home.hero_subtitle')">
           First-hand reviews of courtroom temperament, fairness, and rulings from attorneys, clerks, and court staff.
         </p>
 
@@ -449,7 +452,7 @@
           class="flex flex-col sm:flex-row gap-2 sm:gap-0 sm:items-center mt-5 p-1.5 bg-white border border-gray-200 rounded-xl shadow-sm focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-100 transition-all"
         >
           <div class="relative flex-1 min-w-0">
-            <label for="home-search-query" class="sr-only">Judge name, courthouse, or practice area</label>
+            <label for="home-search-query" class="sr-only" x-text="t('home.search_query_label')">Judge name, courthouse, or practice area</label>
             <div class="flex absolute inset-y-0 left-0 items-center pl-3 pointer-events-none">
               <Icon name="search" size="18" class="text-gray-400" />
             </div>
@@ -458,12 +461,13 @@
               type="text"
               x-model="search.query"
               placeholder="Judge name, court, or practice area"
+              x-placeholder="t('home.search_query_placeholder')"
               class="block pl-9 pr-3 py-2.5 w-full text-gray-900 text-sm placeholder:text-gray-400 bg-transparent border-0 focus:outline-none focus:ring-0"
             >
           </div>
           <div class="hidden sm:block h-6 w-px bg-gray-200" aria-hidden="true"></div>
           <div class="relative sm:w-52 flex-none">
-            <label for="home-search-location" class="sr-only">City or state</label>
+            <label for="home-search-location" class="sr-only" x-text="t('home.search_location_label')">City or state</label>
             <div class="flex absolute inset-y-0 left-0 items-center pl-3 pointer-events-none">
               <Icon name="map-pin" size="18" class="text-gray-400" />
             </div>
@@ -472,11 +476,13 @@
               type="text"
               x-model="search.location"
               placeholder="City or state"
+              x-placeholder="t('home.search_location_placeholder')"
               class="block pl-9 pr-3 py-2.5 w-full text-gray-900 text-sm placeholder:text-gray-400 bg-transparent border-t border-gray-100 sm:border-t-0 focus:outline-none focus:ring-0"
             >
           </div>
           <button
             type="submit"
+            x-text="t('common.search')"
             class="px-5 py-2.5 font-semibold text-sm text-white whitespace-nowrap bg-blue-600 hover:bg-blue-700 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2 shadow-xs transition active:scale-[0.98]"
           >
             Search
@@ -490,6 +496,7 @@
             @click="selectCategory('')"
             aria-pressed="true"
             x-aria-pressed="activeCategory() === '' ? 'true' : 'false'"
+            x-text="t('practice.all_reviews')"
             class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors bg-blue-600 text-white border-blue-600"
             x-class="activeCategory() === '' ? 'bg-blue-600 text-white border-blue-600 shadow-xs' : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:text-blue-700'"
           >All reviews</button>
@@ -498,6 +505,7 @@
             @click="selectCategory('civil')"
             aria-pressed="false"
             x-aria-pressed="activeCategory() === 'civil' ? 'true' : 'false'"
+            x-text="t('practice.civil')"
             class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors bg-white text-gray-700 border-gray-200"
             x-class="activeCategory() === 'civil' ? 'bg-blue-600 text-white border-blue-600 shadow-xs' : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:text-blue-700'"
           >Civil</button>
@@ -506,6 +514,7 @@
             @click="selectCategory('appellate')"
             aria-pressed="false"
             x-aria-pressed="activeCategory() === 'appellate' ? 'true' : 'false'"
+            x-text="t('practice.appellate')"
             class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors bg-white text-gray-700 border-gray-200"
             x-class="activeCategory() === 'appellate' ? 'bg-blue-600 text-white border-blue-600 shadow-xs' : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:text-blue-700'"
           >Appellate</button>
@@ -514,6 +523,7 @@
             @click="selectCategory('criminal')"
             aria-pressed="false"
             x-aria-pressed="activeCategory() === 'criminal' ? 'true' : 'false'"
+            x-text="t('practice.criminal')"
             class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors bg-white text-gray-700 border-gray-200"
             x-class="activeCategory() === 'criminal' ? 'bg-blue-600 text-white border-blue-600 shadow-xs' : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:text-blue-700'"
           >Criminal</button>
@@ -522,6 +532,7 @@
             @click="selectCategory('bankruptcy')"
             aria-pressed="false"
             x-aria-pressed="activeCategory() === 'bankruptcy' ? 'true' : 'false'"
+            x-text="t('practice.bankruptcy')"
             class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors bg-white text-gray-700 border-gray-200"
             x-class="activeCategory() === 'bankruptcy' ? 'bg-blue-600 text-white border-blue-600 shadow-xs' : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:text-blue-700'"
           >Bankruptcy</button>
@@ -530,6 +541,7 @@
             @click="selectCategory('family')"
             aria-pressed="false"
             x-aria-pressed="activeCategory() === 'family' ? 'true' : 'false'"
+            x-text="t('practice.family')"
             class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors bg-white text-gray-700 border-gray-200"
             x-class="activeCategory() === 'family' ? 'bg-blue-600 text-white border-blue-600 shadow-xs' : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:text-blue-700'"
           >Family</button>
@@ -538,6 +550,7 @@
             @click="selectCategory('probate')"
             aria-pressed="false"
             x-aria-pressed="activeCategory() === 'probate' ? 'true' : 'false'"
+            x-text="t('practice.probate')"
             class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors bg-white text-gray-700 border-gray-200"
             x-class="activeCategory() === 'probate' ? 'bg-blue-600 text-white border-blue-600 shadow-xs' : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:text-blue-700'"
           >Probate</button>
@@ -555,18 +568,18 @@
             <div class="flex gap-3 items-center">
               <span class="inline-flex flex-none items-center justify-center h-10 w-10 font-semibold text-blue-700 text-sm bg-blue-50 ring-1 ring-blue-200/70 rounded-full">{{ userInitials }}</span>
               <div class="min-w-0">
-                <p class="font-semibold text-gray-900 text-base truncate">Welcome back, {{ firstName }}</p>
-                <p class="text-gray-500 text-xs">Signed in to Bench Review</p>
+                <p class="font-semibold text-gray-900 text-base truncate">{{ t('home.welcome_back', { name: firstName() }) }}</p>
+                <p class="text-gray-500 text-xs" x-text="t('home.signed_in_subtitle')">Signed in to Bench Review</p>
               </div>
             </div>
             <p class="mt-3 leading-relaxed text-gray-600 text-sm">{{ myReviewSummary }}</p>
           </div>
           <div class="flex flex-wrap gap-2.5 items-center mt-4 pt-4 border-gray-100 border-t">
             <StxLink to="/review" class="inline-flex flex-1 gap-1.5 items-center justify-center px-4 py-2 font-semibold text-sm text-white whitespace-nowrap bg-blue-600 hover:bg-blue-700 rounded-lg shadow-xs transition active:scale-[0.98]">
-              Write a review
+              <span x-text="t('common.write_review')">Write a review</span>
             </StxLink>
             <StxLink to="/my-reviews" class="inline-flex items-center justify-center px-3.5 py-2 font-semibold text-gray-700 text-sm whitespace-nowrap hover:text-blue-700 bg-gray-50 hover:bg-blue-50 border border-gray-200 rounded-lg transition-colors">
-              My reviews
+              <span x-text="t('nav.my_reviews')">My reviews</span>
             </StxLink>
           </div>
         </div>
@@ -576,17 +589,17 @@
           class="flex flex-col justify-between p-5 h-full bg-white border border-gray-200/80 rounded-2xl shadow-xs"
         >
           <div>
-            <p class="font-semibold text-gray-900 text-base">Been in court recently?</p>
-            <p class="mt-2 leading-relaxed text-gray-600 text-sm">
+            <p class="font-semibold text-gray-900 text-base" x-text="t('home.guest_title')">Been in court recently?</p>
+            <p class="mt-2 leading-relaxed text-gray-600 text-sm" x-text="t('home.guest_desc')">
               Help attorneys and clerks prepare before they appear. Post under your name or anonymously.
             </p>
           </div>
           <div class="flex flex-wrap gap-2.5 items-center mt-4 pt-4 border-gray-100 border-t">
             <StxLink to="/review" class="inline-flex flex-1 gap-1.5 items-center justify-center px-4 py-2 font-semibold text-sm text-white whitespace-nowrap bg-blue-600 hover:bg-blue-700 rounded-lg shadow-xs transition active:scale-[0.98]">
-              Write a review
+              <span x-text="t('common.write_review')">Write a review</span>
             </StxLink>
             <StxLink to="/register" class="inline-flex items-center justify-center px-3.5 py-2 font-semibold text-gray-700 text-sm whitespace-nowrap hover:text-blue-700 bg-gray-50 hover:bg-blue-50 border border-gray-200 rounded-lg transition-colors">
-              Sign up
+              <span x-text="t('nav.sign_up')">Sign up</span>
             </StxLink>
           </div>
         </div>
@@ -600,7 +613,7 @@
     <section aria-label="Recent Activity" class="lg:col-span-8">
       <div class="flex flex-wrap gap-3 items-center justify-between mb-5 min-h-[36px]">
         <div class="flex flex-wrap gap-2.5 items-baseline">
-          <h2 class="font-bold text-gray-900 text-xl tracking-tight">Recent Activity</h2>
+          <h2 class="font-bold text-gray-900 text-xl tracking-tight" x-text="t('home.recent_activity')">Recent Activity</h2>
           <span :show="feedCountLabel" style="display:none" class="font-medium tabular-nums text-gray-600 text-xs">{{ feedCountLabel }}</span>
           <button
             :show="hasActiveCategory"
@@ -620,6 +633,7 @@
             aria-pressed="true"
             x-aria-pressed="sortIsRecent ? 'true' : 'false'"
             @click="setSort('recent')"
+            x-text="t('common.sort_recent')"
             class="px-3 py-1.5 font-medium text-xs border rounded-full transition-colors"
             x-class="sortIsRecent ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
           >Most recent</button>
@@ -628,6 +642,7 @@
             aria-pressed="false"
             x-aria-pressed="sortIsHelpful ? 'true' : 'false'"
             @click="setSort('helpful')"
+            x-text="t('common.sort_helpful')"
             class="px-3 py-1.5 font-medium text-xs border rounded-full transition-colors"
             x-class="sortIsHelpful ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
           >Most helpful</button>
@@ -641,8 +656,8 @@
         style="display:none"
         class="mb-4 px-4 py-2.5 text-blue-800 text-sm bg-blue-50 border border-blue-200 rounded-xl"
       >
-        <StxLink to="/login" x-to="authStore.signInUrl('/login')" class="font-semibold underline underline-offset-2">Sign in</StxLink>
-        to mark reviews as helpful.
+        <StxLink to="/login" x-to="authStore.signInUrl('/login')" class="font-semibold underline underline-offset-2"><span x-text="t('common.sign_in')">Sign in</span></StxLink>
+        <span x-text="t('common.sign_in_to_mark_helpful')">to mark reviews as helpful.</span>
       </div>
       <div
         role="alert"
@@ -683,10 +698,11 @@
         class="p-10 text-center bg-white border border-gray-200 rounded-2xl"
       >
         <p class="font-semibold text-gray-900 text-sm">{{ reviewsStore.loadError() }}</p>
-        <p class="mt-1 text-gray-500 text-sm">We couldn't load the review feed right now.</p>
+        <p class="mt-1 text-gray-500 text-sm" x-text="t('home.feed_load_error')">We couldn't load the review feed right now.</p>
         <button
           type="button"
           @click="retryFeed()"
+          x-text="t('common.try_again')"
           class="inline-flex items-center mt-5 px-4 py-2 font-semibold text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"
         >Try again</button>
       </div>
@@ -697,15 +713,16 @@
         style="display:none"
         class="p-10 text-center bg-white border border-dashed border-gray-200 rounded-2xl"
       >
-        <p class="font-semibold text-gray-900 text-base">No {{ activeCategoryLabel }} reviews yet</p>
-        <p class="mt-1 text-gray-500 text-sm">Try another practice area or be the first to write a review here.</p>
+        <p class="font-semibold text-gray-900 text-base">{{ t('home.no_category_reviews', { category: activeCategoryLabel() }) }}</p>
+        <p class="mt-1 text-gray-500 text-sm" x-text="t('home.no_category_desc')">Try another practice area or be the first to write a review here.</p>
         <div class="flex flex-wrap gap-3 justify-center mt-5">
           <button
             type="button"
             @click="clearCategory()"
+            x-text="t('home.show_all_reviews')"
             class="px-4 py-2 font-semibold text-gray-700 text-sm bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-lg transition-colors"
           >Show all reviews</button>
-          <StxLink to="/review" class="px-4 py-2 font-semibold text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors">Write a review</StxLink>
+          <StxLink to="/review" class="px-4 py-2 font-semibold text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"><span x-text="t('common.write_review')">Write a review</span></StxLink>
         </div>
       </div>
 
@@ -715,9 +732,9 @@
         style="display:none"
         class="p-10 text-center bg-white border border-dashed border-gray-200 rounded-2xl"
       >
-        <p class="font-semibold text-gray-900 text-base">No published reviews yet</p>
-        <p class="mt-1 text-gray-500 text-sm">Be the first to share what it was like appearing before a judge.</p>
-        <StxLink to="/review" class="inline-flex items-center mt-5 px-4 py-2 font-semibold text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors">Write a review</StxLink>
+        <p class="font-semibold text-gray-900 text-base" x-text="t('home.no_published_reviews')">No published reviews yet</p>
+        <p class="mt-1 text-gray-500 text-sm" x-text="t('home.no_published_desc')">Be the first to share what it was like appearing before a judge.</p>
+        <StxLink to="/review" class="inline-flex items-center mt-5 px-4 py-2 font-semibold text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"><span x-text="t('common.write_review')">Write a review</span></StxLink>
       </div>
 
       {{-- Yelp-style review cards --}}
@@ -736,7 +753,7 @@
                 <p class="text-gray-600 text-sm truncate">
                   <span :if="review.authorId === 0" class="font-semibold text-gray-900">{{ review.authorName }}</span>
                   <StxLink :if="review.authorId !== 0" x-to="`/user/${review.authorId}`" class="font-semibold text-gray-900 hover:text-blue-700 hover:underline">{{ review.authorName }}</StxLink>
-                  <span class="text-gray-500"> wrote a review</span>
+                  <span class="text-gray-500">{{ ' ' + t('home.wrote_review') }}</span>
                 </p>
               </div>
             </div>
@@ -814,7 +831,7 @@
                 >
                   <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
                 </svg>
-                <span>Helpful</span>
+                <span x-text="t('common.helpful')">Helpful</span>
                 <span class="tabular-nums">{{ review.likes }}</span>
               </button>
               <span
@@ -834,7 +851,7 @@
                 >
                   <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
                 </svg>
-                <span>Helpful</span>
+                <span x-text="t('common.helpful')">Helpful</span>
                 <span class="tabular-nums">{{ review.likes }}</span>
               </span>
 
@@ -856,7 +873,7 @@
             </div>
 
             <StxLink x-to="`/article/${review.id}`" class="font-semibold text-blue-700 text-xs hover:text-blue-900 hover:underline underline-offset-2">
-              Read full review <span aria-hidden="true">→</span>
+              <span x-text="t('common.read_full_review')">Read full review</span> <span aria-hidden="true">→</span>
             </StxLink>
           </div>
         </article>
@@ -873,25 +890,30 @@
         <nav class="flex flex-wrap gap-1.5 items-center justify-center" aria-label="Feed pagination">
           <button
             type="button"
+            x-disabled="isFirstFeedPage"
             @click="goToPage(reviewsStore.feedPage() - 1)"
+            x-text="t('common.previous')"
             class="px-3 py-2 font-medium text-sm bg-white border rounded-lg transition-colors"
-            x-class="reviewsStore.feedPage() <= 1 ? 'text-gray-300 border-gray-200 pointer-events-none' : 'text-gray-700 border-gray-300 hover:bg-gray-50'"
-          >Prev</button>
+            x-class="reviewsStore.feedPage() <= 1 ? 'text-gray-400 border-gray-200 cursor-not-allowed' : 'text-gray-700 border-gray-300 hover:bg-gray-50'"
+          >Previous</button>
           <button
             :for="item in pages"
             type="button"
+            x-disabled="item.gap"
             @click="goToPage(item.n)"
             class="px-3 py-2 min-w-[2.5rem] font-medium tabular-nums text-sm border rounded-lg transition-colors"
             x-class="item.cls"
           >{{ item.label }}</button>
           <button
             type="button"
+            x-disabled="isLastFeedPage"
             @click="goToPage(reviewsStore.feedPage() + 1)"
+            x-text="t('common.next')"
             class="px-3 py-2 font-medium text-sm bg-white border rounded-lg transition-colors"
-            x-class="reviewsStore.feedPage() >= reviewsStore.feedLastPage() ? 'text-gray-300 border-gray-200 pointer-events-none' : 'text-gray-700 border-gray-300 hover:bg-gray-50'"
+            x-class="reviewsStore.feedPage() >= reviewsStore.feedLastPage() ? 'text-gray-400 border-gray-200 cursor-not-allowed' : 'text-gray-700 border-gray-300 hover:bg-gray-50'"
           >Next</button>
         </nav>
-        <p class="text-gray-500 text-xs">{{ 'Page ' + reviewsStore.feedPage() + ' of ' + reviewsStore.feedLastPage() + ' · ' + reviewsStore.feedTotal() + ' reviews' }}</p>
+        <p class="text-gray-500 text-xs">{{ t('common.pagination_reviews', { page: reviewsStore.feedPage(), last: reviewsStore.feedLastPage(), total: reviewsStore.feedTotal() }) }}</p>
       </div>
 
       <div class="mt-8 pt-6 border-gray-200/80 border-t">
@@ -908,7 +930,7 @@
             <h2 class="font-semibold text-base text-gray-900">{{ topJudgesTitle }}</h2>
             <p class="text-gray-600 text-xs">{{ topJudgesSubtitle }}</p>
           </div>
-          <StxLink to="/judges" class="font-semibold text-blue-700 text-xs hover:text-blue-900">View all →</StxLink>
+          <StxLink to="/judges" class="font-semibold text-blue-700 text-xs hover:text-blue-900"><span x-text="t('common.view_all')">View all</span> →</StxLink>
         </div>
 
         <div :if="sidebarJudgesLoading" class="space-y-3 animate-pulse">
@@ -951,19 +973,19 @@
 
       {{-- Explore Bench Review directory links (pinned before lazy cards so nothing below gets pushed down) --}}
       <div class="p-5 bg-white border border-gray-200/80 rounded-2xl shadow-xs">
-        <h2 class="font-semibold text-base text-gray-900">Explore Bench Review</h2>
+        <h2 class="font-semibold text-base text-gray-900" x-text="t('home.explore_title')">Explore Bench Review</h2>
         <div class="grid gap-2 grid-cols-2 mt-3">
           <StxLink to="/judges" class="px-3 py-2.5 font-medium text-gray-700 text-xs hover:text-blue-700 bg-off-white hover:bg-blue-50 border border-gray-200/70 rounded-xl transition-colors">
-            Judicial Directory →
+            <span x-text="t('home.explore_judges')">Judicial Directory</span> →
           </StxLink>
           <StxLink to="/court-houses" class="px-3 py-2.5 font-medium text-gray-700 text-xs hover:text-blue-700 bg-off-white hover:bg-blue-50 border border-gray-200/70 rounded-xl transition-colors">
-            Courthouses →
+            <span x-text="t('home.explore_courts')">Courthouses</span> →
           </StxLink>
           <StxLink to="/judges/submit" class="px-3 py-2.5 font-medium text-gray-700 text-xs hover:text-blue-700 bg-off-white hover:bg-blue-50 border border-gray-200/70 rounded-xl transition-colors">
-            Suggest a judge →
+            <span x-text="t('home.explore_submit')">Suggest a judge</span> →
           </StxLink>
           <StxLink to="/guidelines" class="px-3 py-2.5 font-medium text-gray-700 text-xs hover:text-blue-700 bg-off-white hover:bg-blue-50 border border-gray-200/70 rounded-xl transition-colors">
-            Guidelines →
+            <span x-text="t('home.explore_guidelines')">Guidelines</span> →
           </StxLink>
         </div>
       </div>
@@ -976,10 +998,10 @@
       >
         <div class="flex items-baseline justify-between mb-3">
           <div>
-            <h2 class="font-semibold text-base text-gray-900">Trending this week</h2>
-            <p class="text-gray-600 text-xs">Most reviewed over the last 7 days</p>
+            <h2 class="font-semibold text-base text-gray-900" x-text="t('home.trending_title')">Trending this week</h2>
+            <p class="text-gray-600 text-xs" x-text="t('home.trending_subtitle')">Most reviewed over the last 7 days</p>
           </div>
-          <StxLink to="/judges" class="font-semibold text-blue-700 text-xs hover:text-blue-900">All →</StxLink>
+          <StxLink to="/judges" class="font-semibold text-blue-700 text-xs hover:text-blue-900"><span x-text="t('common.all_arrow')">All</span> →</StxLink>
         </div>
         <div class="divide-gray-100 divide-y">
           <StxLink
@@ -1002,7 +1024,7 @@
             <div class="flex-1 min-w-0">
               <p class="font-semibold text-gray-900 text-sm truncate group-hover:text-blue-700">{{ judge.name }}</p>
               <p :if="judge.court_name" class="text-gray-600 text-xs truncate">{{ judge.court_name }}</p>
-              <p class="mt-0.5 text-gray-600 text-xs">{{ `${judge.review_count} ${judge.review_count === 1 ? 'review' : 'reviews'} this week` }}</p>
+              <p class="mt-0.5 text-gray-600 text-xs">{{ judge.review_count === 1 ? t('home.reviews_this_week_one') : t('home.reviews_this_week_many', { count: judge.review_count }) }}</p>
             </div>
             <span :if="judge.ratingLabel" class="flex-none inline-flex gap-0.5 items-center px-2 py-0.5 font-semibold tabular-nums text-amber-800 text-xs bg-amber-50 ring-1 ring-amber-200/70 rounded-full">{{ `★ ${judge.ratingLabel}` }}</span>
           </StxLink>
@@ -1017,8 +1039,8 @@
       >
         <div class="flex items-baseline justify-between mb-3">
           <div>
-            <h2 class="font-semibold text-base text-gray-900">Top reviewers</h2>
-            <p class="text-gray-600 text-xs">Most active in the last 30 days</p>
+            <h2 class="font-semibold text-base text-gray-900" x-text="t('home.top_reviewers_title')">Top reviewers</h2>
+            <p class="text-gray-600 text-xs" x-text="t('home.top_reviewers_subtitle')">Most active in the last 30 days</p>
           </div>
         </div>
         <ul class="space-y-3">
@@ -1027,7 +1049,7 @@
               <div class="flex flex-none items-center justify-center h-9 w-9 font-semibold text-blue-700 text-xs bg-blue-50 ring-1 ring-blue-200/60 rounded-full">{{ reviewer.initials }}</div>
               <div class="flex-1 min-w-0">
                 <p class="font-medium text-gray-900 text-sm truncate group-hover:text-blue-700 group-hover:underline">{{ reviewer.name }}</p>
-                <p class="text-gray-600 text-xs">{{ `${reviewer.review_count} ${reviewer.review_count === 1 ? 'review' : 'reviews'}` }}</p>
+                <p class="text-gray-600 text-xs">{{ reviewer.review_count === 1 ? t('common.review_one') : t('common.review_many', { count: reviewer.review_count }) }}</p>
               </div>
             </StxLink>
           </li>

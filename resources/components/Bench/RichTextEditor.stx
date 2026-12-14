@@ -18,22 +18,19 @@
     justifyRight: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="9" y1="12" x2="21" y2="12"/><line x1="6" y1="18" x2="21" y2="18"/></svg>',
   }
 
-  const TOOLBAR_TITLES: Record<string, string> = {
-    bold: 'Bold (⌘B)',
-    italic: 'Italic (⌘I)',
-    link: 'Link (⌘K)',
-    h2: 'Heading 2',
-    h3: 'Heading 3',
-    blockquote: 'Quote',
-    bulletList: 'Bullet list',
-    orderedList: 'Numbered list',
+  const i18nStore = useStore('i18n')
+
+  function toolbarTitleFor(action: string): string {
+    const key = `editor.${action}`
+    const translated = i18nStore.t(key)
+    return translated === key ? '' : translated
   }
 
   // Individual alignment buttons until ts-wysiwyg exposes alignLeft/alignCenter/alignRight items.
   const alignButtons: CustomToolbarButton[] = [
     {
       name: 'justifyLeft',
-      label: 'Align left',
+      label: toolbarTitleFor('justifyLeft') || 'Align left',
       icon: TOOLBAR_ICONS.justifyLeft,
       toggle: true,
       isActive: state => state.align === 'left',
@@ -41,7 +38,7 @@
     },
     {
       name: 'justifyCenter',
-      label: 'Align center',
+      label: toolbarTitleFor('justifyCenter') || 'Align center',
       icon: TOOLBAR_ICONS.justifyCenter,
       toggle: true,
       isActive: state => state.align === 'center',
@@ -49,7 +46,7 @@
     },
     {
       name: 'justifyRight',
-      label: 'Align right',
+      label: toolbarTitleFor('justifyRight') || 'Align right',
       icon: TOOLBAR_ICONS.justifyRight,
       toggle: true,
       isActive: state => state.align === 'right',
@@ -64,7 +61,7 @@
       if (!action) return
       const icon = TOOLBAR_ICONS[action]
       if (icon) btn.innerHTML = icon
-      const title = TOOLBAR_TITLES[action]
+      const title = toolbarTitleFor(action)
       if (title) {
         btn.setAttribute('aria-label', title)
         btn.title = title
@@ -118,6 +115,15 @@
     }
 
     applyToolbarIcons(editor.toolbarElement)
+
+    // Keep toolbar tooltips and placeholder in sync if the user switches EN <-> ES while composing.
+    effect(() => {
+      void i18nStore.locale()
+      applyToolbarIcons(editor.toolbarElement)
+      const localizedPlaceholder = i18nStore.t('review_form.editor_placeholder')
+      if (localizedPlaceholder)
+        editor.surface.setAttribute('data-placeholder', localizedPlaceholder)
+    })
 
     if (!noDraft && !editor.isEmpty()) {
       host.dispatchEvent(new CustomEvent('richtext-change', {
