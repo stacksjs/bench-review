@@ -175,7 +175,10 @@ defineStore('judges', () => {
 
     const trimmed = query.trim()
     if (trimmed.length === 0) {
-      if (searchAbort) { searchAbort.abort(); searchAbort = null }
+      if (searchAbort) {
+        searchAbort.abort()
+        searchAbort = null
+      }
       searchResults.set([])
       searchLoading.set(false)
       return

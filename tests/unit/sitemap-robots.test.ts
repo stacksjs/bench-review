@@ -50,7 +50,7 @@ describe('sitemap and robots.txt', () => {
     const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1])
 
     expect(locs.filter(l => l.includes('/admin'))).toEqual([])
-    expect(locs.filter(l => /\/(settings|profile|my-reviews|notifications|reset-password|forgot-password|paywall)/.test(l))).toEqual([])
+    expect(locs.filter(l => /\/(?:settings|profile|my-reviews|notifications|reset-password|forgot-password|paywall)/.test(l))).toEqual([])
   })
 
   test('is built from the host it is given, not a hardcoded one', async () => {
