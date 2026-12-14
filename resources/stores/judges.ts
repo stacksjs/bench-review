@@ -4,7 +4,10 @@ import { defineStore, derived, state, useStore } from '@stacksjs/stx'
 defineStore('judges', () => {
   const judges = state<Judge[]>([])
   const courtHouses = state<CourtHouse[]>([])
+  const categoryCounts = state<Record<string, number>>({})
   const loading = state<boolean>(false)
+  let inFlightJudges: Promise<void> | null = null
+  let inFlightCategoryCounts: Promise<void> | null = null
 
   // Whether the last directory fetch failed. Without it a down API is
   // indistinguishable from an empty directory: both leave the list empty and
@@ -77,25 +80,53 @@ defineStore('judges', () => {
   })
 
   async function fetchJudges(): Promise<void> {
-    loading.set(true)
-    loadError.set('')
-    try {
-      const res = await useStore('auth').authFetch('/api/judges')
-      if (res.ok) {
-        const data = await res.json() as Judge[]
-        judges.set(data)
+    if (inFlightJudges)
+      return inFlightJudges
+    inFlightJudges = (async () => {
+      loading.set(true)
+      loadError.set('')
+      try {
+        const res = await useStore('auth').authFetch('/api/judges')
+        if (res.ok) {
+          const data = await res.json() as Judge[]
+          judges.set(data)
+        }
+        else {
+          loadError.set('Could not load the judge directory.')
+        }
       }
-      else {
-        loadError.set('Could not load the judge directory.')
+      catch (error) {
+        console.error('Failed to fetch judges:', error)
+        loadError.set('Could not reach the server.')
       }
-    }
-    catch (error) {
-      console.error('Failed to fetch judges:', error)
-      loadError.set('Could not reach the server.')
-    }
-    finally {
-      loading.set(false)
-    }
+      finally {
+        loading.set(false)
+        inFlightJudges = null
+      }
+    })()
+    return inFlightJudges
+  }
+
+  async function fetchCategoryCounts(): Promise<void> {
+    if (inFlightCategoryCounts)
+      return inFlightCategoryCounts
+    inFlightCategoryCounts = (async () => {
+      try {
+        const res = await useStore('auth').authFetch('/api/judges/categories')
+        if (res.ok) {
+          const data = await res.json() as { counts?: Record<string, number> }
+          if (data && data.counts && typeof data.counts === 'object')
+            categoryCounts.set(data.counts)
+        }
+      }
+      catch (error) {
+        console.error('Failed to fetch judge category counts:', error)
+      }
+      finally {
+        inFlightCategoryCounts = null
+      }
+    })()
+    return inFlightCategoryCounts
   }
 
   async function fetchCourtHouses(): Promise<void> {
@@ -260,6 +291,7 @@ defineStore('judges', () => {
     judges,
     loadError,
     courtHouses,
+    categoryCounts,
     loading,
     searchResults,
     searchLoading,
@@ -272,6 +304,7 @@ defineStore('judges', () => {
     filteredCourtHouses,
     totalResults,
     fetchJudges,
+    fetchCategoryCounts,
     fetchCourtHouses,
     searchJudges,
     fetchJudgeSearch,

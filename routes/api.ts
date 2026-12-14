@@ -156,6 +156,13 @@ route.get('/judges/search', 'Actions/Judges/JudgeSearchAction')
   .name('bench.judges.search')
   .middleware('throttle:60,1m')
 
+// Practice-area counts for the /reviews category sidebar — avoids fetching the
+// full 2,740-row judge directory just to tally 7 practice areas. Declared BEFORE
+// `/judges/{id}` so `categories` is never matched as an `:id`.
+route.get('/judges/categories', 'Actions/Judges/JudgeCategoriesAction')
+  .name('bench.judges.categories')
+  .middleware('throttle:60,1m')
+
 // One judge. Declared AFTER `/judges/search` so bun-router never takes
 // `search` for an id, and bounded by the same throttle as the directory.
 // Added for the native app's detail screen, which is reached by path and so

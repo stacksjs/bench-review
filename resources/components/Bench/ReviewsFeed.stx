@@ -148,10 +148,10 @@
     hasFetched = true
     // Paginated feed (load-more). Reads its OWN `feed` slice — NOT the
     // shared `latest` slice the home/court strips render — so paging
-    // here never bleeds into those capped views.
+    // here never bleeds into those capped views. LatestReviewsAction
+    // already hydrates `judge` on every row, so we never need to pull
+    // the full 2,740-row `/api/judges` directory here.
     reviewsStore.fetchFeed()
-    if (judgesStore.judges().length === 0)
-      judgesStore.fetchJudges()
   }
   fetchOnce()
   onMount(() => fetchOnce())
@@ -315,6 +315,8 @@
     page(last)
     return out
   }
+  const isFirstFeedPage = derived<boolean>(() => reviewsStore.feedPage() <= 1)
+  const isLastFeedPage = derived<boolean>(() => reviewsStore.feedPage() >= reviewsStore.feedLastPage())
   const pages = derived(() => buildPages(reviewsStore.feedPage(), reviewsStore.feedLastPage()).map(it => ({
     ...it,
     cls: it.gap
@@ -333,7 +335,7 @@
     element on initial render (because the condition is false), the
     scope vanishes and the sibling :if branches never get their
     bindings — so the page sticks on whatever state happened to be
-    active at SSR. Keep this <div> here even if it is otherwise
+    active at SSR. Keep this <div class="min-h-[960px]"> here even if it is otherwise
     unstyled. Three mutually-exclusive states follow:
       1. loading (loadingLatest && empty)
       2. empty   (!loadingLatest && empty)
@@ -342,7 +344,7 @@
     comment text into the merged setup function and a stray backtick
     flips the JS parser into template-literal mode, breaking every
     following script.) --}}
-<div>
+<div class="min-h-[960px]">
   {{-- Plain style tag (not @push) so the rule survives SPA nav — the
       router swaps only main, and @push hoists to head where it is
       not re-injected. Underlines the title while hovering anywhere
@@ -562,13 +564,13 @@
             type="button"
             @click="toggleLike(review.id)"
             class="inline-flex relative z-10 items-center text-sm duration-150 ease-in-out transition"
-            x-class="review.liked ? 'text-blue-600' : 'text-gray-500 hover:text-gray-600'"
-            aria-label="Mark helpful"
+            x-class="review.liked ? 'text-blue-600' : 'text-gray-600 hover:text-gray-800'"
           >
             {{-- Heart matches the article-page button so the helpful
                 metaphor is consistent across the feed → detail flow.
                 Bookmark was the old shared-state placeholder. --}}
             <svg
+              aria-hidden="true"
               viewBox="0 0 24 24"
               width="18"
               height="18"
@@ -581,6 +583,7 @@
             >
               <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
+            <span class="sr-only">Mark helpful: </span>
             <span class="tabular-nums">{{ review.likes }}</span>
           </button>
           {{-- Author: read-only count. Still shows the reaction
@@ -589,10 +592,11 @@
               jump between own/other cards. --}}
           <span
             :if="review.isOwn"
-            class="inline-flex items-center text-gray-400 text-sm"
+            class="inline-flex items-center text-gray-600 text-sm"
             aria-label="Reader reactions to your review"
           >
             <svg
+              aria-hidden="true"
               viewBox="0 0 24 24"
               width="18"
               height="18"
@@ -607,9 +611,9 @@
             </svg>
             <span class="tabular-nums">{{ review.likes }}</span>
           </span>
-          <StxLink x-to="`/article/${review.id}`" class="text-gray-600 text-sm hover:text-gray-500 hover:underline">
+          <StxLink x-to="`/article/${review.id}`" class="text-gray-600 text-sm hover:text-gray-800 hover:underline">
             <span class="absolute inset-0" aria-hidden="true"></span>
-            Read more
+            Read full review
           </StxLink>
           {{-- Report. relative z-10 to sit above the card-cover link overlay.
               Hidden on the reader's own reviews (reporting your own is moot). --}}
@@ -617,7 +621,7 @@
             :if="!review.isOwn"
             type="button"
             @click="openFlag(review.id)"
-            class="relative z-10 text-gray-400 text-sm underline-offset-2 hover:text-red-600 hover:underline transition-colors"
+            class="relative z-10 text-gray-600 text-sm underline-offset-2 hover:text-red-600 hover:underline transition-colors"
           >Report</button>
         </div>
       </div>
@@ -641,23 +645,26 @@
     <nav class="flex flex-wrap gap-1.5 items-center justify-center" aria-label="Pagination">
       <button
         type="button"
+        x-disabled="isFirstFeedPage"
         @click="goToPage(reviewsStore.feedPage() - 1)"
         class="inline-flex items-center px-3 py-2 font-medium text-sm border rounded-md transition-colors"
-        x-class="reviewsStore.feedPage() <= 1 ? 'text-gray-300 border-gray-200 pointer-events-none' : 'text-gray-700 border-gray-300 hover:bg-gray-50'"
+        x-class="reviewsStore.feedPage() <= 1 ? 'text-gray-400 border-gray-200 cursor-not-allowed' : 'text-gray-700 border-gray-300 hover:bg-gray-50'"
         aria-label="Previous page"
-      >Prev</button>
+      >Previous</button>
       <button
         :for="item in pages()"
         type="button"
+        x-disabled="item.gap"
         @click="goToPage(item.n)"
         class="inline-flex items-center justify-center px-3 py-2 min-w-[2.5rem] font-medium tabular-nums text-sm border rounded-md transition-colors"
         x-class="item.cls"
       >{{ item.label }}</button>
       <button
         type="button"
+        x-disabled="isLastFeedPage"
         @click="goToPage(reviewsStore.feedPage() + 1)"
         class="inline-flex items-center px-3 py-2 font-medium text-sm border rounded-md transition-colors"
-        x-class="reviewsStore.feedPage() >= reviewsStore.feedLastPage() ? 'text-gray-300 border-gray-200 pointer-events-none' : 'text-gray-700 border-gray-300 hover:bg-gray-50'"
+        x-class="reviewsStore.feedPage() >= reviewsStore.feedLastPage() ? 'text-gray-400 border-gray-200 cursor-not-allowed' : 'text-gray-700 border-gray-300 hover:bg-gray-50'"
         aria-label="Next page"
       >Next</button>
     </nav>

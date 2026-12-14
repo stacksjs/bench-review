@@ -17,28 +17,36 @@
 
   const judgesStore = useStore('judges')
 
-  // Fetch on hydration if the store is empty. judgesStore.fetchJudges
-  // is a no-op if a request is already in flight.
+  // Fetch lightweight aggregate counts on hydration instead of pulling
+  // the entire 2,740-row judge directory. Falls back to counting from
+  // judges() if the directory was already loaded on an earlier SPA route.
   let hasFetched = false
   function fetchOnce(): void {
     if (hasFetched) return
     hasFetched = true
-    if (judgesStore.judges().length === 0)
-      judgesStore.fetchJudges()
+    if (Object.keys(judgesStore.categoryCounts()).length === 0 && judgesStore.judges().length === 0)
+      judgesStore.fetchCategoryCounts()
   }
   fetchOnce()
   onMount(() => fetchOnce())
 
-  // Counts per practice area, derived from the live judges list.
-  // Tiles with count=0 are kept (rather than filtered out) so the
-  // sidebar reads as a complete set of categories — "0 Bankruptcy"
-  // is more useful than the category quietly disappearing.
+  // Counts per practice area. Tiles with count=0 are kept (rather than
+  // filtered out) so the sidebar reads as a complete set of categories —
+  // "0 Bankruptcy" is more useful than the category quietly disappearing.
   const categories = derived(() => {
+    const serverCounts = judgesStore.categoryCounts()
+    const hasServerCounts = Object.keys(serverCounts).length > 0
     const counts: Record<string, number> = Object.create(null)
-    for (const j of judgesStore.judges()) {
-      const area = (j as Judge).practice_area
-      if (!area) continue
-      counts[area] = (counts[area] || 0) + 1
+    if (hasServerCounts) {
+      for (const key of Object.keys(serverCounts))
+        counts[key] = Number(serverCounts[key]) || 0
+    }
+    else {
+      for (const j of judgesStore.judges()) {
+        const area = (j as Judge).practice_area
+        if (!area) continue
+        counts[area] = (counts[area] || 0) + 1
+      }
     }
     return ORDER.map(({ key, label }) => ({ key, label, count: counts[key] || 0 }))
   })

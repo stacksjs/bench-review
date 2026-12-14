@@ -4,6 +4,12 @@
   const judgesStore = useStore('judges')
   const searchQuery = state<string>('')
 
+  const PAGE_SIZE = 12
+  const currentPage = state<number>(1)
+  function resetWindow(): void {
+    currentPage.set(1)
+  }
+
   // Filter state (bench-review#30). URL-driven so deep links + shares
   // preserve the filter context. Two axes for courthouses: state
   // (real column on the row) and has-reviews (derived from the
@@ -25,10 +31,12 @@
 
   function setStateFilter(next: string): void {
     stateFilter.set(next)
+    resetWindow()
     syncUrl()
   }
   function setHasReviewsFilter(next: HasReviewsFilter): void {
     hasReviewsFilter.set(next)
+    resetWindow()
     syncUrl()
   }
   function syncUrl(): void {
@@ -45,6 +53,7 @@
     stateFilter.set('all')
     hasReviewsFilter.set('all')
     searchQuery.set('')
+    resetWindow()
     syncUrl()
   }
 
@@ -104,6 +113,43 @@
     }
     return rows
   })
+
+  const lastPage = derived<number>(() => Math.max(1, Math.ceil(filteredCourtHouses().length / PAGE_SIZE)))
+  const isFirstPage = derived<boolean>(() => currentPage() <= 1)
+  const isLastPage = derived<boolean>(() => currentPage() >= lastPage())
+  const pageCourtHouses = derived<CourtHouse[]>(() => {
+    const p = Math.max(1, Math.min(currentPage(), lastPage()))
+    const start = (p - 1) * PAGE_SIZE
+    return filteredCourtHouses().slice(start, start + PAGE_SIZE)
+  })
+  // No inline-object type annotations — stx script type-stripping leaks
+  // the nested colons and breaks the compiled script. Keep types simple.
+  function buildPages(current: number, last: number) {
+    if (last <= 1) return []
+    const cur = Math.max(1, Math.min(current, last))
+    const out: any[] = []
+    const page = (n: number) => out.push({ n, label: String(n), gap: false, active: n === cur })
+    const gap = () => out.push({ n: 0, label: '…', gap: true, active: false })
+    const lo = Math.max(2, cur - 1)
+    const hi = Math.min(last - 1, cur + 1)
+    page(1)
+    if (lo > 2) gap()
+    for (let n = lo; n <= hi; n++) page(n)
+    if (hi < last - 1) gap()
+    page(last)
+    return out
+  }
+  const pages = derived(() => buildPages(Math.min(currentPage(), lastPage()), lastPage()).map(it => ({
+    ...it,
+    cls: it.gap
+      ? 'text-gray-400 border-transparent pointer-events-none'
+      : (it.active ? 'bg-blue-600 text-white border-blue-600' : 'text-gray-700 border-gray-300 hover:bg-gray-50'),
+  })))
+  function goToPage(n: number): void {
+    if (n < 1 || n > lastPage() || n === currentPage()) return
+    currentPage.set(n)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
 
   // Local derived flags for the empty-state panel, computed in JS so the
   // signal calls are unambiguous. Consumed via x-class (CSS toggle) — NOT
@@ -198,6 +244,7 @@
         <input
           type="text"
           x-model="searchQuery"
+          @input="resetWindow()"
           aria-label="Search courthouses by name, city, or state"
           placeholder="Search by name, city, or state..."
           class="block pl-12 pr-4 py-3 w-full text-gray-900 sm:leading-6 sm:text-sm placeholder:text-gray-400 bg-gray-50 border-0 ring-1 ring-gray-200 ring-inset rounded-xl focus:ring-2 focus:ring-blue-600 focus:ring-inset duration-200 transition-all"
@@ -211,13 +258,16 @@
     {{-- Court Houses Grid --}}
     <div class="grid gap-8 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
       <StxLink
-        :for="court in filteredCourtHouses"
+        :for="court in pageCourtHouses"
         x-to="`/court-houses/${court.id}/profile`"
         class="overflow-hidden relative bg-white border border-gray-100 rounded-2xl hover:border-blue-200 shadow-sm hover:shadow-lg duration-300 transition-all group"
       >
           {{-- Main Image Container --}}
           <div class="relative h-48 w-full">
-            <img src="/images/placeholders/court.svg"
+            <img
+              src="/images/placeholders/court.svg"
+              loading="lazy"
+              decoding="async"
               x-src="court.image || '/images/placeholders/court.svg'"
               x-alt="`${court.name} courthouse`"
               class="object-cover h-full w-full"
@@ -231,12 +281,47 @@
           {{-- Content Container --}}
           <div class="p-6">
             <div class="text-center">
-              <h3 class="font-semibold text-gray-900 text-xl group-hover:text-blue-700 duration-200 transition-colors">{{ court.name }}</h3>
+              <h2 class="font-semibold text-gray-900 text-xl group-hover:text-blue-700 duration-200 transition-colors">{{ court.name }}</h2>
               <p class="mt-2 text-gray-500 text-sm">{{ [court.city, court.state].filter(Boolean).join(", ") }}</p>
               <p class="mt-1 text-gray-500 text-sm">{{ court.address }}</p>
             </div>
           </div>
       </StxLink>
+    </div>
+
+    {{-- Numbered pagination (client-side over the filtered courthouses) --}}
+    <div
+      class="flex flex-col gap-3 items-center mt-12"
+      :show="lastPage() > 1"
+      style="display:none"
+    >
+      <nav class="flex flex-wrap gap-1.5 items-center justify-center" aria-label="Pagination">
+        <button
+          type="button"
+          x-disabled="isFirstPage"
+          @click="goToPage(currentPage() - 1)"
+          class="inline-flex items-center px-3 py-2 font-medium text-sm border rounded-md transition-colors"
+          x-class="currentPage() <= 1 ? 'text-gray-400 border-gray-200 cursor-not-allowed' : 'text-gray-700 border-gray-300 hover:bg-gray-50'"
+          aria-label="Previous page"
+        >Previous</button>
+        <button
+          :for="item in pages()"
+          type="button"
+          x-disabled="item.gap"
+          @click="goToPage(item.n)"
+          class="inline-flex items-center justify-center px-3 py-2 min-w-[2.5rem] font-medium tabular-nums text-sm border rounded-md transition-colors"
+          x-class="item.cls"
+        >{{ item.label }}</button>
+        <button
+          type="button"
+          x-disabled="isLastPage"
+          @click="goToPage(currentPage() + 1)"
+          class="inline-flex items-center px-3 py-2 font-medium text-sm border rounded-md transition-colors"
+          x-class="currentPage() >= lastPage() ? 'text-gray-400 border-gray-200 cursor-not-allowed' : 'text-gray-700 border-gray-300 hover:bg-gray-50'"
+          aria-label="Next page"
+        >Next</button>
+      </nav>
+      <p class="text-gray-500 text-xs">{{ 'Page ' + Math.min(currentPage(), lastPage()) + ' of ' + lastPage() + ' · ' + filteredCourtHouses().length + ' courthouses' }}</p>
     </div>
 
     {{-- Empty state. Gated on !loading so it doesn't flash during the
