@@ -72,24 +72,23 @@
       const res = await authStore.authFetch(`/api/reviews/${reviewIdForComments}/comments?page=${page}&per_page=${PER_PAGE}`)
       if (!res.ok) return
       const json = await res.json() as { data?: CommentRow[], current_page?: number, last_page?: number, total?: number } | CommentRow[]
-      // The Array.isArray fallback keeps us safe if the endpoint shape ever
-      // regresses to a raw array.
-      comments.set(Array.isArray(json) ? json : (json?.data ?? []))
-      if (!Array.isArray(json)) {
-        commentsPage.set(Math.max(1, Number(json?.current_page ?? page)))
-        commentsLastPage.set(Math.max(1, Number(json?.last_page ?? 1)))
-        commentsTotal.set(Number(json?.total ?? 0))
-      }
+      batch(() => {
+        comments.set(Array.isArray(json) ? json : (json?.data ?? []))
+        if (!Array.isArray(json)) {
+          commentsPage.set(Math.max(1, Number(json?.current_page ?? page)))
+          commentsLastPage.set(Math.max(1, Number(json?.last_page ?? 1)))
+          commentsTotal.set(Number(json?.total ?? 0))
+        }
+        commentsLoaded.set(true)
+      })
     }
     catch (err) {
       console.error('[comments] fetch failed:', err)
-    }
-    finally {
       commentsLoaded.set(true)
     }
   }
 
-  onMount(() => { loadComments() })
+  onMount(() => { setTimeout(() => { void loadComments() }, 100) })
 
   // Page buttons are plain objects with their variant class precomputed: an
   // x-class inside a :for must not carry signal call-syntax.
@@ -108,15 +107,24 @@
     page(last)
     return out
   }
-  const commentPages = derived(() => buildCommentPages(commentsPage(), commentsLastPage()).map(it => ({
-    ...it,
-    cls: it.gap
-      ? 'text-gray-400 border-transparent pointer-events-none'
-      : (it.active ? 'bg-blue-600 text-white border-blue-600' : 'text-gray-700 border-gray-300 hover:bg-gray-50'),
-  })))
-  const showCommentPager = derived<boolean>(() => commentsLastPage() > 1)
-  const prevCls = derived<string>(() => (commentsPage() <= 1 ? 'text-gray-300 border-gray-200 pointer-events-none' : 'text-gray-700 border-gray-300 hover:bg-gray-50'))
-  const nextCls = derived<string>(() => (commentsPage() >= commentsLastPage() ? 'text-gray-300 border-gray-200 pointer-events-none' : 'text-gray-700 border-gray-300 hover:bg-gray-50'))
+  interface CommentPageItem { n: number, label: string, gap: boolean, active: boolean, cls: string }
+  function commentPages(): CommentPageItem[] {
+    return buildCommentPages(commentsPage(), commentsLastPage()).map(it => ({
+      ...it,
+      cls: it.gap
+        ? 'text-gray-400 border-transparent pointer-events-none'
+        : (it.active ? 'bg-blue-600 text-white border-blue-600' : 'text-gray-700 border-gray-300 hover:bg-gray-50'),
+    }))
+  }
+  function showCommentPager(): boolean {
+    return commentsLastPage() > 1
+  }
+  function prevCls(): string {
+    return commentsPage() <= 1 ? 'text-gray-300 border-gray-200 pointer-events-none' : 'text-gray-700 border-gray-300 hover:bg-gray-50'
+  }
+  function nextCls(): string {
+    return commentsPage() >= commentsLastPage() ? 'text-gray-300 border-gray-200 pointer-events-none' : 'text-gray-700 border-gray-300 hover:bg-gray-50'
+  }
 
   function goToCommentPage(n: number): void {
     if (n < 1 || n > commentsLastPage() || n === commentsPage()) return
@@ -250,12 +258,14 @@
   // so `Number(undefined) === Number(me.id)` was NaN === n — permanently false.
   // The review's own author was therefore shown the composer, and only found
   // out their comment wasn't welcome when the submit came back 403.
-  const isReviewAuthor = derived<boolean>(() => {
+  function isReviewAuthor(): boolean {
     const row = reviewsStore.current()
     return !!row && !!(row as any).is_mine
-  })
+  }
   // Composer is for signed-in NON-authors only.
-  const canCompose = derived<boolean>(() => isAuthenticated() && !isReviewAuthor())
+  function canCompose(): boolean {
+    return isAuthenticated() && !isReviewAuthor()
+  }
 </script>
 
 <section class="mt-12 pt-8 border-gray-200 border-t">
@@ -366,7 +376,7 @@
             {{-- Linked when we have a real reviewer id (non-anonymous); plain text otherwise. --}}
             <StxLink :if="c.author && c.author.id" x-to="`/user/${c.author.id}`" class="font-medium text-gray-900 text-sm underline-offset-2 hover:underline">{{ c.author.name }}</StxLink>
             <span :if="!(c.author && c.author.id)" class="font-medium text-gray-700 text-sm">{{ c.author && c.author.name || 'Anonymous reviewer' }}</span>
-            <span class="text-gray-400 text-xs">{{ formatDate(c.created_at) }}</span>
+            <span class="text-gray-600 text-xs">{{ formatDate(c.created_at) }}</span>
           </div>
           <p class="mt-1 leading-relaxed text-gray-700 text-sm">{{ c.body }}</p>
           <button
@@ -387,7 +397,7 @@
       item.cls, precomputed in commentPages(), so the :for carries no signal
       call-syntax; Prev/Next sit outside the loop where call-syntax is
       fine. --}}
-  <div :show="showCommentPager" style="display:none" class="flex flex-col gap-3 items-center mt-8">
+  <div :show="showCommentPager()" style="display:none" class="flex flex-col gap-3 items-center mt-8">
     <nav class="flex flex-wrap gap-1.5 items-center justify-center" aria-label="Comment pagination">
       <button
         type="button"

@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
-import { response } from '@stacksjs/router'
+import { request, response } from '@stacksjs/router'
 
 /**
  * GET /api/judges — list judges with their courthouse hydrated.
@@ -58,6 +58,9 @@ export default new Action({
   description: 'List judges with their courthouse',
   method: 'GET',
   async handle() {
+    const query = (request.query ?? {}) as Record<string, string | undefined>
+    const rawPage = query.page
+
     const rows = await (db.selectFrom('judges') as any)
       .leftJoin('court_houses' as any, 'court_houses.id', '=', 'judges.court_house_id')
       .select([
@@ -95,16 +98,100 @@ export default new Action({
       // sidebar. Null means unclassified; the sidebar shows counts
       // only for non-null values.
       practice_area: r.practice_area ?? null,
-      // Review aggregates (rating + count) are lazy-loaded by the
-      // reviews store — directory cards render an empty state until
-      // the user opens a judge profile that calls the byJudge endpoint.
-      // Returning these fields here would re-introduce the N+1
-      // problem the lazy design exists to avoid.
       court: r.court_id != null
         ? { id: r.court_id, name: r.court_name, image: r.court_image }
         : { id: null, name: 'Unknown court', image: null },
     }))
 
-    return response.json(enriched)
+    // Backwards-compatible default: callers that omit `?page=` still get the
+    // full flat array. Directory views pass `?page=1&per_page=12` to pull ~4 KB
+    // instead of ~890 KB on initial render.
+    if (!rawPage)
+      return response.json(enriched)
+
+    const stateByJudgeId = new Map<number, string>()
+    for (const r of rows) {
+      if (r.court_state) stateByJudgeId.set(r.id, r.court_state.toUpperCase())
+    }
+
+    const page = Math.max(1, Number.parseInt(rawPage, 10) || 1)
+    const perPage = Math.min(48, Math.max(1, Number.parseInt(query.per_page ?? '12', 10) || 12))
+    const practiceFilter = (query.practice_area ?? 'all').trim().toLowerCase()
+    const stateFilter = (query.state ?? 'all').trim().toUpperCase()
+    const ratingFilter = (query.rating ?? 'all').trim()
+    const hasReviewsFilter = (query.has_reviews ?? 'all').trim().toLowerCase()
+    const search = (query.q ?? '').trim().toLowerCase()
+
+    // Hydrate published review counts + averages in one lightweight aggregate
+    // so rating & activity filters work accurately on paginated requests.
+    const reviewAggs = await (db.selectFrom('judge_reviews') as any)
+      .select(['judge_id', 'rating'])
+      .where('status', '=', 'published')
+      .execute() as Array<{ judge_id: number | null, rating: number | null }>
+
+    const aggByJudge = new Map<number, { count: number, sum: number, rated: number }>()
+    for (const r of reviewAggs) {
+      if (r.judge_id == null) continue
+      const cur = aggByJudge.get(r.judge_id) ?? { count: 0, sum: 0, rated: 0 }
+      cur.count++
+      if (typeof r.rating === 'number' && r.rating > 0) {
+        cur.sum += r.rating
+        cur.rated++
+      }
+      aggByJudge.set(r.judge_id, cur)
+    }
+
+    const counts: Record<string, number> = { all: 0, criminal: 0, civil: 0, family: 0, probate: 0, appellate: 0, bankruptcy: 0, other: 0 }
+    const stateSet = new Set<string>()
+    for (const j of enriched) {
+      counts.all++
+      const pa = (j.practice_area ?? '').toLowerCase()
+      if (pa in counts) counts[pa]++
+      const st = stateByJudgeId.get(j.id) ?? ''
+      if (st.length === 2) stateSet.add(st)
+    }
+
+    let filtered = enriched.map((j) => {
+      const agg = aggByJudge.get(j.id)
+      const reviewCount = agg?.count ?? 0
+      const rating = agg && agg.rated > 0 ? Number((agg.sum / agg.rated).toFixed(2)) : 0
+      return { ...j, reviewCount, rating }
+    })
+
+    if (practiceFilter && practiceFilter !== 'all')
+      filtered = filtered.filter(j => (j.practice_area ?? '').toLowerCase() === practiceFilter)
+    if (stateFilter && stateFilter !== 'ALL')
+      filtered = filtered.filter(j => (stateByJudgeId.get(j.id) ?? '') === stateFilter)
+    if (ratingFilter && ratingFilter !== 'all') {
+      const minRating = Number(ratingFilter)
+      if (Number.isFinite(minRating))
+        filtered = filtered.filter(j => j.rating >= minRating)
+    }
+    if (hasReviewsFilter === 'with')
+      filtered = filtered.filter(j => j.reviewCount > 0)
+    else if (hasReviewsFilter === 'without')
+      filtered = filtered.filter(j => j.reviewCount === 0)
+    if (search) {
+      filtered = filtered.filter(j =>
+        (j.name ?? '').toLowerCase().includes(search)
+        || (j.court.name ?? '').toLowerCase().includes(search)
+        || j.location.toLowerCase().includes(search),
+      )
+    }
+
+    const total = filtered.length
+    const lastPage = Math.max(1, Math.ceil(total / perPage))
+    const safePage = Math.min(page, lastPage)
+    const start = (safePage - 1) * perPage
+
+    return response.json({
+      data: filtered.slice(start, start + perPage),
+      total,
+      page: safePage,
+      per_page: perPage,
+      last_page: lastPage,
+      counts,
+      states: Array.from(stateSet).sort(),
+    })
   },
 })

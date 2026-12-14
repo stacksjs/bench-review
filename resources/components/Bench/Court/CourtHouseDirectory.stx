@@ -32,6 +32,13 @@
   }
   const stateFilter = state<string>(readInitialState())
   const hasReviewsFilter = state<HasReviewsFilter>(readInitialHasReviews())
+  // Populate the 54-option state <select> lazily on first focus/interaction
+  // (or immediately if URL carries ?state=XX) so initial mobile hydration
+  // avoids cloning 54 <option> nodes synchronously.
+  const statesDropdownReady = state<boolean>(stateFilter() !== 'all')
+  function ensureStatesDropdown(): void {
+    if (!statesDropdownReady()) statesDropdownReady.set(true)
+  }
 
   function setStateFilter(next: string): void {
     stateFilter.set(next)
@@ -66,19 +73,7 @@
       judgesStore.fetchCourtHouses()
   })
 
-  // Derive the list of available states from the loaded courthouses
-  // so the pill row only shows states that actually have a court.
-  // Sorted alphabetically; "all" pill always renders first.
-  const availableStates = derived<string[]>(() => {
-    const set = new Set<string>()
-    for (const c of judgesStore.courtHouses() as any[]) {
-      if (c.state) set.add(String(c.state).toUpperCase())
-    }
-    return Array.from(set).sort()
-  })
-
-  // Live counts per state + per has-reviews state. Drives the pill
-  // labels so the user sees "California (4)" rather than bare names.
+  // Single-pass counts + state options over the loaded courthouses.
   const courtCounts = derived(() => {
     const all = judgesStore.courtHouses() as any[]
     const byState: Record<string, number> = { all: all.length }
@@ -91,7 +86,11 @@
       if (tr > 0) withReviews++
       else withoutReviews++
     }
-    return { byState, withReviews, withoutReviews }
+    const stateOptions = Object.keys(byState)
+      .filter(k => k !== 'all' && k !== 'UNK')
+      .sort()
+      .map(s => ({ value: s, label: `${s} (${byState[s] || 0})` }))
+    return { byState, withReviews, withoutReviews, stateOptions }
   })
 
   const filteredCourtHouses = derived<CourtHouse[]>(() => {
@@ -121,10 +120,13 @@
   const lastPage = derived<number>(() => Math.max(1, Math.ceil(filteredCourtHouses().length / PAGE_SIZE)))
   const isFirstPage = derived<boolean>(() => currentPage() <= 1)
   const isLastPage = derived<boolean>(() => currentPage() >= lastPage())
-  const pageCourtHouses = derived<CourtHouse[]>(() => {
+  const pageCourtHouses = derived(() => {
     const p = Math.max(1, Math.min(currentPage(), lastPage()))
     const start = (p - 1) * PAGE_SIZE
-    return filteredCourtHouses().slice(start, start + PAGE_SIZE)
+    return filteredCourtHouses().slice(start, start + PAGE_SIZE).map((c: any) => ({
+      ...c,
+      _cityState: c.city && c.state ? `${c.city}, ${c.state}` : (c.city || c.state || ''),
+    }))
   })
   // No inline-object type annotations — stx script type-stripping leaks
   // the nested colons and breaks the compiled script. Keep types simple.
@@ -170,6 +172,7 @@
   function retryLoad(): void {
     void judgesStore.fetchCourtHouses()
   }
+  const visibleStateOptions = derived(() => (statesDropdownReady() ? courtCounts().stateOptions : []))
   const hasActiveFilters = derived<boolean>(() => stateFilter() !== 'all' || hasReviewsFilter() !== 'all' || searchQuery() !== '')
   const allStatesLabel = derived<string>(() => t('courts.all_states_count', { count: courtCounts().byState.all }))
 </script>
@@ -193,11 +196,13 @@
         id="court-state-filter"
         aria-label="Filter by state"
         :value="stateFilter()"
+        @focus="ensureStatesDropdown()"
+        @pointerdown="ensureStatesDropdown()"
         @change="setStateFilter($event.target.value)"
         class="pl-3 pr-9 py-1.5 text-gray-900 text-sm bg-white border border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm"
       >
         <option value="all" x-text="allStatesLabel">All states</option>
-        <option :for="s in availableStates" :value="s">{{ `${s} (${courtCounts.byState[s] || 0})` }}</option>
+        <option :for="opt in visibleStateOptions" :value="opt.value" x-text="opt.label"></option>
       </select>
       <button
         type="button"
@@ -298,7 +303,7 @@
           <div class="p-6">
             <div class="text-center">
               <h2 class="font-semibold text-gray-900 text-xl group-hover:text-blue-700 duration-200 transition-colors">{{ court.name }}</h2>
-              <p class="mt-2 text-gray-500 text-sm">{{ [court.city, court.state].filter(Boolean).join(", ") }}</p>
+              <p class="mt-2 text-gray-500 text-sm">{{ court._cityState }}</p>
               <p class="mt-1 text-gray-500 text-sm">{{ court.address }}</p>
             </div>
           </div>

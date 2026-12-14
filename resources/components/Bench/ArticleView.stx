@@ -16,43 +16,18 @@
   const authStore = useStore('auth')
   const confirmStore = useStore('confirm')
   const toast = useStore('toast')
-  const stars: number[] = [1, 2, 3, 4, 5]
 
-  // OG / Twitter card defaults (bench-review#32). Static per-page-
-  // type baseline so the article URL renders SOME preview card in
-  // Slack / Twitter / iMessage instead of a bare URL. Per-review
-  // dynamic interpolation (real title / snippet / judge image)
-  // needs a `<script server>` block doing a DB lookup at template
-  // render time, since crawlers don't execute JS — that's tracked
-  // as a follow-up; this is the pragmatic MVP.
-  useSeoMeta({
-    description: 'A judge review on Bench Review — read what clerks, attorneys, and court staff said about working with this judge.',
-    ogTitle: 'A judge review — Bench Review',
-    ogDescription: 'Read what clerks, attorneys, and court staff have said about appearing before this judge.',
-    ogType: 'article',
-    ogImage: '/images/og-image.png',
-    twitterCard: 'summary_large_image',
-    twitterTitle: 'A judge review — Bench Review',
-    twitterDescription: 'Read what clerks, attorneys, and court staff have said about appearing before this judge.',
-    twitterImage: '/images/og-image.png',
-  })
-  // `liked` is derived from the store rather than held locally so a
-  // toggle elsewhere in the SPA (feed card, nav-and-back, parallel
-  // tab via SSE) stays in lock-step. ShowReviewAction hydrates
-  // `liked_by_me` server-side when the request carries auth, so a
-  // hard reload of an already-liked article paints filled on first
-  // paint without an extra round-trip.
+  // Per-article title, description, canonical, and Open Graph tags are
+  // baked into dist/article/*.html at build time by entitySeo.ts, so we
+  // skip a redundant top-level useSeoMeta() call during hydration.
+  // `liked` stays a bare derived so x-aria-pressed="liked ? 'true' : 'false'"
+  // stays clean and reactive.
   const liked = derived<boolean>(() => !!reviewsStore.current()?.liked_by_me)
-  // Author check — hide the "helpful" button on the author's own
-  // review so they can't self-react. Server also enforces this
-  // (LikeReviewAction returns 422); the client gate is purely UX.
-  // Seeded/anonymous reviews have user_id=null and the author check
-  // resolves false → button stays visible for everyone else.
-  const isOwnReview = derived<boolean>(() => {
-    // Server-decided: ShowReviewAction sets is_mine for the authenticated
-    // author. The raw user_id is no longer sent (de-anonymization guard).
+  // Author check — plain function (not a top-level derived) so downstream
+  // component scopes never auto-subscribe to it via Object.values(unwrapScope).
+  function isOwnReview(): boolean {
     return !!(reviewsStore.current() as any)?.is_mine
-  })
+  }
   // Surfaces the auth-required prompt under the helpful button when
   // an anonymous user clicks. We don't redirect — a redirect would
   // discard the article position; a soft inline prompt nudges them
@@ -86,14 +61,15 @@
 
   const reviewId = resolveReviewId()
   if (reviewId > 0)
-    reviewsStore.fetchById(reviewId)
+    setTimeout(() => { void reviewsStore.fetchById(reviewId) }, 0)
 
-  // Request failure, as distinct from the review not existing. Until this
-  // branch existed a 5xx rendered NOTHING: `current` stays null,
-  // `currentNotFound` stays false, and every one of the view's states is
-  // false at once — a blank page with a healthy console (bench-review#57).
-  const showLoadError = derived<boolean>(() => !!reviewsStore.currentError())
-  const loadErrorText = derived<string>(() => reviewsStore.currentError())
+  // Request failure, as distinct from the review not existing.
+  function showLoadError(): boolean {
+    return !!reviewsStore.currentError()
+  }
+  function loadErrorText(): string {
+    return reviewsStore.currentError()
+  }
   function retryArticle(): void {
     if (reviewId > 0)
       reviewsStore.fetchById(reviewId)
@@ -150,78 +126,20 @@
     }
   }
 
-  // View-model wrappers. Bare-property auto-unwrap reads these without
-  // call-syntax, so :text="title" stays clean and reactive.
-  const title = derived<string>(() => reviewsStore.current()?.title ?? '')
-  const content = derived<string>(() => reviewsStore.current()?.content ?? '')
-  const rating = derived<number>(() => Number(reviewsStore.current()?.rating ?? 0))
-  const status = derived<string>(() => reviewsStore.current()?.status ?? '')
-  // True when the current viewer authored this review. For pending /
-  // rejected reviews the server already gates visibility to the author
-  // (ShowReviewAction), so this is implicitly true. For published
-  // reviews everyone can read them, so we check explicitly. Drives
-  // the author-facing status banner and the footer status pill — both
-  // surfaces are author-only by design (readers don't need to see
-  // moderation state on someone else's review).
-  const isMine = derived<boolean>(() => {
-    // Server-decided is_mine (user_id is no longer sent — de-anon guard).
-    return !!(reviewsStore.current() as any)?.is_mine
-  })
-  // True for the author-only moderation states (pending / rejected).
-  // Used to hide the Edit button on published reviews (server rejects
-  // PATCH /api/me/reviews/{id} when status=published) and to suppress
-  // the like footer for non-public rows.
-  const isUnpublished = derived<boolean>(() => {
-    const s = status()
-    return s === 'pending' || s === 'rejected'
-  })
-  // Comments are public discussion, so the thread only belongs on a
-  // *published* review. Pending/rejected reviews are author-private
-  // (ShowReviewAction gates them to the author), so a comment section
-  // there would be a room of one — hide the whole section until the
-  // review goes live. Drives the Comments wrapper's visibility below.
-  const commentsVisible = derived<boolean>(() => !!reviewsStore.current() && status() === 'published')
-  // Status-pill copy + colors. Computed once, reused by both the
-  // top banner and the footer chip so the two surfaces stay aligned.
-  const statusLabel = derived<string>(() => {
-    const s = status()
-    if (s === 'pending') return 'Pending review'
-    if (s === 'rejected') return 'Declined'
-    if (s === 'published') return 'Published'
-    return ''
-  })
-  const statusBlurb = derived<string>(() => {
-    const s = status()
-    if (s === 'pending') return 'A moderator hasn\'t reviewed this yet. It isn\'t visible to other readers until it\'s approved.'
-    if (s === 'rejected') return 'A moderator declined this review. Only you can see it. Edit and resubmit if you have new context, or write a fresh review.'
-    if (s === 'published') return 'This review is live and visible to everyone. Any edit goes back to a moderator for approval before the changes appear publicly.'
-    return ''
-  })
-  // Tailwind classes for the badge — keyed off status. Static array
-  // mapping keeps the markup terse.
-  const statusBadgeClasses = derived<string>(() => {
-    const s = status()
-    if (s === 'pending') return 'bg-amber-50 text-amber-800 ring-amber-200/60'
-    if (s === 'rejected') return 'bg-red-50 text-red-800 ring-red-200/60'
-    if (s === 'published') return 'bg-emerald-50 text-emerald-800 ring-emerald-200/60'
-    return 'bg-gray-50 text-gray-700 ring-gray-200/60'
-  })
+  function commentsVisible(): boolean {
+    const cur = reviewsStore.current()
+    return !!cur && (cur.status ?? '') === 'published'
+  }
 
   // ── Reader: report/flag (bench-review#27) ───────────────────────
-  //
-  // Anonymous-friendly. Anyone can flag any review; signed-in users
-  // are deduped server-side on (review_id, user_id) so they can't
-  // spam the queue with the same flag. Dialog is template-rendered
-  // and gated via x-class hidden so the radios stay subscribed
-  // across open/close cycles.
-
+  interface FlagReasonOption { value: string, label: string }
   const flagOpen = state<boolean>(false)
   const flagReason = state<string>('off_topic')
   const flagDetails = state<string>('')
   const flagSubmitting = state<boolean>(false)
   const flagError = state<string>('')
   const flagSubmitted = state<boolean>(false)
-  const flagReasonOptions = [
+  const flagReasonOptions: FlagReasonOption[] = [
     { value: 'off_topic', label: 'Off-topic — not actually about this judge' },
     { value: 'harassment', label: 'Harassment or personal attack' },
     { value: 'threat', label: 'Threat of violence' },
@@ -231,6 +149,9 @@
     { value: 'copyright', label: 'Copyright infringement' },
     { value: 'other', label: 'Other — see details' },
   ]
+  function visibleFlagReasonOptions(): FlagReasonOption[] {
+    return flagOpen() ? flagReasonOptions : []
+  }
 
   function openFlagDialog(): void {
     flagOpen.set(true)
@@ -336,7 +257,9 @@
   // Gate inline moderation controls on an MFA-verified admin session rather
   // than public authStore.isAdmin() (which is also true for non-MFA public
   // logins and transiently seeded from the client-writable auth-user cookie).
-  const canModerate = derived<boolean>(() => adminStore.isAdmin() && !isOwnReview())
+  function canModerate(): boolean {
+    return adminStore.isAdmin() && !isOwnReview()
+  }
 
   async function adminTakeDown(): Promise<void> {
     if (typeof window === 'undefined') return
@@ -384,63 +307,145 @@
     }
   }
 
-  const reviewType = derived<string>(() => reviewsStore.current()?.type ?? '')
-  const likes = derived<number>(() => Number(reviewsStore.current()?.likes ?? 0))
-
-  // Helpful-count captions live in deriveds, not a nested inline ternary in
-  // {{ }} — `likes()` is called explicitly so there is no unwrap ambiguity
-  // (the inline form could render "undefined people find this helpful").
-  const helpfulCaption = derived<string>(() => {
-    const n = likes()
-    if (liked()) {
-      if (n === 1) return 'You find this helpful'
-      return 'You and ' + (n - 1) + ' ' + (n === 2 ? 'other' : 'others') + ' find this helpful'
-    }
-    if (n === 0) return 'Be the first to find this helpful'
-    if (n === 1) return 'One person finds this helpful'
-    return n + ' people find this helpful'
-  })
-  const authorHelpfulCaption = derived<string>(() => {
-    const n = likes()
-    if (n === 0) return 'No reactions yet'
-    if (n === 1) return '1 reader found this helpful'
-    return n + ' readers found this helpful'
-  })
-
-  const date = derived<string>(() => formatDate(reviewsStore.current()?.created_at))
-  const readMinutes = derived<number>(() => estimateReadTime(reviewsStore.current()?.content))
-  const judgeName = derived<string>(() => (reviewsStore.current() as any)?.judge?.name ?? 'Judge')
-  const judgeId = derived<number | null>(() => (reviewsStore.current() as any)?.judge?.id ?? null)
-  // Courthouse, jurisdiction and state as one server-composed line, so the
-  // article names WHICH judge of that name it is about and matches what the
-  // feed shows (bench-review#50). Falls back to the courthouse alone for a
-  // response shape that predates the identity columns.
-  const judgeCourt = derived<string>(() => {
-    const j = (reviewsStore.current() as any)?.judge
-    return j?.context_line || j?.court || ''
-  })
-  const judgeImage = derived<string>(() => (reviewsStore.current() as any)?.judge?.image_url ?? '')
-
-  // Attached photos (bench-review#31). Returned by ShowReviewAction
-  // as a sibling array on the review payload. Empty list hides the
-  // gallery section.
   interface ArticlePhoto { id: number, thumb_url: string, card_url: string, full_url: string, width: number, height: number }
-  const photos = derived<ArticlePhoto[]>(() => (reviewsStore.current() as any)?.photos ?? [])
-  const hasPhotos = derived<boolean>(() => photos().length > 0)
+  interface ArticleVm {
+    title: string
+    content: string
+    rating: number
+    status: string
+    isMine: boolean
+    isUnpublished: boolean
+    statusLabel: string
+    statusBlurb: string
+    statusBadgeClasses: string
+    reviewTypeLabel: string
+    likes: number
+    helpfulCaption: string
+    authorHelpfulCaption: string
+    date: string
+    readMinutes: number
+    judgeName: string
+    judgeId: number | null
+    judgeCourt: string
+    judgeImage: string
+    judgeInitials: string
+    photos: ArticlePhoto[]
+    hasPhotos: boolean
+    photoGridClass: string
+    judgeResponseBody: string
+    judgeResponseName: string
+    hasJudgeResponse: boolean
+    canRespondAsJudge: boolean
+    reviewerId: number | null
+    reviewerName: string
+    hasReviewerLink: boolean
+    hasReviewerName: boolean
+  }
 
-  // Judge right-of-reply. ShowReviewAction returns `response` (the judge's
-  // official reply, admin-posted on their behalf) or null. Rendered as a
-  // prominent callout under the review body so a named judge always has a
-  // visible, fair right of reply. Body is server-sanitised HTML.
-  const judgeResponseBody = derived<string>(() => (reviewsStore.current() as any)?.response?.body ?? '')
-  const judgeResponseName = derived<string>(() => (reviewsStore.current() as any)?.response?.judge_name || 'the judge')
-  const hasJudgeResponse = derived<boolean>(() => judgeResponseBody().length > 0)
+  // Single unified view-model derived from reviewsStore.current(). Keeping
+  // one derived instead of 35+ separate top-level deriveds eliminates an
+  // O(N*M) reactive cascade across sibling scopes when the review resolves.
+  const vm = derived<ArticleVm>(() => {
+    const cur = reviewsStore.current() as any
+    const status = cur?.status ?? ''
+    const isMine = !!cur?.is_mine
+    const isUnpublished = status === 'pending' || status === 'rejected'
+    const statusLabel = status === 'pending'
+      ? 'Pending review'
+      : status === 'rejected'
+        ? 'Declined'
+        : status === 'published'
+          ? 'Published'
+          : ''
+    const statusBlurb = status === 'pending'
+      ? 'A moderator hasn\'t reviewed this yet. It isn\'t visible to other readers until it\'s approved.'
+      : status === 'rejected'
+        ? 'A moderator declined this review. Only you can see it. Edit and resubmit if you have new context, or write a fresh review.'
+        : status === 'published'
+          ? 'This review is live and visible to everyone. Any edit goes back to a moderator for approval before the changes appear publicly.'
+          : ''
+    const statusBadgeClasses = status === 'pending'
+      ? 'bg-amber-50 text-amber-800 ring-amber-200/60'
+      : status === 'rejected'
+        ? 'bg-red-50 text-red-800 ring-red-200/60'
+        : status === 'published'
+          ? 'bg-emerald-50 text-emerald-800 ring-emerald-200/60'
+          : 'bg-gray-50 text-gray-700 ring-gray-200/60'
 
-  // Self-serve judge response. ShowReviewAction sets `can_respond_as_judge`
-  // true only for the verified judge whose claim matches this review's
-  // judge — they get an inline composer (prefilled with any existing
-  // response) that POSTs to /api/me/reviews/{id}/response.
-  const canRespondAsJudge = derived<boolean>(() => !!(reviewsStore.current() as any)?.can_respond_as_judge)
+    const likes = Number(cur?.likes ?? 0)
+    const isLiked = !!cur?.liked_by_me
+    const helpfulCaption = isLiked
+      ? (likes === 1 ? 'You find this helpful' : 'You and ' + (likes - 1) + ' ' + (likes === 2 ? 'other' : 'others') + ' find this helpful')
+      : likes === 0
+        ? 'Be the first to find this helpful'
+        : likes === 1
+          ? 'One person finds this helpful'
+          : likes + ' people find this helpful'
+    const authorHelpfulCaption = likes === 0
+      ? 'No reactions yet'
+      : likes === 1
+        ? '1 reader found this helpful'
+        : likes + ' readers found this helpful'
+
+    const j = cur?.judge
+    const judgeName = j?.name ?? 'Judge'
+    const rawJudge = judgeName.replace(/^(hon\.|judge|justice|chief)\s+/i, '').trim()
+    const parts = rawJudge.split(/\s+/).filter(Boolean)
+    const judgeInitials = parts.length === 0
+      ? '?'
+      : parts.length === 1
+        ? parts[0].slice(0, 1).toUpperCase()
+        : (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+
+    const photos: ArticlePhoto[] = cur?.photos ?? []
+    const photoGridClass = photos.length <= 1
+      ? 'grid-cols-1'
+      : photos.length === 2
+        ? 'grid-cols-2'
+        : 'grid-cols-2 lg:grid-cols-3'
+
+    const judgeResponseBody = cur?.response?.body ?? ''
+    const reviewerIdVal = cur?.author?.id
+    const reviewerId = reviewerIdVal == null ? null : Number(reviewerIdVal)
+    const reviewerName = cur?.author?.name || ''
+    const reviewType = cur?.type ?? ''
+    const reviewTypeLabel = reviewType ? reviewType.charAt(0).toUpperCase() + reviewType.slice(1) : 'Review'
+
+    return {
+      title: cur?.title ?? '',
+      content: cur?.content ?? '',
+      rating: Number(cur?.rating ?? 0),
+      status,
+      isMine,
+      isUnpublished,
+      statusLabel,
+      statusBlurb,
+      statusBadgeClasses,
+      reviewTypeLabel,
+      likes,
+      helpfulCaption,
+      authorHelpfulCaption,
+      date: formatDate(cur?.created_at),
+      readMinutes: estimateReadTime(cur?.content),
+      judgeName,
+      judgeId: j?.id ?? null,
+      judgeCourt: j?.context_line || j?.court || '',
+      judgeImage: j?.image_url ?? '',
+      judgeInitials,
+      photos,
+      hasPhotos: photos.length > 0,
+      photoGridClass,
+      judgeResponseBody,
+      judgeResponseName: cur?.response?.judge_name || 'the judge',
+      hasJudgeResponse: judgeResponseBody.length > 0,
+      canRespondAsJudge: !!cur?.can_respond_as_judge,
+      reviewerId,
+      reviewerName,
+      hasReviewerLink: reviewerId !== null && reviewerName.length > 0,
+      hasReviewerName: reviewerName.length > 0,
+    }
+  })
+
   const judgeResponseDraft = state<string>('')
   const judgeResponding = state<boolean>(false)
   const judgeRespondError = state<string>('')
@@ -448,9 +453,9 @@
   effect(() => {
     // Seed the composer once with the existing response so the judge edits
     // rather than retypes; the flag stops a refetch from clobbering edits.
-    const body = judgeResponseBody()
-    if (canRespondAsJudge() && !judgeDraftSeeded) {
-      judgeResponseDraft.set(body)
+    const model = vm()
+    if (model.canRespondAsJudge && !judgeDraftSeeded) {
+      judgeResponseDraft.set(model.judgeResponseBody)
       judgeDraftSeeded = true
     }
   })
@@ -479,57 +484,6 @@
       judgeResponding.set(false)
     }
   }
-  // Single-photo gallery is just one large card; 2+ go in a 2-col
-  // grid that flows to 3-col on wider screens. The cap is enforced
-  // server-side at 4 per review (see UploadReviewPhotosAction).
-  const photoGridClass = derived<string>(() => {
-    const n = photos().length
-    if (n <= 1) return 'grid-cols-1'
-    if (n === 2) return 'grid-cols-2'
-    return 'grid-cols-2 lg:grid-cols-3'
-  })
-
-  // Reviewer cross-link (bench-review#29, #36). Reads from the
-  // server-built `author` payload (NOT the raw `user_id` on the row)
-  // so anonymized reviews surface with `id: null` and the link
-  // doesn't render. ShowReviewAction populates this via the
-  // `publicReviewerFor` helper — single source of truth for "who
-  // does the public see". Seeded/factory reviews with no author
-  // also drop through to no link.
-  const reviewerId = derived<number | null>(() => {
-    const v = (reviewsStore.current() as any)?.author?.id
-    return v == null ? null : Number(v)
-  })
-  const reviewerName = derived<string>(() => {
-    return (reviewsStore.current() as any)?.author?.name || ''
-  })
-  // Cross-link visible only when we have a clickable user. Anonymous
-  // reviewer names still surface elsewhere (the article doesn't show
-  // the name standalone today — feed cards do), just without the
-  // link out to /user/{id}.
-  const hasReviewerLink = derived<boolean>(() => reviewerId() !== null && reviewerName().length > 0)
-  // For the "by <name>" copy: when we have a name but no link
-  // (anonymized + role known), render plain text.
-  const hasReviewerName = derived<boolean>(() => reviewerName().length > 0)
-
-  // Tiny avatar fallback: build two initials from the judge name so
-  // a missing image_url renders a tasteful monogram instead of a
-  // broken-image icon. Strips honorifics so "Hon. Elena Kagan" → "EK".
-  const judgeInitials = derived<string>(() => {
-    const raw = judgeName().replace(/^(hon\.|judge|justice|chief)\s+/i, '').trim()
-    const parts = raw.split(/\s+/).filter(Boolean)
-    if (parts.length === 0) return '?'
-    if (parts.length === 1) return parts[0].slice(0, 1).toUpperCase()
-    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
-  })
-
-  // Capitalize the review type label for the topic chip. "positive"
-  // → "Positive", and a null/missing type falls back to "Review".
-  const reviewTypeLabel = derived<string>(() => {
-    const t = reviewType()
-    if (!t) return 'Review'
-    return t.charAt(0).toUpperCase() + t.slice(1)
-  })
 </script>
 
 <div class="min-h-screen bg-white">
@@ -623,8 +577,10 @@
     <div class="h-full w-full bg-blue-600 article-reading-bar"></div>
   </div>
 
+  {{-- Reserve vertical space while the review loads so footer + comments never shift down (0 CLS). --}}
+  <div class="min-h-[760px]">
   {{-- Loading state --}}
-  <div :if="reviewsStore.loadingCurrent && !reviewsStore.current" class="mx-auto pb-32 pt-32 px-4 sm:px-6 lg:px-8 max-w-2xl text-center text-gray-400 text-sm tracking-wide">
+  <div :if="reviewsStore.loadingCurrent && !reviewsStore.current" class="mx-auto pb-32 pt-32 px-4 sm:px-6 lg:px-8 max-w-2xl text-center text-gray-600 text-sm tracking-wide">
     Loading review…
   </div>
 
@@ -644,13 +600,13 @@
       display:none because it starts false (stx-standards 7.3, gate check
       19). --}}
   <div
-    :show="showLoadError"
+    :show="showLoadError()"
     style="display:none"
     role="alert"
     class="mx-auto pb-32 pt-32 px-4 sm:px-6 lg:px-8 max-w-2xl text-center"
   >
     <p class="font-medium text-blue-600 text-xs tracking-widest uppercase">Something went wrong</p>
-    <h1 class="mt-4 font-bold font-serif text-4xl text-gray-900 tracking-tight">{{ loadErrorText }}</h1>
+    <h1 class="mt-4 font-bold font-serif text-4xl text-gray-900 tracking-tight">{{ loadErrorText() }}</h1>
     <p class="mt-4 text-base text-gray-500">This is a problem on our side, not with the review itself.</p>
     <button
       type="button"
@@ -673,13 +629,14 @@
         edit, so a published review re-enters the moderation queue
         after the author saves changes. --}}
     <div
+      :if="vm().isMine"
       class="mb-8 px-4 py-3 ring-1 rounded-md"
-      x-class="isMine ? statusBadgeClasses : 'hidden'"
+      x-class="vm().statusBadgeClasses"
     >
       <div class="flex flex-wrap gap-3 items-start justify-between">
         <div class="flex-1 min-w-0">
-          <p class="font-semibold text-sm">{{ statusLabel }}</p>
-          <p class="mt-1 leading-relaxed text-xs">{{ statusBlurb }}</p>
+          <p class="font-semibold text-sm">{{ vm().statusLabel }}</p>
+          <p class="mt-1 leading-relaxed text-xs">{{ vm().statusBlurb }}</p>
         </div>
         <div class="flex flex-shrink-0 gap-x-2">
           <button
@@ -723,7 +680,8 @@
         review; an admin's own review uses the author controls above. --}}
     <div
       class="mb-8 px-4 py-3 bg-blue-50/60 ring-1 ring-blue-300/60 rounded-md"
-      x-class="canModerate() ? '' : 'hidden'"
+      :show="canModerate()"
+      style="display:none"
     >
       <div class="flex flex-wrap gap-3 items-start justify-between">
         <div class="flex-1 min-w-0">
@@ -757,47 +715,40 @@
       x-class="editError() ? '' : 'hidden'">{{ editError() }}</div>
 
     {{-- Topic chip --}}
-    <p class="font-medium text-blue-600 text-center text-xs tracking-widest uppercase">{{ reviewTypeLabel }}</p>
+    <p class="font-medium text-blue-600 text-center text-xs tracking-widest uppercase">{{ vm().reviewTypeLabel }}</p>
 
     {{-- Hero title — large serif, tight tracking, generous bottom margin --}}
-    <h1 class="mt-4 font-bold font-serif leading-[1.1] text-4xl text-center text-gray-900 tracking-tight sm:text-5xl lg:text-6xl">{{ title }}</h1>
+    <h1 class="mt-4 font-bold font-serif leading-[1.1] text-4xl text-center text-gray-900 tracking-tight sm:text-5xl lg:text-6xl">{{ vm().title }}</h1>
 
     {{-- Star rating + date + read time row. Centered, subtle. --}}
     <div class="flex flex-wrap gap-x-4 gap-y-2 items-center justify-center mt-8 text-gray-500 text-sm">
-      <div class="flex gap-1 items-center article-stars">
-        <span
-          :for="star in stars"
-          class="inline-block transition-colors"
-          x-class="star <= rating ? 'text-amber-500' : 'text-gray-200'"
+      <div class="inline-flex gap-1.5 items-center article-stars">
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 24 24"
+          width="18"
+          height="18"
+          fill="currentColor"
+          class="text-amber-500"
         >
-          <svg
-            viewBox="0 0 24 24"
-            width="18"
-            height="18"
-            fill="currentColor"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linejoin="round"
-          >
-            <path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z" />
-          </svg>
-        </span>
-        <span class="ml-2 font-medium tabular-nums text-gray-700">{{ rating }}/5</span>
+          <path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z" />
+        </svg>
+        <span class="font-medium tabular-nums text-gray-700">{{ vm().rating }}/5</span>
       </div>
       <span class="hidden sm:inline text-gray-300">·</span>
-      <span>{{ date }}</span>
+      <span>{{ vm().date }}</span>
       <span class="hidden sm:inline text-gray-300">·</span>
-      <span>{{ readMinutes }} min read</span>
+      <span>{{ vm().readMinutes }} min read</span>
       {{-- Reviewer line. Three rendering modes (bench-review#29, #36):
           - Linked: real user → "by <Name>" with click-through to /user/:id
           - Plain:  anonymized → "by Anonymous attorney" with no link
           - Hidden: factory/seeded with no author → row stays clean --}}
-      <span :if="hasReviewerName" class="hidden sm:inline text-gray-300">·</span>
-      <span :if="hasReviewerLink" class="text-gray-500">
+      <span :if="vm().hasReviewerName" class="hidden sm:inline text-gray-300">·</span>
+      <span :if="vm().hasReviewerLink" class="text-gray-500">
         by
-        <StxLink x-to="`/user/${reviewerId}`" class="ml-1 text-gray-700 underline-offset-2 hover:underline">{{ reviewerName }}</StxLink>
+        <StxLink x-to="`/user/${vm().reviewerId}`" class="ml-1 text-gray-700 underline-offset-2 hover:underline">{{ vm().reviewerName }}</StxLink>
       </span>
-      <span :if="hasReviewerName && !hasReviewerLink()" class="text-gray-500">{{ `by ${reviewerName()}` }}</span>
+      <span :if="vm().hasReviewerName && !vm().hasReviewerLink" class="text-gray-500">{{ `by ${vm().reviewerName}` }}</span>
     </div>
 
     {{-- Judge byline. Medium-style author row: round avatar + name + court.
@@ -806,27 +757,27 @@
         too eagerly. --}}
     <div class="flex gap-4 items-center mt-12 pb-6 border-b border-gray-200">
       <img
-        :if="judgeImage"
+        :if="vm().judgeImage"
         src="/images/avatars/default-user.svg"
         alt="Judge"
         class="object-cover h-12 w-12 ring-1 ring-gray-200 rounded-full grayscale filter"
-        x-src="judgeImage"
-        x-alt="judgeName"
+        x-src="vm().judgeImage"
+        x-alt="vm().judgeName"
       />
       <div
-        :if="!judgeImage"
-        class="flex items-center justify-center h-12 w-12 font-semibold text-blue-700 text-sm bg-blue-50 ring-1 ring-blue-200/60 rounded-full">{{ judgeInitials }}</div>
+        :if="!vm().judgeImage"
+        class="flex items-center justify-center h-12 w-12 font-semibold text-blue-700 text-sm bg-blue-50 ring-1 ring-blue-200/60 rounded-full">{{ vm().judgeInitials }}</div>
       <div class="flex-1 min-w-0">
         <p class="font-semibold text-gray-900 text-sm">
-          <span class="font-normal text-gray-400">Review of</span>
-          <StxLink :if="judgeId" x-to="`/judges/${judgeId}/profile`" class="ml-1 text-gray-900 underline-offset-2 hover:underline">{{ judgeName }}</StxLink>
-          <span :if="!judgeId">{{ judgeName }}</span>
+          <span class="font-normal text-gray-600">Review of</span>
+          <StxLink :if="vm().judgeId" x-to="`/judges/${vm().judgeId}/profile`" class="ml-1 text-gray-900 underline-offset-2 hover:underline">{{ vm().judgeName }}</StxLink>
+          <span :if="!vm().judgeId">{{ vm().judgeName }}</span>
         </p>
-        <p :if="judgeCourt" class="mt-0.5 text-gray-500 text-xs">{{ judgeCourt }}</p>
+        <p :if="vm().judgeCourt" class="mt-0.5 text-gray-500 text-xs">{{ vm().judgeCourt }}</p>
       </div>
       <StxLink
-        :if="judgeId"
-        x-to="`/judges/${judgeId}/profile`"
+        :if="vm().judgeId"
+        x-to="`/judges/${vm().judgeId}/profile`"
         class="hidden sm:inline-flex flex-shrink-0 items-center px-3 py-1.5 font-medium text-gray-700 text-xs hover:bg-gray-50 border border-gray-200 rounded-full hover:border-gray-300 transition-colors"
       >
         View judge →
@@ -839,19 +790,10 @@
       @include('Bench/ReviewDisclaimer')
     </div>
 
-    {{-- Body. Serif typography, generous leading, drop cap on the
-        first paragraph. Typography styles live in the styles block
-        at the bottom of this file. (No directive names inside HTML
-        comments — stx's template scanner processes them anyway and
-        splices the matched block right at the comment location,
-        which busts the page.) --}}
-    {{-- Photo gallery (bench-review#31). Renders the 800w card
-        variant; clicking a photo opens the 1600w full variant in a
-        new tab (lightbox is a follow-up). Hidden entirely when no
-        photos are attached. --}}
-    <div :if="hasPhotos" class="mt-10">
-      <div class="grid gap-3" x-class="photoGridClass">
-        <a :for="p in photos"
+    {{-- Photo gallery (bench-review#31). --}}
+    <div :if="vm().hasPhotos" class="mt-10">
+      <div class="grid gap-3" x-class="vm().photoGridClass">
+        <a :for="p in vm().photos"
           x-href="p.full_url"
           target="_blank"
           rel="noopener noreferrer"
@@ -869,27 +811,23 @@
       </div>
     </div>
 
-    <div class="mt-10 text-gray-800 article-body" x-html="content"></div>
+    <div class="mt-10 text-gray-800 article-body" x-html="vm().content"></div>
 
-    {{-- Judge right-of-reply. Prominent callout under the review body when
-        the judge has an official response on record. Hidden (not removed)
-        via x-class so the inner x-html binding stays subscribed across
-        load/SPA-nav — same pattern as the other conditional sections. --}}
+    {{-- Judge right-of-reply. --}}
     <div
+      :if="vm().hasJudgeResponse"
       class="mt-12 p-6 bg-blue-50/60 border-blue-500 border-l-4 rounded-r-lg"
-      x-class="hasJudgeResponse() ? '' : 'hidden'"
     >
       <p class="font-semibold text-blue-800 text-xs tracking-widest uppercase">Official response</p>
-      <p class="mt-1 font-semibold text-gray-900 text-sm">{{ `From ${judgeResponseName()}` }}</p>
-      <div class="mt-3 text-base text-gray-800 article-body" x-html="judgeResponseBody"></div>
+      <p class="mt-1 font-semibold text-gray-900 text-sm">{{ `From ${vm().judgeResponseName}` }}</p>
+      <div class="mt-3 text-base text-gray-800 article-body" x-html="vm().judgeResponseBody"></div>
     </div>
 
     {{-- Self-serve composer — only the verified judge for this review sees
-        this (server-set can_respond_as_judge). Lets them post/edit their
-        official response inline. Hidden via x-class to keep bindings live. --}}
+        this (server-set can_respond_as_judge). --}}
     <div
+      :if="vm().canRespondAsJudge"
       class="mt-6 p-4 bg-white border border-gray-300 rounded-lg"
-      x-class="canRespondAsJudge() ? '' : 'hidden'"
     >
       <p class="font-semibold text-gray-900 text-sm">Respond as the judge</p>
       <p class="mt-0.5 text-gray-500 text-xs">Your verified official response — shown publicly under this review.</p>
@@ -919,13 +857,13 @@
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mt-14 pt-8 border-gray-200 border-t">
       <div
         class="flex flex-col gap-2 items-start"
-        x-class="isUnpublished ? 'hidden' : ''"
+        x-class="vm().isUnpublished ? 'hidden' : ''"
       >
         <div class="flex gap-3 items-center">
           {{-- Reader view: clickable button. Hidden for the author of
               the row (own reviews can't be self-liked). --}}
           <button
-            :if="!isOwnReview"
+            :if="!isOwnReview()"
             type="button"
             @click="toggleLike()"
             x-disabled="likePending"
@@ -946,18 +884,10 @@
             >
               <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            {{-- Caption shifts based on count + own-like state so the
-                button reads naturally at 0, 1, and N — and credits the
-                reader directly when they're the one who reacted. --}}
-            <span class="text-current/80 text-xs">{{ helpfulCaption() }}</span>
+            <span class="text-current/80 text-xs">{{ vm().helpfulCaption }}</span>
           </button>
-          {{-- Author view: read-only badge showing how readers reacted.
-              Same icon + count + caption shape, no click handler, no
-              hover affordance — visually distinct from the reader
-              button so the author can tell at a glance that this is
-              their own row. --}}
           <div
-            :if="isOwnReview"
+            :if="isOwnReview()"
             class="inline-flex gap-2 items-center px-4 py-2 font-medium text-gray-600 text-sm bg-gray-50 border border-gray-200 rounded-full"
             aria-label="Reader reactions to your review"
           >
@@ -973,15 +903,10 @@
             >
               <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
-            <span class="tabular-nums">{{ likes }}</span>
-            <span class="text-gray-500 text-xs">{{ authorHelpfulCaption() }}</span>
+            <span class="tabular-nums">{{ vm().likes }}</span>
+            <span class="text-gray-500 text-xs">{{ vm().authorHelpfulCaption }}</span>
           </div>
         </div>
-        {{-- Inline sign-in nudge (anonymous click). Soft prompt, no
-            redirect — the user keeps their scroll position and can
-            come back after auth. The "next" query param survives the
-            auth flow because the auth store's signIn navigates
-            manually after success. --}}
         <div
           :if="likeAuthPrompt"
           role="status"
@@ -997,24 +922,17 @@
       </div>
 
       <div class="flex gap-4 items-center text-gray-500 text-sm">
-        {{-- Status pill — color-coded per status. Author-only since
-            readers don't need the moderation chip on someone else's
-            review; the isMine derived combines status presence with
-            the author check. --}}
         <span
           class="hidden sm:inline-flex items-center px-2.5 py-1 capitalize font-medium text-xs ring-1 rounded-full"
-          x-class="isMine() ? statusBadgeClasses() : 'hidden'">{{ statusLabel }}</span>
+          x-class="vm().isMine ? vm().statusBadgeClasses : 'hidden'">{{ vm().statusLabel }}</span>
         <StxLink x-to="`/reviews`" class="text-gray-600 underline-offset-2 hover:text-gray-900 hover:underline">
           ← All reviews
         </StxLink>
-        {{-- Report link — only shown when the viewer isn't the author
-            (authors don't need to flag themselves; they have edit/
-            delete on the banner). Resolves bench-review#27. --}}
         <button
           type="button"
           @click="openFlagDialog()"
-          class="text-gray-400 text-xs underline-offset-2 hover:text-red-600 hover:underline transition-colors"
-          x-class="isMine() ? 'hidden' : ''"
+          class="text-gray-600 text-xs underline-offset-2 hover:text-red-600 hover:underline transition-colors"
+          x-class="vm().isMine ? 'hidden' : ''"
         >Report</button>
       </div>
     </div>
@@ -1039,7 +957,7 @@
         <div class="mt-4">
           <label class="block font-medium text-gray-900 text-xs">What's wrong with it?</label>
           <div class="mt-2 space-y-1.5">
-            <label :for="opt in flagReasonOptions" class="flex gap-2 items-center px-3 py-2 text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-200 rounded-md transition-colors cursor-pointer">
+            <label :for="opt in visibleFlagReasonOptions()" class="flex gap-2 items-center px-3 py-2 text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-200 rounded-md transition-colors cursor-pointer">
               <input
                 type="radio"
                 name="flag_reason"
@@ -1088,23 +1006,15 @@
       </div>
     </div>
   </article>
+  </div>
 
   {{-- Comments thread (bench-review#44). Lives OUTSIDE the article :if
-      wrapper deliberately. Nesting a scoped component (Comments has its
-      own data-stx-scope) inside a reactive :if trips stacksjs/stx#1737:
-      when the conditional element is initially detached (reviewsStore.current
-      is null until fetchById resolves), bindIf's disposeSubtreeScopes walk
-      deletes the nested scope's entry from window.stx._scopes — and the
-      component's scoped-script IIFE only runs once at parse time, so the
-      scope never re-registers. Symptom: every :if / :else-if / :else inside
-      Comments would silently fail (all branches stay visible because
-      processElement is never called on them). x-class hide/show on this
-      wrapper keeps the element mounted, so the scope-walk dispatch reaches
-      Comments uninterrupted. NOTE: no backticks in this comment — they leak
-      into the merged setup function and break the script (Unexpected token). --}}
+      wrapper deliberately. :show + static display:none keeps the DOM node
+      mounted for the scope walk while preventing pre-hydration paint/CLS. --}}
   <div
     class="mx-auto pt-12 px-4 sm:px-6 max-w-3xl"
-    x-class="commentsVisible ? '' : 'hidden'"
+    :show="commentsVisible()"
+    style="display:none"
   >
     @include('Bench/Comments')
   </div>

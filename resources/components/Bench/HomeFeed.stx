@@ -67,6 +67,9 @@
     judgeImageUrl: string
     judgeContext: string
     practiceLabel: string
+    wroteLabel: string
+    helpfulLabel: string
+    readFullLabel: string
   }
 
   interface PageBtn {
@@ -102,7 +105,7 @@
     return i18nStore.t(key, params)
   }
 
-  const FEED_PER_PAGE = 10
+  const FEED_PER_PAGE = 5
   const stars: number[] = [1, 2, 3, 4, 5]
 
   const PRACTICE_OPTIONS: PracticeOption[] = [
@@ -160,22 +163,25 @@
       const res = await authStore.authFetch('/api/home/highlights')
       if (!res.ok) return
       const data = await res.json() as HighlightsResponse
-      trendingJudges.set((data.trending_judges ?? []).slice(0, 5).map(j => ({
+      const trending = (data.trending_judges ?? []).slice(0, 4).map(j => ({
         ...j,
         ratingLabel: j.avg_rating != null ? j.avg_rating.toFixed(1) : '',
-      })))
-      const top = (data.top_rated_judges ?? []).slice(0, 5)
-      topRatedJudges.set(top)
+      }))
+      const top = (data.top_rated_judges ?? []).slice(0, 4)
+      const reviewers = (data.active_reviewers ?? []).slice(0, 4).map(r => ({
+        id: r.id,
+        name: r.name,
+        review_count: r.review_count,
+        initials: initialsFor(r.name),
+      }))
+      batch(() => {
+        trendingJudges.set(trending)
+        topRatedJudges.set(top)
+        activeReviewers.set(reviewers)
+        highlightsLoaded.set(true)
+      })
       if (top.length === 0 && judgesStore.judges().length === 0)
         void judgesStore.fetchJudges()
-      activeReviewers.set(
-        (data.active_reviewers ?? []).slice(0, 5).map(r => ({
-          id: r.id,
-          name: r.name,
-          review_count: r.review_count,
-          initials: initialsFor(r.name),
-        })),
-      )
     }
     catch (err) {
       console.error('[home] highlights fetch failed:', err)
@@ -234,6 +240,10 @@
     for (const j of judgesStore.judges())
       byId[Number(j.id)] = j
 
+    const wroteLabel = ` ${t('home.wrote_review')}`
+    const helpfulLabel = t('common.helpful')
+    const readFullLabel = t('common.read_full_review')
+
     return reviewsStore.feed()
       .filter((r: JudgeReviewRow) => r.judge_id != null)
       .map((r: JudgeReviewRow) => {
@@ -272,6 +282,9 @@
           judgeImageUrl: avatarUrl((j as any)?.photo || (j as any)?.image_url || (r as any).judge?.image_url),
           judgeContext,
           practiceLabel: formatPractice((j as any)?.practice_area || (r as any).judge?.practice_area),
+          wroteLabel,
+          helpfulLabel,
+          readFullLabel,
         }
       })
   })
@@ -558,7 +571,7 @@
       </div>
 
       {{-- Compact right-side card: personalized for signed-in visitors, onboarding CTA for guests --}}
-      <div class="lg:col-span-4">
+      <div class="lg:col-span-4 min-h-[168px]">
         <div
           :show="isSignedIn"
           style="display:none"
@@ -611,7 +624,7 @@
   <div class="grid gap-8 grid-cols-1 lg:grid-cols-12 items-start mt-8">
     {{-- Primary Column: Live Review Feed --}}
     <section aria-label="Recent Activity" class="lg:col-span-8">
-      <div class="flex flex-wrap gap-3 items-center justify-between mb-5 min-h-[36px]">
+      <div class="flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between mb-5 min-h-[36px]">
         <div class="flex flex-wrap gap-2.5 items-baseline">
           <h2 class="font-bold text-gray-900 text-xl tracking-tight" x-text="t('home.recent_activity')">Recent Activity</h2>
           <span :show="feedCountLabel" style="display:none" class="font-medium tabular-nums text-gray-600 text-xs">{{ feedCountLabel }}</span>
@@ -753,7 +766,7 @@
                 <p class="text-gray-600 text-sm truncate">
                   <span :if="review.authorId === 0" class="font-semibold text-gray-900">{{ review.authorName }}</span>
                   <StxLink :if="review.authorId !== 0" x-to="`/user/${review.authorId}`" class="font-semibold text-gray-900 hover:text-blue-700 hover:underline">{{ review.authorName }}</StxLink>
-                  <span class="text-gray-500">{{ ' ' + t('home.wrote_review') }}</span>
+                  <span class="text-gray-500">{{ review.wroteLabel }}</span>
                 </p>
               </div>
             </div>
@@ -785,15 +798,20 @@
               <div
                 role="img"
                 x-aria-label="`Rated ${review.ratingLabel} out of 5`"
-                class="flex gap-1 items-center px-2.5 py-1 bg-white border border-amber-200/80 rounded-full"
+                class="inline-flex gap-1 items-center px-2.5 py-1 bg-white border border-amber-200/80 rounded-full"
               >
-                <Icon
-                  :for="star in stars"
-                  name="heroicons:star-solid"
-                  size="14"
-                  x-class="star <= review.rating ? 'text-amber-400' : 'text-gray-300'"
-                />
-                <span class="ml-1 font-semibold tabular-nums text-gray-900 text-xs">{{ review.ratingLabel }}</span>
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 20 20"
+                  width="14"
+                  height="14"
+                  fill="currentColor"
+                  class="text-amber-400"
+                >
+                  <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                </svg>
+                <span class="font-semibold tabular-nums text-gray-900 text-xs">{{ review.ratingLabel }}</span>
+                <span class="text-gray-500 text-xs">/ 5</span>
               </div>
             </div>
           </div>
@@ -831,7 +849,7 @@
                 >
                   <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
                 </svg>
-                <span x-text="t('common.helpful')">Helpful</span>
+                <span>{{ review.helpfulLabel }}</span>
                 <span class="tabular-nums">{{ review.likes }}</span>
               </button>
               <span
@@ -851,7 +869,7 @@
                 >
                   <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
                 </svg>
-                <span x-text="t('common.helpful')">Helpful</span>
+                <span>{{ review.helpfulLabel }}</span>
                 <span class="tabular-nums">{{ review.likes }}</span>
               </span>
 
@@ -873,7 +891,7 @@
             </div>
 
             <StxLink x-to="`/article/${review.id}`" class="font-semibold text-blue-700 text-xs hover:text-blue-900 hover:underline underline-offset-2">
-              <span x-text="t('common.read_full_review')">Read full review</span> <span aria-hidden="true">→</span>
+              <span>{{ review.readFullLabel }}</span> <span aria-hidden="true">→</span>
             </StxLink>
           </div>
         </article>

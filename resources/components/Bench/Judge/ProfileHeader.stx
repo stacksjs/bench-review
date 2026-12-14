@@ -38,8 +38,9 @@
     // bare read is a function reference and always truthy.
     if (authStore.isAuthenticated())
       followsStore.fetchFollows()
-    if (judgesStore.judges().length === 0)
-      judgesStore.fetchJudges()
+    const id = judgeId()
+    if (id > 0)
+      void judgesStore.fetchJudgeById(id)
   }
   fetchOnce()
   onMount(() => {
@@ -62,13 +63,13 @@
     fetchOnce()
   })
 
-  // View-model: the current judge row (resolved against the store by
-  // id). Falls back to placeholder text while loading so the header
-  // doesn't show literal "undefined".
+  // View-model: the current judge row — prefer the single-judge cache
+  // (GET /api/judges/{id}, ~500 B) and fall back to the directory array if
+  // already loaded, avoiding an 890 KB directory download on profile pages.
   const currentJudge = derived(() => {
     const id = judgeId()
     if (!id) return null
-    return judgesStore.judges().find((j: any) => Number(j.id) === id) || null
+    return judgesStore.judgesById()[id] || judgesStore.judges().find((j: any) => Number(j.id) === id) || null
   })
 
   // No useSeoMeta here, deliberately. It used to set a generic
@@ -196,19 +197,22 @@
       <div class="absolute bottom-0 inset-x-0 h-px bg-gray-900/5"></div>
     </div>
 
-  <div class="mx-auto px-4 py-10 sm:px-6 lg:px-8 max-w-7xl">
+  <div class="mx-auto px-4 py-10 min-h-[360px] sm:min-h-[260px] sm:px-6 lg:px-8 max-w-7xl">
     <div class="flex gap-x-8 items-center justify-between mx-auto lg:mx-0 max-w-2xl lg:max-w-none">
       <div class="flex gap-x-6 items-center">
         <img
           src="/images/avatars/default-user.svg"
           alt="Judge"
+          width="64"
+          height="64"
+          decoding="async"
           x-src="judgeImage"
           x-alt="judgeName"
           class="object-cover flex-none size-16 ring-1 ring-gray-900/10 rounded-full grayscale filter"
         >
         <div>
           <div class="text-gray-500 text-xs tracking-wide uppercase">Judge</div>
-          <h1 class="mt-0.5 font-bold text-2xl sm:text-3xl text-gray-900 tracking-tight">{{ judgeName }}</h1>
+          <h1 class="mt-0.5 min-h-[2rem] sm:min-h-[2.25rem] font-bold text-2xl sm:text-3xl text-gray-900 tracking-tight">{{ judgeName }}</h1>
         </div>
       </div>
       <div class="flex gap-x-4 items-center sm:gap-x-6">

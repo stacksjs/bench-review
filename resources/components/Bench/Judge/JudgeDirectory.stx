@@ -14,7 +14,7 @@
   // sidebar, and search), so we page in-memory rather than slice that
   // signal server-side. `currentPage` resets to 1 whenever a facet
   // changes (every setter + the search box call resetWindow).
-  const PAGE_SIZE = 12
+  const PAGE_SIZE = 9
   const currentPage = state<number>(1)
   function resetWindow(): void {
     currentPage.set(1)
@@ -32,10 +32,29 @@
   }
   const practiceFilter = state<PracticeFilter>(readInitialFilter())
 
+  let searchDebounce: ReturnType<typeof setTimeout> | null = null
+  function loadDirectoryPage(page = currentPage()): void {
+    void judgesStore.fetchJudgesPage({
+      page,
+      perPage: PAGE_SIZE,
+      practiceArea: practiceFilter(),
+      state: stateFilter(),
+      rating: ratingFilter(),
+      hasReviews: hasReviewsFilter(),
+      q: searchQuery(),
+    })
+  }
+  function onSearchInput(): void {
+    resetWindow()
+    if (searchDebounce) clearTimeout(searchDebounce)
+    searchDebounce = setTimeout(() => loadDirectoryPage(1), 200)
+  }
+
   function setPracticeFilter(next: PracticeFilter): void {
     practiceFilter.set(next)
     resetWindow()
     syncFilterUrl()
+    loadDirectoryPage(1)
   }
 
   // Additional filter axes (bench-review#30). State, rating
@@ -67,9 +86,14 @@
     return raw === 'with' || raw === 'without' ? raw : 'all'
   })() as HasReviewsFilter)
 
-  function setStateFilter(next: string): void { stateFilter.set(next); resetWindow(); syncFilterUrl() }
-  function setRatingFilter(next: RatingFilter): void { ratingFilter.set(next); resetWindow(); syncFilterUrl() }
-  function setHasReviewsFilter(next: HasReviewsFilter): void { hasReviewsFilter.set(next); resetWindow(); syncFilterUrl() }
+  const statesDropdownReady = state<boolean>(stateFilter() !== 'all')
+  function ensureStatesDropdown(): void {
+    if (!statesDropdownReady()) statesDropdownReady.set(true)
+  }
+
+  function setStateFilter(next: string): void { stateFilter.set(next); resetWindow(); syncFilterUrl(); loadDirectoryPage(1) }
+  function setRatingFilter(next: RatingFilter): void { ratingFilter.set(next); resetWindow(); syncFilterUrl(); loadDirectoryPage(1) }
+  function setHasReviewsFilter(next: HasReviewsFilter): void { hasReviewsFilter.set(next); resetWindow(); syncFilterUrl(); loadDirectoryPage(1) }
 
   function syncFilterUrl(): void {
     if (typeof window === 'undefined') return
@@ -93,45 +117,30 @@
     searchQuery.set('')
     resetWindow()
     syncFilterUrl()
+    loadDirectoryPage(1)
   }
 
-  // Fetch on first mount only — the store's internal `judges` state
-  // sticks around across SPA navigations, so revisiting the page
-  // re-uses the cached rows. Add a `force=true` arg to fetchJudges
-  // if/when stale-data UX becomes a problem.
-  onMount(() => {
-    if (judgesStore.judges().length === 0)
-      judgesStore.fetchJudges()
-  })
-
-  // Live counts per practice area over the unfiltered roster — drives
-  // the pill labels so the user sees "Civil (12)" instead of bare
-  // "Civil". Computed once over the full list; cheap.
-  const practiceCounts = derived(() => {
-    const counts: Record<string, number> = { all: 0, criminal: 0, civil: 0, family: 0, probate: 0, appellate: 0, bankruptcy: 0, other: 0 }
-    for (const j of judgesStore.judges() as any[]) {
-      counts.all++
-      const pa = (j.practice_area || '').toString().toLowerCase()
-      if (pa in counts) counts[pa]++
-    }
-    return counts
-  })
-
-  // Available states for the state pill row. Derived from the loaded
-  // judges' courthouse rows; we only surface states that actually
-  // have a judge to filter to.
-  const availableStates = derived<string[]>(() => {
-    const set = new Set<string>()
-    for (const j of judgesStore.judges() as any[]) {
-      const s = j.court?.state || j.location?.match(/, ([A-Z]{2})$/)?.[1]
-      if (s) set.add(String(s).toUpperCase())
-    }
-    return Array.from(set).sort()
-  })
-
-  function judgeState(j: any): string {
-    return (j.court?.state || j.location?.match(/, ([A-Z]{2})$/)?.[1] || '').toUpperCase()
+  // Server-side paginated directory load (~3 KB per page instead of 890 KB).
+  let hasFetched = false
+  function fetchOnce(): void {
+    if (hasFetched) return
+    hasFetched = true
+    setTimeout(() => loadDirectoryPage(1), 0)
   }
+  fetchOnce()
+  onMount(() => fetchOnce())
+
+  const practiceCounts = derived(() => judgesStore.directoryCounts())
+  const availableStates = derived<string[]>(() => judgesStore.directoryStates())
+  const visibleStates = derived<string[]>(() => (statesDropdownReady() ? availableStates() : []))
+  const practiceAreaItems = derived(() => {
+    const counts = practiceCounts()
+    return PRACTICE_AREAS.map(area => ({
+      area,
+      label: i18nStore.formatPracticeArea(area),
+      count: counts[area] || 0,
+    }))
+  })
   function judgeReviewCount(j: any): number {
     return Number(j.reviewCount ?? j.review_count ?? 0)
   }
@@ -139,47 +148,12 @@
     return Number(j.rating ?? j.avg_rating ?? 0)
   }
 
-  const filteredJudges = derived<Judge[]>(() => {
-    const q = searchQuery()
-    const pf = practiceFilter()
-    const sf = stateFilter()
-    const rf = ratingFilter()
-    const hr = hasReviewsFilter()
-    let rows = judgesStore.judges()
-
-    if (pf !== 'all')
-      rows = rows.filter((j: any) => (j.practice_area || '').toString().toLowerCase() === pf)
-    if (sf !== 'all')
-      rows = rows.filter((j: any) => judgeState(j) === sf)
-    if (rf !== 'all') {
-      const threshold = Number(rf)
-      rows = rows.filter((j: any) => judgeAvgRating(j) >= threshold)
-    }
-    if (hr === 'with')
-      rows = rows.filter((j: any) => judgeReviewCount(j) > 0)
-    else if (hr === 'without')
-      rows = rows.filter((j: any) => judgeReviewCount(j) === 0)
-
-    if (q) {
-      const needle = q.toLowerCase()
-      rows = rows.filter(j =>
-        j.name.toLowerCase().includes(needle)
-        || j.court.name.toLowerCase().includes(needle)
-        || j.location.toLowerCase().includes(needle),
-      )
-    }
-    return rows
-  })
-
-  // Windowed view of the filtered roster + the "is there more" flag the
-  // Show-more control toggles on.
-  const lastPage = derived<number>(() => Math.max(1, Math.ceil(filteredJudges().length / PAGE_SIZE)))
+  const totalJudges = derived<number>(() => judgesStore.directoryTotal())
+  const lastPage = derived<number>(() => judgesStore.directoryLastPage())
   const isFirstPage = derived<boolean>(() => currentPage() <= 1)
   const isLastPage = derived<boolean>(() => currentPage() >= lastPage())
   const pageJudges = derived(() => {
-    const p = Math.max(1, Math.min(currentPage(), lastPage()))
-    const start = (p - 1) * PAGE_SIZE
-    return filteredJudges().slice(start, start + PAGE_SIZE).map((j) => {
+    return judgesStore.directoryPage().map((j) => {
       const count = judgeReviewCount(j)
       const rating = judgeAvgRating(j)
       return {
@@ -219,24 +193,15 @@
   function goToPage(n: number): void {
     if (n < 1 || n > lastPage() || n === currentPage()) return
     currentPage.set(n)
+    loadDirectoryPage(n)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  // Local derived flags for the empty-state panel, computed in JS so the
-  // signal calls are unambiguous. Consumed via x-class (CSS toggle) — NOT
-  // :if — because bindIf drops the binding of an :if branch that was false
-  // at first render (data present on load → "empty" false), so later
-  // filtering/searching to an empty result never re-showed the :if panel
-  // (it stayed blank). x-class keeps the panel in the DOM with a live,
-  // reactive binding. Mirrors ReviewsFeed.stx's showFilteredEmpty pattern.
-  // Gated on there being no load error: an empty list during an outage is not
-  // "No judges yet", it is a failed request, and saying the former is a false
-  // statement about the directory's contents.
   const loadFailed = derived<boolean>(() => !judgesStore.loading() && !!judgesStore.loadError())
-  const showEmpty = derived<boolean>(() => filteredJudges().length === 0 && !judgesStore.loading() && !judgesStore.loadError())
+  const showEmpty = derived<boolean>(() => pageJudges().length === 0 && !judgesStore.loading() && !judgesStore.loadError())
 
   function retryLoad(): void {
-    void judgesStore.fetchJudges()
+    loadDirectoryPage(currentPage())
   }
   const hasActiveFilters = derived<boolean>(() =>
     practiceFilter() !== 'all' || stateFilter() !== 'all' || ratingFilter() !== 'all' || hasReviewsFilter() !== 'all' || searchQuery() !== '')
@@ -269,16 +234,16 @@
         <span class="px-1.5 py-0.5 tabular-nums text-xs rounded" x-class="practiceFilter === 'all' ? 'bg-white/15 text-white' : 'bg-gray-100 text-gray-600'">{{ practiceCounts.all }}</span>
       </button>
       <button
-        :for="area in PRACTICE_AREAS"
+        :for="item in practiceAreaItems"
         type="button"
         aria-pressed="false"
-        x-aria-pressed="practiceFilter === area ? 'true' : 'false'"
-        @click="setPracticeFilter(area)"
+        x-aria-pressed="practiceFilter === item.area ? 'true' : 'false'"
+        @click="setPracticeFilter(item.area)"
         class="inline-flex gap-2 items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
-        x-class="practiceFilter === area ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
+        x-class="practiceFilter === item.area ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
       >
-        <span>{{ i18nStore.formatPracticeArea(area) }}</span>
-        <span class="px-1.5 py-0.5 tabular-nums text-xs rounded" x-class="practiceFilter === area ? 'bg-white/15 text-white' : 'bg-gray-100 text-gray-600'">{{ practiceCounts[area] }}</span>
+        <span>{{ item.label }}</span>
+        <span class="px-1.5 py-0.5 tabular-nums text-xs rounded" x-class="practiceFilter === item.area ? 'bg-white/15 text-white' : 'bg-gray-100 text-gray-600'">{{ item.count }}</span>
       </button>
     </div>
 
@@ -289,7 +254,7 @@
             <input
               type="text"
               x-model="searchQuery"
-              @input="resetWindow()"
+              @input="onSearchInput()"
               aria-label="Search judges by name, court, or location"
               placeholder="Search by name, court, or location..."
               x-placeholder="t('judges.search_placeholder')"
@@ -313,11 +278,13 @@
         id="judge-state-filter"
         aria-label="Filter by state"
         :value="stateFilter()"
+        @focus="ensureStatesDropdown()"
+        @pointerdown="ensureStatesDropdown()"
         @change="setStateFilter($event.target.value)"
         class="pl-3 pr-9 py-1.5 text-gray-900 text-sm bg-white border border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm"
       >
         <option value="all" x-text="t('judges.all_states')">All states</option>
-        <option :for="s in availableStates" :value="s">{{ s }}</option>
+        <option :for="s in visibleStates" :value="s" x-text="s"></option>
       </select>
       <button
         type="button"
@@ -499,7 +466,7 @@
           aria-label="Next page"
         >Next</button>
       </nav>
-      <p class="text-gray-500 text-xs">{{ t('common.pagination_judges', { page: Math.min(currentPage(), lastPage()), last: lastPage(), total: filteredJudges().length }) }}</p>
+      <p class="text-gray-500 text-xs">{{ t('common.pagination_judges', { page: Math.min(currentPage(), lastPage()), last: lastPage(), total: totalJudges() }) }}</p>
     </div>
 
     {{-- Empty state. Gated on !loading so it doesn't flash during the
