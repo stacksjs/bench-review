@@ -7,7 +7,6 @@
     return i18nStore.t(key, params)
   }
   const searchQuery = state<string>('')
-  const stars: number[] = [1, 2, 3, 4, 5]
 
   // Client-side numbered pagination. The directory reads the SHARED
   // `judges()` signal (also feeding the /reviews feed join, the category
@@ -130,17 +129,24 @@
   fetchOnce()
   onMount(() => fetchOnce())
 
-  const practiceCounts = derived(() => judgesStore.directoryCounts())
-  const availableStates = derived<string[]>(() => judgesStore.directoryStates())
-  const visibleStates = derived<string[]>(() => (statesDropdownReady() ? availableStates() : []))
-  const practiceAreaItems = derived(() => {
+  interface PracticeAreaItem { area: PracticeArea, label: string, count: number }
+  function practiceCounts(): Record<string, number> {
+    return judgesStore.directoryCounts()
+  }
+  function availableStates(): string[] {
+    return judgesStore.directoryStates()
+  }
+  function visibleStates(): string[] {
+    return statesDropdownReady() ? availableStates() : []
+  }
+  function practiceAreaItems(): PracticeAreaItem[] {
     const counts = practiceCounts()
     return PRACTICE_AREAS.map(area => ({
       area,
       label: i18nStore.formatPracticeArea(area),
       count: counts[area] || 0,
     }))
-  })
+  }
   function judgeReviewCount(j: any): number {
     return Number(j.reviewCount ?? j.review_count ?? 0)
   }
@@ -148,10 +154,18 @@
     return Number(j.rating ?? j.avg_rating ?? 0)
   }
 
-  const totalJudges = derived<number>(() => judgesStore.directoryTotal())
-  const lastPage = derived<number>(() => judgesStore.directoryLastPage())
-  const isFirstPage = derived<boolean>(() => currentPage() <= 1)
-  const isLastPage = derived<boolean>(() => currentPage() >= lastPage())
+  function totalJudges(): number {
+    return judgesStore.directoryTotal()
+  }
+  function lastPage(): number {
+    return judgesStore.directoryLastPage()
+  }
+  function isFirstPage(): boolean {
+    return currentPage() <= 1
+  }
+  function isLastPage(): boolean {
+    return currentPage() >= lastPage()
+  }
   const pageJudges = derived(() => {
     return judgesStore.directoryPage().map((j) => {
       const count = judgeReviewCount(j)
@@ -184,12 +198,15 @@
     page(last)
     return out
   }
-  const pages = derived(() => buildPages(Math.min(currentPage(), lastPage()), lastPage()).map(it => ({
-    ...it,
-    cls: it.gap
-      ? 'text-gray-400 border-transparent pointer-events-none'
-      : (it.active ? 'bg-blue-600 text-white border-blue-600' : 'text-gray-700 border-gray-300 hover:bg-gray-50'),
-  })))
+  interface PageItem { n: number, label: string, gap: boolean, active: boolean, cls: string }
+  function pages(): PageItem[] {
+    return buildPages(Math.min(currentPage(), lastPage()), lastPage()).map(it => ({
+      ...it,
+      cls: it.gap
+        ? 'text-gray-400 border-transparent pointer-events-none'
+        : (it.active ? 'bg-blue-600 text-white border-blue-600' : 'text-gray-700 border-gray-300 hover:bg-gray-50'),
+    }))
+  }
   function goToPage(n: number): void {
     if (n < 1 || n > lastPage() || n === currentPage()) return
     currentPage.set(n)
@@ -197,14 +214,19 @@
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  const loadFailed = derived<boolean>(() => !judgesStore.loading() && !!judgesStore.loadError())
-  const showEmpty = derived<boolean>(() => pageJudges().length === 0 && !judgesStore.loading() && !judgesStore.loadError())
+  function loadFailed(): boolean {
+    return !judgesStore.loading() && !!judgesStore.loadError()
+  }
+  function showEmpty(): boolean {
+    return pageJudges().length === 0 && !judgesStore.loading() && !judgesStore.loadError()
+  }
 
   function retryLoad(): void {
     loadDirectoryPage(currentPage())
   }
-  const hasActiveFilters = derived<boolean>(() =>
-    practiceFilter() !== 'all' || stateFilter() !== 'all' || ratingFilter() !== 'all' || hasReviewsFilter() !== 'all' || searchQuery() !== '')
+  function hasActiveFilters(): boolean {
+    return practiceFilter() !== 'all' || stateFilter() !== 'all' || ratingFilter() !== 'all' || hasReviewsFilter() !== 'all' || searchQuery() !== ''
+  }
 </script>
 
 <div class="min-h-screen">
@@ -231,10 +253,10 @@
         x-class="practiceFilter === 'all' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
       >
         <span x-text="t('practice.all')">All</span>
-        <span class="px-1.5 py-0.5 tabular-nums text-xs rounded" x-class="practiceFilter === 'all' ? 'bg-white/15 text-white' : 'bg-gray-100 text-gray-600'">{{ practiceCounts.all }}</span>
+        <span class="px-1.5 py-0.5 tabular-nums text-xs rounded" x-class="practiceFilter === 'all' ? 'bg-white/15 text-white' : 'bg-gray-100 text-gray-600'">{{ practiceCounts().all }}</span>
       </button>
       <button
-        :for="item in practiceAreaItems"
+        :for="item in practiceAreaItems()"
         type="button"
         aria-pressed="false"
         x-aria-pressed="practiceFilter === item.area ? 'true' : 'false'"
@@ -272,7 +294,7 @@
 
     {{-- State filter (bench-review#30): compact select so 50+ states never
         push judge cards screens down on mobile. --}}
-    <div :if="availableStates.length > 0" class="flex flex-wrap gap-3 items-center mb-4">
+    <div :if="availableStates().length > 0" class="flex flex-wrap gap-3 items-center mb-4">
       <label for="judge-state-filter" class="font-medium text-gray-700 text-sm" x-text="t('judges.state_label')">State</label>
       <select
         id="judge-state-filter"
@@ -284,7 +306,7 @@
         class="pl-3 pr-9 py-1.5 text-gray-900 text-sm bg-white border border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm"
       >
         <option value="all" x-text="t('judges.all_states')">All states</option>
-        <option :for="s in visibleStates" :value="s" x-text="s"></option>
+        <option :for="s in visibleStates()" :value="s" x-text="s"></option>
       </select>
       <button
         type="button"
@@ -441,7 +463,7 @@
       <nav class="flex flex-wrap gap-1.5 items-center justify-center" aria-label="Pagination">
         <button
           type="button"
-          x-disabled="isFirstPage"
+          x-disabled="isFirstPage()"
           @click="goToPage(currentPage() - 1)"
           x-text="t('common.previous')"
           class="inline-flex items-center px-3 py-2 font-medium text-sm border rounded-md transition-colors"
@@ -458,7 +480,7 @@
         >{{ item.label }}</button>
         <button
           type="button"
-          x-disabled="isLastPage"
+          x-disabled="isLastPage()"
           @click="goToPage(currentPage() + 1)"
           x-text="t('common.next')"
           class="inline-flex items-center px-3 py-2 font-medium text-sm border rounded-md transition-colors"
@@ -477,7 +499,7 @@
       borrow the empty state's styling, and it offers the only action that
       helps. --}}
   <div
-    :show="loadFailed"
+    :show="loadFailed()"
     style="display:none"
     role="alert"
     class="mt-2 p-12 text-center bg-white border border-gray-200 rounded-2xl"
@@ -492,7 +514,7 @@
     >Try again</button>
   </div>
 
-    <div :show="showEmpty" style="display:none" class="mt-2 p-12 text-center bg-gray-50 border border-dashed border-gray-200 rounded-2xl">
+    <div :show="showEmpty()" style="display:none" class="mt-2 p-12 text-center bg-gray-50 border border-dashed border-gray-200 rounded-2xl">
       <svg
         class="mx-auto h-12 w-12 text-gray-300"
         viewBox="0 0 24 24"

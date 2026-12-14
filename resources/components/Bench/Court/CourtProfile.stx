@@ -1,259 +1,243 @@
 <script client>
-  import 'leaflet/dist/leaflet.css'
-  import L from 'leaflet'
-
-  // Self-contained court profile body. Owns:
-  //   - resolving the court id with useRoute(), with the same pathname
-  //     fallback as ArticleView + CourtHeader for shell-served pages
-  //   - reading the matching row out of judgesStore's courtHouses
-  //     cache (already fetched by CourtHeader's mount; we fetch again
-  //     to be safe on direct nav into the tab)
-  //   - mounting a leaflet map with an OSM tile layer + a marker on
-  //     the court's lat/lng once the row loads
-  //
-  // The original template had bare court.name / court.address ident
-  // references with no script client block to define court — silently
-  // rendered empty. This block plugs that gap as well as wiring the
-  // map. (No backticks in line comments — Bun's parser chokes on them
-  // even inside // — see standing memory note.)
-
   function resolveCourtId(): number {
     if (typeof window === 'undefined') return 0
-    // stx-standards 9.10: route params come from useRoute(), never from
-    // re-parsing the URL. useRoute().params reads a signal that the runtime
-    // primes from the id the build injects into <head> -- byte 520 of
-    // court-houses/1/profile.html, well before the runtime loads -- so it is
-    // already populated by the time this runs on a hard reload. useRoute is
-    // auto-imported; do not hand-import it.
     const fromRoute = Number(useRoute().params.id)
     if (Number.isFinite(fromRoute) && fromRoute > 0) return fromRoute
-    // Shell fallback, and the reason this is not a bare useRoute() call. When
-    // one built page serves many ids the injected param is the literal
-    // '_shell' -- that is how the judge tabs work today, and how courthouse
-    // tabs will work once #83 lands -- and the real id exists only in the
-    // path. Keeping this here means #83 does not have to reopen these files.
     const m = window.location.pathname.match(/^\/court-houses\/(\d+)/)
     return m ? Number(m[1]) : 0
   }
 
   const courtProfileId = state<number>(resolveCourtId())
   const courtsStore = useStore('judges')
+  const mapZoom = state<number>(16)
+  const mapTilesReady = state<boolean>(false)
 
   let courtsFetched = false
   function fetchCourtsOnce(): void {
     if (courtsFetched) return
     courtsFetched = true
     if (courtsStore.courtHouses().length === 0)
-      courtsStore.fetchCourtHouses()
+      void courtsStore.fetchCourtHouses()
   }
   fetchCourtsOnce()
 
-  // The court object the template binds to. Re-derives on every
-  // courtHouses() update so the map remount effect below fires after
-  // the cache populates.
-  const court = derived<any>(() => {
-    const id = courtProfileId()
-    if (!id) return null
-    return courtsStore.courtHouses().find((c: any) => Number(c.id) === id) || null
-  })
-
-  // Convenience derived for the template — keeps the markup simple
-  // and avoids inline court() call syntax inside :text interpolations.
-  const courtName = derived<string>(() => (court() as any)?.name || 'this courthouse')
-  const courtCity = derived<string>(() => (court() as any)?.city || '')
-  const courtState = derived<string>(() => (court() as any)?.state || '')
-  const aboutText = derived<string>(() => {
-    const n = courtName()
-    const c = courtCity()
-    const s = courtState()
-    const where = [c, s].filter(Boolean).join(', ')
-    const tail = 'It hears a wide range of matters including criminal, civil, family, and probate cases, with judges appointed for a mix of trial and appellate responsibilities.'
-    return where
-      ? `The ${n} serves the community of ${where}. ${tail}`
-      : `${n} hears a wide range of matters including criminal, civil, family, and probate cases.`
-  })
-  const courtAddress = derived<string>(() => {
-    const c: any = court()
-    if (!c) return ''
-    const line1 = [c.address].filter(Boolean).join(' ')
-    const line2 = [c.city, c.state, c.zip_code ?? c.zipCode].filter(Boolean).join(', ')
-    return [line1, line2].filter(Boolean).join(' · ')
-  })
-  const hasCoords = derived<boolean>(() => {
-    const c: any = court()
-    if (!c) return false
-    const lat = Number(c.latitude)
-    const lng = Number(c.longitude)
-    return Number.isFinite(lat) && Number.isFinite(lng)
-  })
-
-  // Stat panel — values are computed server-side in CourtHouseIndexAction
-  // and hydrated into the judges store cache. Format with locale-aware
-  // thousand separators; avg_rating shows em-dash when no published
-  // reviews exist yet so the panel doesn't read "0.0 avg rating" on a
-  // brand new courthouse. Cases-per-year was hardcoded "12k" — dropped
-  // because we have no real data source for it.
   function formatCount(n: any): string {
     const v = Number(n ?? 0)
     return Number.isFinite(v) ? v.toLocaleString() : '0'
   }
-  const activeJudges = derived<string>(() => formatCount(court()?.active_judges))
-  const totalReviews = derived<string>(() => formatCount(court()?.total_reviews))
-  const avgRating = derived<string>(() => {
-    const v = court()?.avg_rating
-    if (v == null) return '—'
-    return Number(v).toFixed(1)
-  })
 
-  // Marker icons ship as relative images/marker-icon.png URLs that
-  // 404 once Bun's bundler relocates the JS. CDN fallback is the
-  // standard escape. Pinned to 1.9.4 to match the installed package.
-  if (typeof window !== 'undefined') {
-    const ICON_BASE = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/images'
-    L.Icon.Default.mergeOptions({
-      iconUrl: `${ICON_BASE}/marker-icon.png`,
-      iconRetinaUrl: `${ICON_BASE}/marker-icon-2x.png`,
-      shadowUrl: `${ICON_BASE}/marker-shadow.png`,
-    })
+  interface MapTile {
+    key: string
+    url: string
+    style: string
   }
 
-  // Map + marker instances held outside the effect so re-runs reuse
-  // them instead of stacking layers on top of each other. SPA nav
-  // between two courts pans + re-pops the marker; a fresh mount
-  // creates them.
-  let mapInstance: any = null
-  let markerInstance: any = null
-  // The element Leaflet draws the map into.
-  const courtMap = useRef('court-map')
+  interface CourtProfileVm {
+    loaded: boolean
+    name: string
+    aboutText: string
+    address: string
+    hasCoords: boolean
+    osmLink: string
+    activeJudges: string
+    totalReviews: string
+    avgRating: string
+    tiles: MapTile[]
+  }
 
-  function mountOrUpdateMap(c: any): void {
-    if (typeof window === 'undefined') return
-    const host = courtMap.value as HTMLElement | null
-    if (!host) return
-    const lat = Number(c?.latitude)
-    const lng = Number(c?.longitude)
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return
-
-    if (!mapInstance) {
-      mapInstance = L.map(host, {
-        zoomControl: true,
-        attributionControl: true,
-      }).setView([lat, lng], 16)
-
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-        maxZoom: 19,
-      }).addTo(mapInstance)
-
-      markerInstance = L.marker([lat, lng]).addTo(mapInstance)
-      if (c.name) markerInstance.bindPopup(String(c.name)).openPopup()
-    }
-    else {
-      mapInstance.setView([lat, lng], 16)
-      if (markerInstance) {
-        markerInstance.setLatLng([lat, lng])
-        if (c.name) markerInstance.setPopupContent(String(c.name))
+  function buildTiles(lat: number, lng: number, z: number): MapTile[] {
+    const n = 2 ** z
+    const xFloat = ((lng + 180) / 360) * n
+    const latRad = (lat * Math.PI) / 180
+    const yFloat = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n
+    const xCenter = Math.floor(xFloat)
+    const yCenter = Math.floor(yFloat)
+    const dx = Math.round((xFloat - xCenter) * 256)
+    const dy = Math.round((yFloat - yCenter) * 256)
+    const tiles: MapTile[] = []
+    for (let ox = -1; ox <= 1; ox++) {
+      for (let oy = -1; oy <= 1; oy++) {
+        const tx = ((xCenter + ox) % n + n) % n
+        const ty = yCenter + oy
+        if (ty < 0 || ty >= n) continue
+        const left = ox * 256 - dx
+        const top = oy * 256 - dy
+        tiles.push({
+          key: `${z}-${tx}-${ty}`,
+          url: `https://tile.openstreetmap.org/${z}/${tx}/${ty}.png`,
+          style: `position:absolute;left:50%;top:50%;width:256px;height:256px;max-width:none;transform:translate(${left}px,${top}px);`,
+        })
       }
     }
-
-    // Leaflet caches the host's bounding rect at construction time.
-    // If the parent column resizes (sticky header collapses, sidebar
-    // toggles), tiles can render at the wrong size — invalidateSize()
-    // re-measures. Cheap, idempotent.
-    setTimeout(() => mapInstance?.invalidateSize(), 0)
+    return tiles
   }
+
+  const profileVm = derived<CourtProfileVm>(() => {
+    const id = courtProfileId()
+    const rows = courtsStore.courtHouses()
+    const c: any = id
+      ? rows.find((row: any) => Number(row.id) === id) || null
+      : null
+    const name = c?.name || 'this courthouse'
+    const city = c?.city || ''
+    const st = c?.state || ''
+    const where = [city, st].filter(Boolean).join(', ')
+    const tail = 'It hears a wide range of matters including criminal, civil, family, and probate cases, with judges appointed for a mix of trial and appellate responsibilities.'
+    const aboutText = where
+      ? `The ${name} serves the community of ${where}. ${tail}`
+      : `${name} hears a wide range of matters including criminal, civil, family, and probate cases.`
+    const line1 = c ? [c.address].filter(Boolean).join(' ') : ''
+    const line2 = c ? [c.city, c.state, c.zip_code ?? c.zipCode].filter(Boolean).join(', ') : ''
+    const address = [line1, line2].filter(Boolean).join(' · ')
+    const lat = c ? Number(c.latitude) : Number.NaN
+    const lng = c ? Number(c.longitude) : Number.NaN
+    const hasCoords = Number.isFinite(lat) && Number.isFinite(lng)
+    const z = mapZoom()
+    const avgVal = c?.avg_rating
+    return {
+      loaded: rows.length > 0 && !courtsStore.loading(),
+      name,
+      aboutText,
+      address,
+      hasCoords,
+      osmLink: hasCoords ? `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=${z}/${lat}/${lng}` : 'https://www.openstreetmap.org',
+      activeJudges: formatCount(c?.active_judges),
+      totalReviews: formatCount(c?.total_reviews),
+      avgRating: avgVal == null ? '—' : Number(avgVal).toFixed(1),
+      tiles: hasCoords && mapTilesReady() ? buildTiles(lat, lng, z) : [],
+    }
+  })
+
+  function zoomIn(): void {
+    if (mapZoom() < 18) mapZoom.set(mapZoom() + 1)
+  }
+  function zoomOut(): void {
+    if (mapZoom() > 13) mapZoom.set(mapZoom() - 1)
+  }
+
+  let mapTimer: ReturnType<typeof setTimeout> | null = null
 
   onMount(() => {
     courtProfileId.set(resolveCourtId())
     fetchCourtsOnce()
-    // Re-runs whenever court() changes — initially null, then the
-    // real row once the courtHouses cache populates.
-    effect(() => {
-      const c = court()
-      if (c) mountOrUpdateMap(c)
-    })
+    // Defer remote OSM tile fetches past initial first-paint LCP window.
+    mapTimer = setTimeout(() => {
+      mapTilesReady.set(true)
+    }, 1200)
   })
 
   onDestroy(() => {
-    if (mapInstance) {
-      mapInstance.remove()
-      mapInstance = null
-      markerInstance = null
+    if (mapTimer) {
+      clearTimeout(mapTimer)
+      mapTimer = null
     }
   })
 </script>
 
 <div class="lg:col-span-2 lg:row-end-2 lg:row-span-2 -mx-4 px-4 py-8 sm:mx-0 sm:pb-14 sm:px-8 xl:pb-20 xl:pt-16 xl:px-16 bg-white ring-1 ring-gray-900/5 sm:rounded-lg shadow-sm">
   <h2 class="font-semibold text-base text-gray-800">About this court</h2>
-  <p class="mt-4 leading-7 text-gray-600">{{ aboutText }}</p>
-
-  {{--
-    A hardcoded facts table used to sit here, on every one of the 202
-    courthouse profile pages — the canonical URL sitemap.xml advertises for
-    each courthouse:
-
-        Established   1879
-        Jurisdiction  State
-        Chief Judge   Hon. Sarah Johnson, Appointed 2018
-        Departments   Criminal · Civil · Family · Probate · Appellate
-
-    All invented, and self-contradicting now that the directory holds real
-    courts: every courthouse in it is FEDERAL, so "Jurisdiction: State" was
-    wrong on all 202 pages, and "Hon. Sarah Johnson" is not a judge — she is a
-    leftover from resources/data/sample.ts, asserted as the sitting chief judge
-    of the Supreme Court of the United States among others.
-
-    Removed rather than emptied, because the surrounding sections are real:
-    `aboutText` above and the "By the numbers" panel below both read from the
-    courthouse store. A fabricated block sandwiched between two real ones is
-    the worst case — it inherits their credibility.
-
-    Two of these fields are recoverable. CourtListener's `courts` table carries
-    `start_date` (establishment) and `jurisdiction`, both already downloaded by
-    scripts/ingest-courtlistener.ts and currently discarded; adding two columns
-    would make Established and Jurisdiction real. Chief judge is derivable from
-    the positions table (position_type 'c-jud'). Departments are not — federal
-    district courts do not have them.
-  --}}
+  <div class="mt-4 min-h-[140px] sm:min-h-[84px]">
+    <p class="leading-7 text-gray-600" x-text="profileVm().aboutText">
+      This courthouse hears a wide range of matters including criminal, civil, family, and probate cases, with judges appointed for a mix of trial and appellate responsibilities.
+    </p>
+  </div>
 
   <div class="mt-12">
     <h3 class="font-semibold text-base text-gray-800">By the numbers</h3>
     <dl class="grid gap-4 grid-cols-1 sm:grid-cols-3 mt-4">
       <div class="px-4 py-3 bg-gray-50 border border-gray-100 rounded-lg">
-        <dt class="text-gray-500 text-xs">Active Judges</dt>
-        <dd class="mt-1 font-semibold text-2xl text-gray-900">{{ activeJudges }}</dd>
+        <dt class="text-gray-600 text-xs">Active Judges</dt>
+        <dd class="mt-1 min-h-[2rem] font-semibold text-2xl text-gray-900" x-text="profileVm().activeJudges">—</dd>
       </div>
       <div class="px-4 py-3 bg-gray-50 border border-gray-100 rounded-lg">
-        <dt class="text-gray-500 text-xs">Published Reviews</dt>
-        <dd class="mt-1 font-semibold text-2xl text-gray-900">{{ totalReviews }}</dd>
+        <dt class="text-gray-600 text-xs">Published Reviews</dt>
+        <dd class="mt-1 min-h-[2rem] font-semibold text-2xl text-gray-900" x-text="profileVm().totalReviews">—</dd>
       </div>
       <div class="px-4 py-3 bg-gray-50 border border-gray-100 rounded-lg">
-        <dt class="text-gray-500 text-xs">Avg Rating</dt>
-        <dd class="mt-1 font-semibold text-2xl text-gray-900">{{ avgRating }}</dd>
+        <dt class="text-gray-600 text-xs">Avg Rating</dt>
+        <dd class="mt-1 min-h-[2rem] font-semibold text-2xl text-gray-900" x-text="profileVm().avgRating">—</dd>
       </div>
     </dl>
   </div>
 
   <div class="mt-12">
-    <h3 class="font-semibold text-base text-gray-800">Visit this court</h3>
-    <p class="mt-1 text-gray-500 text-xs">{{ courtAddress }}</p>
+    <div class="flex flex-wrap gap-2 items-baseline justify-between">
+      <div>
+        <h3 class="font-semibold text-base text-gray-800">Visit this court</h3>
+        <div class="mt-1 min-h-[1.25rem]">
+          <p class="text-gray-600 text-xs" x-text="profileVm().address"></p>
+        </div>
+      </div>
+      <a
+        :show="profileVm().hasCoords"
+        style="display:none"
+        x-href="profileVm().osmLink"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="font-medium text-blue-700 text-xs hover:text-blue-900 hover:underline"
+      >Open in OpenStreetMap →</a>
+    </div>
 
-    {{-- Map host. Leaflet measures the element at construction time,
-        so the explicit h-64 (256px) on the host is required — without
-        a height the tiles can't lay out. The fallback panel below
-        renders when the row has no lat/lng (rare for the curated US
-        courthouses; common for factory-seeded filler rows). --}}
-    <div
-      ref="court-map"
-      class="overflow-hidden mt-4 h-64 w-full bg-gray-100 rounded-lg"
-      x-show="hasCoords()"
-    ></div>
-
-    <div
-      class="overflow-hidden mt-4 h-64 w-full bg-gray-100 rounded-lg"
-      x-show="!hasCoords()"
-    >
-      <div class="flex flex-col items-center justify-center h-full text-gray-400">
+    <div class="relative overflow-hidden mt-4 h-64 w-full bg-gray-100 border border-gray-200/80 rounded-lg">
+      <div
+        :show="profileVm().hasCoords"
+        style="display:none"
+        class="relative h-full w-full select-none"
+      >
+        <img
+          :for="tile in profileVm().tiles"
+          src="/images/placeholders/court.svg"
+          x-src="tile.url"
+          alt=""
+          aria-hidden="true"
+          width="256"
+          height="256"
+          loading="lazy"
+          decoding="async"
+          x-style="tile.style"
+        >
+        <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+          <div class="flex flex-col items-center -mt-7">
+            <span class="mb-1 px-2.5 py-0.5 max-w-[220px] font-semibold text-gray-900 text-xs truncate bg-white/95 border border-gray-200 rounded-full shadow-sm" x-text="profileVm().name">Courthouse</span>
+            <svg
+              viewBox="0 0 24 24"
+              width="28"
+              height="28"
+              fill="#2563eb"
+              stroke="#ffffff"
+              stroke-width="1.5"
+              aria-hidden="true"
+            >
+              <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" />
+            </svg>
+          </div>
+        </div>
+        <div class="flex flex-col gap-1 absolute left-2.5 top-2.5 z-10">
+          <button
+            type="button"
+            @click="zoomIn()"
+            aria-label="Zoom in map"
+            class="flex items-center justify-center h-7 w-7 font-semibold text-gray-800 text-sm bg-white hover:bg-gray-50 border border-gray-300 rounded shadow-xs"
+          >+</button>
+          <button
+            type="button"
+            @click="zoomOut()"
+            aria-label="Zoom out map"
+            class="flex items-center justify-center h-7 w-7 font-semibold text-gray-800 text-sm bg-white hover:bg-gray-50 border border-gray-300 rounded shadow-xs"
+          >−</button>
+        </div>
+        <a
+          href="https://www.openstreetmap.org/copyright"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="absolute bottom-1.5 right-2 z-10 px-1.5 py-0.5 text-[11px] text-gray-700 bg-white/90 rounded hover:underline"
+        >© OpenStreetMap</a>
+      </div>
+      <div
+        class="absolute inset-0 flex flex-col items-center justify-center bg-gray-100 text-gray-600"
+        :show="profileVm().loaded && !profileVm().hasCoords"
+        style="display:none"
+      >
         <Icon name="map-pin" size="48" />
         <p class="mt-3 text-sm">Map unavailable — no coordinates on record for this court.</p>
       </div>

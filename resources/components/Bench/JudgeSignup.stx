@@ -173,7 +173,7 @@
       class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
     >
 
-    <p :show="searching" style="display:none" class="mt-2 text-gray-400 text-xs">Searching…</p>
+    <p :show="searching" style="display:none" class="mt-2 text-gray-600 text-xs">Searching…</p>
 
     {{-- Results --}}
     <ul class="mt-2 border border-gray-100 divide-gray-100 divide-y rounded-md" :show="hasResults" style="display:none">
@@ -208,9 +208,9 @@
         rows="4"
         class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
       ></textarea>
-      <p class="mt-1 text-gray-400 text-xs">{{ evidenceHint() }}</p>
+      <p class="mt-1 text-gray-600 text-xs">{{ evidenceHint() }}</p>
 
-      <label for="judge-claim-evidence-url" class="block mt-3 font-semibold text-gray-900 text-sm">Supporting link <span class="font-normal text-gray-400">(optional)</span></label>
+      <label for="judge-claim-evidence-url" class="block mt-3 font-semibold text-gray-900 text-sm">Supporting link <span class="font-normal text-gray-600">(optional)</span></label>
       <p class="mt-0.5 text-gray-500 text-xs">A court staff page, official biography or bar profile.</p>
       <input
         id="judge-claim-evidence-url"
@@ -267,7 +267,7 @@
       x-class="errorMsg() ? '' : 'hidden'"
       class="mt-3 px-3 py-2 text-red-800 text-xs bg-red-50 border border-red-200 rounded-md">{{ errorMsg() }}</div>
 
-    <p class="mt-4 leading-relaxed text-gray-400 text-xs">
+    <p class="mt-4 leading-relaxed text-gray-600 text-xs">
       Can't find your profile? It may not be in our directory yet. Contact us and we'll add it.
     </p>
   </div>

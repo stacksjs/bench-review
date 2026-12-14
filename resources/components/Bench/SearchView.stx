@@ -5,64 +5,154 @@
   const search = useStore('search')
   const judgesStore = useStore('judges')
 
-  // Initialize from URL on both hydration (top-level) and SPA nav
-  // (onMount). See feedback_stx_toplevel_skipped_on_spa_nav — top-level
-  // body doesn't re-execute on SPA nav into the route, so without an
-  // onMount call the navbar search would land on /search?q=foo with
-  // search.query still empty from the previous page's state.
+  const PAGE_STEP = 12
+  const judgesLimit = state<number>(PAGE_STEP)
+  const courtsLimit = state<number>(PAGE_STEP)
+  let searchDebounce: ReturnType<typeof setTimeout> | null = null
+
+  function loadJudgesSearch(limit = judgesLimit()): void {
+    void judgesStore.fetchJudgesPage({
+      page: 1,
+      perPage: limit,
+      q: search.query(),
+    })
+  }
+
   let didInit = false
   function initOnce(): void {
     if (didInit) return
     didInit = true
     search.initFromUrl()
-    if (judgesStore.judges().length === 0)
-      judgesStore.fetchJudges()
-    if (judgesStore.courtHouses().length === 0)
-      judgesStore.fetchCourtHouses()
+    setTimeout(() => {
+      loadJudgesSearch(PAGE_STEP)
+      if (judgesStore.courtHouses().length === 0)
+        void judgesStore.fetchCourtHouses()
+    }, 0)
   }
   initOnce()
   onMount(() => initOnce())
 
-  const filteredJudges = judgesStore.filteredJudges
-  const filteredCourts = judgesStore.filteredCourtHouses
-  const totalResults = judgesStore.totalResults
-  const stars: number[] = [1, 2, 3, 4, 5]
-
-  // Local derived flags for the search-driven empty-state panels,
-  // computed in JS so the signal calls are unambiguous. Consumed via
-  // x-class (CSS toggle) — NOT :if — because bindIf drops the binding
-  // of an :if branch that was false at first render. With data present
-  // on load these panels start false, and once the user searches/filters
-  // to an empty result set the :if version never re-rendered (stayed
-  // blank). x-class keeps the panel in the DOM with a live reactive
-  // binding. Mirrors Bench/ReviewsFeed's showFilteredEmpty/showGenuineEmpty.
-  // Every signal is CALLED with parens: a local derived like filteredJudges
-  // is read as filteredJudges() (not filteredJudges.length).
-  const showAllEmpty = derived<boolean>(() =>
-    search.tab() === 'all' && totalResults() === 0 && !judgesStore.loading())
-  const showJudgesEmpty = derived<boolean>(() =>
-    filteredJudges().length === 0 && !judgesStore.loading())
-  const showJudgesList = derived<boolean>(() =>
-    filteredJudges().length > 0)
-  const showCourtsEmpty = derived<boolean>(() =>
-    filteredCourts().length === 0 && !judgesStore.loading())
-  const showCourtsList = derived<boolean>(() =>
-    filteredCourts().length > 0)
-
-  // Tab-driven section wrappers. These were :if too, and because they
-  // host the x-class empty/list panels above, a wrapper dropped by bindIf
-  // (e.g. landing on the 'courts' tab leaves the judges wrapper false at
-  // first render) would take its x-class children down with it — the
-  // exact bindIf-drop bug, one level up. The wrappers now toggle with
-  // `:show`, which keeps that property — bindShow only writes
-  // el.style.display — and additionally hides them in the first paint.
-  const showJudgesSection = derived<boolean>(() =>
-    (search.tab() === 'all' && totalResults() > 0) || search.tab() === 'judges')
-  const showCourtsSection = derived<boolean>(() =>
-    (search.tab() === 'all' && totalResults() > 0) || search.tab() === 'courts')
+  function onQueryInput(): void {
+    judgesLimit.set(PAGE_STEP)
+    courtsLimit.set(PAGE_STEP)
+    if (searchDebounce) clearTimeout(searchDebounce)
+    searchDebounce = setTimeout(() => {
+      loadJudgesSearch(PAGE_STEP)
+    }, 200)
+  }
 
   function submitSearch(): void {
+    judgesLimit.set(PAGE_STEP)
+    courtsLimit.set(PAGE_STEP)
     search.updateUrlQuery()
+    loadJudgesSearch(PAGE_STEP)
+  }
+
+  function showMoreJudges(): void {
+    const next = judgesLimit() + PAGE_STEP
+    judgesLimit.set(next)
+    loadJudgesSearch(next)
+  }
+
+  function showMoreCourts(): void {
+    courtsLimit.set(courtsLimit() + PAGE_STEP)
+  }
+
+  function onJudgeImgError(event: Event): void {
+    const img = event.target as HTMLImageElement | null
+    if (!img) return
+    if (img.getAttribute('src') === '/images/avatars/default-user.svg') return
+    img.src = '/images/avatars/default-user.svg'
+  }
+
+  interface SearchJudgeRow {
+    id: number
+    name: string
+    photo: string
+    subtitle: string
+    ratingLabel: string
+    reviewCount: number
+  }
+  interface SearchCourtRow {
+    id: number
+    name: string
+    image: string
+    location: string
+  }
+
+  const visibleJudges = derived<SearchJudgeRow[]>(() => {
+    return judgesStore.directoryPage().map((j: any) => {
+      const rating = Number(j.rating ?? j.avg_rating ?? 0)
+      const count = Number(j.reviewCount ?? j.review_count ?? 0)
+      const courtName = j.court?.name || 'Unknown court'
+      const loc = j.location || ''
+      return {
+        id: Number(j.id),
+        name: j.name || 'Judge',
+        photo: j.photo || '/images/avatars/default-user.svg',
+        subtitle: loc ? `${courtName} · ${loc}` : courtName,
+        ratingLabel: rating > 0 ? rating.toFixed(1) : '—',
+        reviewCount: count,
+      }
+    })
+  })
+
+  const filteredCourts = derived<SearchCourtRow[]>(() => {
+    const q = search.query().trim().toLowerCase()
+    const rows = judgesStore.courtHouses() as any[]
+    const matched = q
+      ? rows.filter((c: any) =>
+          (c.name || '').toLowerCase().includes(q)
+          || (c.city || '').toLowerCase().includes(q)
+          || (c.state || '').toLowerCase().includes(q),
+        )
+      : rows
+    return matched.map((c: any) => ({
+      id: Number(c.id),
+      name: c.name || 'Courthouse',
+      image: c.image || '/images/placeholders/court.svg',
+      location: [c.city, c.state].filter(Boolean).join(', '),
+    }))
+  })
+
+  function visibleCourts(): SearchCourtRow[] {
+    return filteredCourts().slice(0, courtsLimit())
+  }
+  function judgesTotalCount(): number {
+    return judgesStore.directoryTotal()
+  }
+  function courtsTotalCount(): number {
+    return filteredCourts().length
+  }
+  function totalResults(): number {
+    return judgesTotalCount() + courtsTotalCount()
+  }
+  function hasMoreJudges(): boolean {
+    return visibleJudges().length < judgesTotalCount()
+  }
+  function hasMoreCourts(): boolean {
+    return courtsLimit() < courtsTotalCount()
+  }
+  function showAllEmpty(): boolean {
+    return search.tab() === 'all' && totalResults() === 0 && !judgesStore.loading()
+  }
+  function showJudgesEmpty(): boolean {
+    return visibleJudges().length === 0 && !judgesStore.loading()
+  }
+  function showJudgesList(): boolean {
+    return visibleJudges().length > 0
+  }
+  function showCourtsEmpty(): boolean {
+    return courtsTotalCount() === 0 && !judgesStore.loading()
+  }
+  function showCourtsList(): boolean {
+    return courtsTotalCount() > 0
+  }
+  function showJudgesSection(): boolean {
+    return (search.tab() === 'all' && totalResults() > 0) || search.tab() === 'judges'
+  }
+  function showCourtsSection(): boolean {
+    return (search.tab() === 'all' && totalResults() > 0) || search.tab() === 'courts'
   }
 </script>
 
@@ -76,9 +166,10 @@
         <input
           type="text"
           x-model="search.query"
+          @input="onQueryInput()"
           aria-label="Search judges, courts, or locations"
           placeholder="Search judges, courts, or locations..."
-          class="block pl-12 pr-32 py-4 w-full text-gray-900 sm:text-base placeholder:text-gray-400 bg-white border-0 ring-1 ring-gray-200 ring-inset rounded-xl focus:ring-2 focus:ring-blue-600 focus:ring-inset shadow-sm"
+          class="block pl-12 pr-32 py-4 w-full text-gray-900 sm:text-base placeholder:text-gray-500 bg-white border-0 ring-1 ring-gray-200 ring-inset rounded-xl focus:ring-2 focus:ring-blue-600 focus:ring-inset shadow-sm"
         >
         <div class="flex absolute inset-y-0 right-0 items-center pr-2">
           <button
@@ -96,7 +187,7 @@
             <span :if="search.query">{{ `Results for “${search.query}”` }}</span>
             <span :if="!search.query">All results</span>
           </h1>
-          <p class="mt-1 text-gray-600 text-sm">{{ totalResults + ' results found' }}</p>
+          <p class="mt-1 text-gray-600 text-sm">{{ totalResults() + ' results found' }}</p>
         </div>
       </div>
 
@@ -106,42 +197,34 @@
             type="button"
             @click="search.setTab('all')"
             class="px-1 py-3 font-medium text-sm whitespace-nowrap border-b-2"
-            x-class="search.tab === 'all' ? 'border-gray-600 text-gray-900' : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'"
+            x-class="search.tab() === 'all' ? 'border-gray-600 text-gray-900' : 'border-transparent text-gray-600 hover:border-gray-300 hover:text-gray-900'"
           >
-            All <span class="ml-1 text-gray-400">{{ `(${totalResults})` }}</span>
+            All <span class="ml-1 text-gray-600">{{ `(${totalResults()})` }}</span>
           </button>
           <button
             type="button"
             @click="search.setTab('judges')"
             class="px-1 py-3 font-medium text-sm whitespace-nowrap border-b-2"
-            x-class="search.tab === 'judges' ? 'border-gray-600 text-gray-900' : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'"
+            x-class="search.tab() === 'judges' ? 'border-gray-600 text-gray-900' : 'border-transparent text-gray-600 hover:border-gray-300 hover:text-gray-900'"
           >
-            Judges <span class="ml-1 text-gray-400">{{ `(${filteredJudges.length})` }}</span>
+            Judges <span class="ml-1 text-gray-600">{{ `(${judgesTotalCount()})` }}</span>
           </button>
           <button
             type="button"
             @click="search.setTab('courts')"
             class="px-1 py-3 font-medium text-sm whitespace-nowrap border-b-2"
-            x-class="search.tab === 'courts' ? 'border-gray-600 text-gray-900' : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'"
+            x-class="search.tab() === 'courts' ? 'border-gray-600 text-gray-900' : 'border-transparent text-gray-600 hover:border-gray-300 hover:text-gray-900'"
           >
-            Courts <span class="ml-1 text-gray-400">{{ `(${filteredCourts.length})` }}</span>
+            Courts <span class="ml-1 text-gray-600">{{ `(${courtsTotalCount()})` }}</span>
           </button>
         </nav>
       </div>
     </div>
 
-    <div class="mt-8">
-      {{-- `:show`, not an x-class 'hidden' toggle, on this panel and on the
-          two section wrappers below. x-class is evaluated in the browser
-          only, so the pre-rendered /search painted all three empty states
-          at once — 'No results for ""', 'No judges match your search',
-          'No courts match your search' — before the runtime booted.
-          Cloaking the three outer elements is enough: their children do
-          not paint, which is why the inner panels keep their x-class.
-          stx-standards 7.3. --}}
-      <div :show="showAllEmpty" style="display:none" class="mt-2 p-12 text-center bg-gray-50 border border-dashed border-gray-200 rounded-2xl">
+    <div class="mt-8 min-h-[420px]">
+      <div :show="showAllEmpty()" style="display:none" class="mt-2 p-12 text-center bg-gray-50 border border-dashed border-gray-200 rounded-2xl">
         <svg
-          class="mx-auto h-12 w-12 text-gray-300"
+          class="mx-auto h-12 w-12 text-gray-400"
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
@@ -150,18 +233,18 @@
           <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
         </svg>
         <p class="mt-4 font-medium text-gray-900">{{ `No results for “${search.query}”` }}</p>
-        <p class="mt-1 text-gray-500 text-sm">Try a different name, court, or location.</p>
+        <p class="mt-1 text-gray-600 text-sm">Try a different name, court, or location.</p>
         <div class="flex gap-3 items-center justify-center mt-5">
           <StxLink to="/judges" class="inline-flex items-center px-4 py-2 font-medium text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors">Browse judges</StxLink>
           <StxLink to="/court-houses" class="inline-flex items-center px-4 py-2 font-medium text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-200 rounded-lg transition-colors">Browse court houses</StxLink>
         </div>
       </div>
 
-      <div :show="showJudgesSection" style="display:none">
+      <div :show="showJudgesSection()" style="display:none">
         <h2 x-class="search.tab() === 'all' ? 'font-semibold text-gray-900 text-lg' : 'hidden'" class="font-semibold text-gray-900 text-lg">Judges</h2>
         <div x-class="showJudgesEmpty() ? '' : 'hidden'" class="mt-2 p-12 text-center bg-gray-50 border border-dashed border-gray-200 rounded-2xl">
           <svg
-            class="mx-auto h-12 w-12 text-gray-300"
+            class="mx-auto h-12 w-12 text-gray-400"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -170,41 +253,60 @@
             <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
           </svg>
           <p class="mt-4 font-medium text-gray-900">No judges match your search.</p>
-          <p class="mt-1 text-gray-500 text-sm">Try a different name, court, or location.</p>
+          <p class="mt-1 text-gray-600 text-sm">Try a different name, court, or location.</p>
         </div>
         <ul role="list" x-class="showJudgesList() ? 'mt-4 divide-gray-100 divide-y' : 'hidden'" class="mt-4 divide-gray-100 divide-y">
-          <li :for="judge in filteredJudges" class="flex items-center justify-between py-5">
+          <li :for="judge in visibleJudges" class="flex items-center justify-between py-5">
             <StxLink x-to="`/judges/${judge.id}/profile`" class="flex flex-1 gap-x-4 items-center min-w-0">
               <img
                 alt="Judge"
                 src="/images/avatars/default-user.svg"
+                width="48"
+                height="48"
+                loading="lazy"
+                decoding="async"
+                @error="onJudgeImgError($event)"
                 class="object-cover flex-none h-12 w-12 rounded-full grayscale filter"
-                x-src="judge.photo || '/images/avatars/default-user.svg'"
-                x-alt="judge.name || 'Judge'"
+                x-src="judge.photo"
+                x-alt="judge.name"
               >
               <div class="flex-auto min-w-0">
                 <p class="font-semibold text-gray-900 text-sm hover:underline">{{ judge.name }}</p>
-                <p class="mt-0.5 text-gray-500 text-xs">{{ `${judge.court.name} · ${judge.location}` }}</p>
+                <p class="mt-0.5 text-gray-600 text-xs">{{ judge.subtitle }}</p>
               </div>
             </StxLink>
-            <div class="flex gap-x-2 items-center">
-              <Icon
-                :for="star in stars"
-                name="heroicons:star-solid"
-                size="16"
-                x-class="star <= judge.rating ? 'text-amber-400' : 'text-gray-300'"
-              />
-              <span class="ml-1 text-gray-500 text-xs">{{ `(${judge.reviewCount})` }}</span>
+            <div class="flex flex-none gap-x-1.5 items-center ml-4">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                width="16"
+                height="16"
+                fill="currentColor"
+                class="text-amber-500"
+              >
+                <path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z" />
+              </svg>
+              <span class="font-medium tabular-nums text-gray-700 text-xs">{{ judge.ratingLabel }}</span>
+              <span class="tabular-nums text-gray-600 text-xs">{{ `(${judge.reviewCount})` }}</span>
             </div>
           </li>
         </ul>
+        <div :show="hasMoreJudges()" style="display:none" class="mt-6 text-center">
+          <button
+            type="button"
+            @click="showMoreJudges()"
+            class="inline-flex items-center px-4 py-2 font-medium text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-300 rounded-lg transition-colors"
+          >
+            Show more judges
+          </button>
+        </div>
       </div>
 
-      <div :show="showCourtsSection" style="display:none" x-class="search.tab() === 'all' ? 'mt-12' : ''">
+      <div :show="showCourtsSection()" style="display:none" x-class="search.tab() === 'all' ? 'mt-12' : ''">
         <h2 x-class="search.tab() === 'all' ? 'font-semibold text-gray-900 text-lg' : 'hidden'" class="font-semibold text-gray-900 text-lg">Court Houses</h2>
         <div x-class="showCourtsEmpty() ? '' : 'hidden'" class="mt-2 p-12 text-center bg-gray-50 border border-dashed border-gray-200 rounded-2xl">
           <svg
-            class="mx-auto h-12 w-12 text-gray-300"
+            class="mx-auto h-12 w-12 text-gray-400"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -213,11 +315,11 @@
             <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
           </svg>
           <p class="mt-4 font-medium text-gray-900">No courts match your search.</p>
-          <p class="mt-1 text-gray-500 text-sm">Try a different name, court, or location.</p>
+          <p class="mt-1 text-gray-600 text-sm">Try a different name, court, or location.</p>
         </div>
         <div x-class="showCourtsList() ? 'grid gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 mt-4' : 'hidden'" class="grid gap-6 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 mt-4">
           <StxLink
-            :for="court in filteredCourts"
+            :for="court in visibleCourts()"
             x-to="`/court-houses/${court.id}/profile`"
             class="overflow-hidden bg-white border border-gray-100 rounded-2xl hover:border-blue-200 shadow-sm hover:shadow-md duration-200 transition-all group"
           >
@@ -225,17 +327,28 @@
               <img
                 alt="Courthouse"
                 src="/images/placeholders/court.svg"
-                x-src="court.image || '/images/placeholders/court.svg'"
-                x-alt="court.name || 'Courthouse'"
+                loading="lazy"
+                decoding="async"
+                x-src="court.image"
+                x-alt="court.name"
                 class="object-cover h-full w-full"
               >
               <div class="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent"></div>
             </div>
             <div class="p-4">
               <h3 class="font-semibold text-gray-900 text-sm group-hover:text-blue-700 transition-colors">{{ court.name }}</h3>
-              <p class="mt-1 text-gray-500 text-xs">{{ [court.city, court.state].filter(Boolean).join(", ") }}</p>
+              <p class="mt-1 text-gray-600 text-xs">{{ court.location }}</p>
             </div>
           </StxLink>
+        </div>
+        <div :show="hasMoreCourts()" style="display:none" class="mt-6 text-center">
+          <button
+            type="button"
+            @click="showMoreCourts()"
+            class="inline-flex items-center px-4 py-2 font-medium text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-300 rounded-lg transition-colors"
+          >
+            Show more court houses
+          </button>
         </div>
       </div>
     </div>

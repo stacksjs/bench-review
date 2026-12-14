@@ -80,20 +80,6 @@
     cls: string
   }
 
-  useHead({ title: 'Bench Review — Judge Reviews & Courtroom Insights' })
-
-  useSeoMeta({
-    description: 'Bench Review is a public directory of judges with first-hand reviews from attorneys, clerks, and court staff. Search judges by name and court.',
-    ogTitle: 'Bench Review: find and review judges',
-    ogDescription: 'A directory of judges and courthouses, with reviews from the people who appear before them. Anonymous reviews welcome for clerks, court staff, and attorneys under retaliation risk.',
-    ogType: 'website',
-    ogImage: '/images/og-image.png',
-    twitterCard: 'summary_large_image',
-    twitterTitle: 'Bench Review: find and review judges',
-    twitterDescription: 'A directory of judges and courthouses, with reviews from the people who appear before them.',
-    twitterImage: '/images/og-image.png',
-  })
-
   const search = useStore('search')
   const judgesStore = useStore('judges')
   const reviewsStore = useStore('reviews')
@@ -106,17 +92,6 @@
   }
 
   const FEED_PER_PAGE = 5
-  const stars: number[] = [1, 2, 3, 4, 5]
-
-  const PRACTICE_OPTIONS: PracticeOption[] = [
-    { key: '', label: 'All reviews' },
-    { key: 'civil', label: 'Civil' },
-    { key: 'appellate', label: 'Appellate' },
-    { key: 'criminal', label: 'Criminal' },
-    { key: 'bankruptcy', label: 'Bankruptcy' },
-    { key: 'family', label: 'Family' },
-    { key: 'probate', label: 'Probate' },
-  ]
 
   const trendingJudges = state<HighlightJudge[]>([])
   const topRatedJudges = state<HighlightJudge[]>([])
@@ -195,45 +170,54 @@
   function fetchOnce(): void {
     if (hasFetched) return
     hasFetched = true
-    void reviewsStore.goToFeedPage(1, FEED_PER_PAGE)
-    void fetchHighlights()
-    void authStore.sessionChecked().then((status) => {
-      if (status === 'signed-in' && !profileStore.loaded())
-        void profileStore.fetchMyReviews()
-    })
+    setTimeout(() => {
+      void reviewsStore.goToFeedPage(1, FEED_PER_PAGE)
+      void fetchHighlights()
+      void authStore.sessionChecked().then((status) => {
+        if (status === 'signed-in' && !profileStore.loaded())
+          void profileStore.fetchMyReviews()
+      })
+    }, 0)
   }
   fetchOnce()
   onMount(() => fetchOnce())
 
-  const isSignedIn = derived<boolean>(() => authStore.isAuthenticated())
-  const isAnonymous = derived<boolean>(() => !authStore.isAuthenticated())
-
-  const firstName = derived<string>(() => {
+  function isSignedIn(): boolean {
+    return authStore.isAuthenticated()
+  }
+  function isAnonymous(): boolean {
+    return !authStore.isAuthenticated()
+  }
+  function firstName(): string {
     const full = (authStore.user()?.name || '').trim()
     if (!full) return 'back'
     return full.split(/\s+/)[0] || full
-  })
-
-  const userInitials = derived<string>(() => initialsFor(authStore.user()?.name))
-
-  const myReviewSummary = derived<string>(() => {
+  }
+  function userInitials(): string {
+    return initialsFor(authStore.user()?.name)
+  }
+  function myReviewSummary(): string {
     if (!profileStore.loaded()) return t('home.summary_loading')
     const count = profileStore.myReviews().length
     if (count === 0) return t('home.summary_empty')
     return count === 1 ? t('home.summary_one') : t('home.summary_many', { count })
-  })
-
-  const activeCategory = derived<string>(() => judgesStore.activeCategory())
-
-  const activeCategoryLabel = derived<string>(() => {
+  }
+  function activeCategory(): string {
+    return judgesStore.activeCategory()
+  }
+  function activeCategoryLabel(): string {
     const active = judgesStore.activeCategory()
     return active ? i18nStore.formatPracticeArea(active) : ''
-  })
-
-  const hasActiveCategory = derived<boolean>(() => !!judgesStore.activeCategory())
-
-  const sortIsRecent = derived<boolean>(() => reviewsStore.feedSort() === 'recent')
-  const sortIsHelpful = derived<boolean>(() => reviewsStore.feedSort() === 'helpful')
+  }
+  function hasActiveCategory(): boolean {
+    return !!judgesStore.activeCategory()
+  }
+  function sortIsRecent(): boolean {
+    return reviewsStore.feedSort() === 'recent'
+  }
+  function sortIsHelpful(): boolean {
+    return reviewsStore.feedSort() === 'helpful'
+  }
 
   const feedItems = derived<FeedCard[]>(() => {
     const byId: Record<number, Judge> = {}
@@ -289,30 +273,50 @@
       })
   })
 
-  const isInitialLoading = derived<boolean>(() => reviewsStore.loadingFeed() && feedItems().length === 0)
-  const loadFailed = derived<boolean>(() => !reviewsStore.loadingFeed() && !!reviewsStore.loadError())
-  const showFilteredEmpty = derived<boolean>(() =>
-    !reviewsStore.loadingFeed() && !reviewsStore.loadError() && feedItems().length === 0 && !!judgesStore.activeCategory())
-  const showGenuineEmpty = derived<boolean>(() =>
-    !reviewsStore.loadingFeed() && !reviewsStore.loadError() && feedItems().length === 0 && !judgesStore.activeCategory())
-  const hasLikeError = derived<boolean>(() => !!likeError())
-  const showPagination = derived<boolean>(() => reviewsStore.feedLastPage() > 1)
-  const isFirstFeedPage = derived<boolean>(() => reviewsStore.feedPage() <= 1)
-  const isLastFeedPage = derived<boolean>(() => reviewsStore.feedPage() >= reviewsStore.feedLastPage())
-
-  const feedCountLabel = derived<string>(() => {
+  function isInitialLoading(): boolean {
+    return reviewsStore.loadingFeed() && feedItems().length === 0
+  }
+  function loadFailed(): boolean {
+    return !reviewsStore.loadingFeed() && !!reviewsStore.loadError()
+  }
+  function showFilteredEmpty(): boolean {
+    return !reviewsStore.loadingFeed() && !reviewsStore.loadError() && feedItems().length === 0 && !!judgesStore.activeCategory()
+  }
+  function showGenuineEmpty(): boolean {
+    return !reviewsStore.loadingFeed() && !reviewsStore.loadError() && feedItems().length === 0 && !judgesStore.activeCategory()
+  }
+  function hasLikeError(): boolean {
+    return !!likeError()
+  }
+  function showPagination(): boolean {
+    return reviewsStore.feedLastPage() > 1
+  }
+  function isFirstFeedPage(): boolean {
+    return reviewsStore.feedPage() <= 1
+  }
+  function isLastFeedPage(): boolean {
+    return reviewsStore.feedPage() >= reviewsStore.feedLastPage()
+  }
+  function feedCountLabel(): string {
     const total = reviewsStore.feedTotal()
     if (total <= 0) return ''
     return total === 1 ? t('common.review_one') : t('common.review_many', { count: total })
-  })
-
-  const showTrending = derived<boolean>(() => trendingJudges().length > 0)
-  const showTopRated = derived<boolean>(() => topRatedJudges().length > 0)
-  const showActiveReviewers = derived<boolean>(() => activeReviewers().length > 0)
-
-  const topJudgesTitle = derived<string>(() => showTopRated() ? t('home.top_rated_title') : t('home.featured_title'))
-  const topJudgesSubtitle = derived<string>(() =>
-    showTopRated() ? t('home.top_rated_subtitle') : t('home.featured_subtitle'))
+  }
+  function showTrending(): boolean {
+    return trendingJudges().length > 0
+  }
+  function showTopRated(): boolean {
+    return topRatedJudges().length > 0
+  }
+  function showActiveReviewers(): boolean {
+    return activeReviewers().length > 0
+  }
+  function topJudgesTitle(): string {
+    return showTopRated() ? t('home.top_rated_title') : t('home.featured_title')
+  }
+  function topJudgesSubtitle(): string {
+    return showTopRated() ? t('home.top_rated_subtitle') : t('home.featured_subtitle')
+  }
 
   const sidebarJudges = derived<SidebarJudge[]>(() => {
     if (topRatedJudges().length > 0) {
@@ -341,8 +345,9 @@
     })
   })
 
-  const sidebarJudgesLoading = derived<boolean>(() =>
-    !highlightsLoaded() && sidebarJudges().length === 0)
+  function sidebarJudgesLoading(): boolean {
+    return !highlightsLoaded() && sidebarJudges().length === 0
+  }
 
   function buildPages(current: number, last: number): PageBtn[] {
     if (last <= 1) return []
@@ -379,7 +384,9 @@
     return out
   }
 
-  const pages = derived<PageBtn[]>(() => buildPages(reviewsStore.feedPage(), reviewsStore.feedLastPage()))
+  function pages(): PageBtn[] {
+    return buildPages(reviewsStore.feedPage(), reviewsStore.feedLastPage())
+  }
 
   function submitSearch(): void {
     search.navigateToSearch()
@@ -510,7 +517,7 @@
             aria-pressed="true"
             x-aria-pressed="activeCategory() === '' ? 'true' : 'false'"
             x-text="t('practice.all_reviews')"
-            class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors bg-blue-600 text-white border-blue-600"
+            class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors"
             x-class="activeCategory() === '' ? 'bg-blue-600 text-white border-blue-600 shadow-xs' : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:text-blue-700'"
           >All reviews</button>
           <button
@@ -519,7 +526,7 @@
             aria-pressed="false"
             x-aria-pressed="activeCategory() === 'civil' ? 'true' : 'false'"
             x-text="t('practice.civil')"
-            class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors bg-white text-gray-700 border-gray-200"
+            class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors"
             x-class="activeCategory() === 'civil' ? 'bg-blue-600 text-white border-blue-600 shadow-xs' : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:text-blue-700'"
           >Civil</button>
           <button
@@ -528,7 +535,7 @@
             aria-pressed="false"
             x-aria-pressed="activeCategory() === 'appellate' ? 'true' : 'false'"
             x-text="t('practice.appellate')"
-            class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors bg-white text-gray-700 border-gray-200"
+            class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors"
             x-class="activeCategory() === 'appellate' ? 'bg-blue-600 text-white border-blue-600 shadow-xs' : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:text-blue-700'"
           >Appellate</button>
           <button
@@ -537,7 +544,7 @@
             aria-pressed="false"
             x-aria-pressed="activeCategory() === 'criminal' ? 'true' : 'false'"
             x-text="t('practice.criminal')"
-            class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors bg-white text-gray-700 border-gray-200"
+            class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors"
             x-class="activeCategory() === 'criminal' ? 'bg-blue-600 text-white border-blue-600 shadow-xs' : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:text-blue-700'"
           >Criminal</button>
           <button
@@ -546,7 +553,7 @@
             aria-pressed="false"
             x-aria-pressed="activeCategory() === 'bankruptcy' ? 'true' : 'false'"
             x-text="t('practice.bankruptcy')"
-            class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors bg-white text-gray-700 border-gray-200"
+            class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors"
             x-class="activeCategory() === 'bankruptcy' ? 'bg-blue-600 text-white border-blue-600 shadow-xs' : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:text-blue-700'"
           >Bankruptcy</button>
           <button
@@ -555,7 +562,7 @@
             aria-pressed="false"
             x-aria-pressed="activeCategory() === 'family' ? 'true' : 'false'"
             x-text="t('practice.family')"
-            class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors bg-white text-gray-700 border-gray-200"
+            class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors"
             x-class="activeCategory() === 'family' ? 'bg-blue-600 text-white border-blue-600 shadow-xs' : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:text-blue-700'"
           >Family</button>
           <button
@@ -564,7 +571,7 @@
             aria-pressed="false"
             x-aria-pressed="activeCategory() === 'probate' ? 'true' : 'false'"
             x-text="t('practice.probate')"
-            class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors bg-white text-gray-700 border-gray-200"
+            class="inline-flex items-center px-3 py-1.5 font-medium text-xs sm:text-sm border rounded-full transition-colors"
             x-class="activeCategory() === 'probate' ? 'bg-blue-600 text-white border-blue-600 shadow-xs' : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:text-blue-700'"
           >Probate</button>
         </div>
@@ -573,19 +580,19 @@
       {{-- Compact right-side card: personalized for signed-in visitors, onboarding CTA for guests --}}
       <div class="lg:col-span-4 min-h-[168px]">
         <div
-          :show="isSignedIn"
+          :show="isSignedIn()"
           style="display:none"
           class="flex flex-col justify-between p-5 h-full bg-white border border-gray-200/80 rounded-2xl shadow-xs"
         >
           <div>
             <div class="flex gap-3 items-center">
-              <span class="inline-flex flex-none items-center justify-center h-10 w-10 font-semibold text-blue-700 text-sm bg-blue-50 ring-1 ring-blue-200/70 rounded-full">{{ userInitials }}</span>
+              <span class="inline-flex flex-none items-center justify-center h-10 w-10 font-semibold text-blue-700 text-sm bg-blue-50 ring-1 ring-blue-200/70 rounded-full">{{ userInitials() }}</span>
               <div class="min-w-0">
                 <p class="font-semibold text-gray-900 text-base truncate">{{ t('home.welcome_back', { name: firstName() }) }}</p>
                 <p class="text-gray-500 text-xs" x-text="t('home.signed_in_subtitle')">Signed in to Bench Review</p>
               </div>
             </div>
-            <p class="mt-3 leading-relaxed text-gray-600 text-sm">{{ myReviewSummary }}</p>
+            <p class="mt-3 leading-relaxed text-gray-600 text-sm">{{ myReviewSummary() }}</p>
           </div>
           <div class="flex flex-wrap gap-2.5 items-center mt-4 pt-4 border-gray-100 border-t">
             <StxLink to="/review" class="inline-flex flex-1 gap-1.5 items-center justify-center px-4 py-2 font-semibold text-sm text-white whitespace-nowrap bg-blue-600 hover:bg-blue-700 rounded-lg shadow-xs transition active:scale-[0.98]">
@@ -627,15 +634,15 @@
       <div class="flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between mb-5 min-h-[36px]">
         <div class="flex flex-wrap gap-2.5 items-baseline">
           <h2 class="font-bold text-gray-900 text-xl tracking-tight" x-text="t('home.recent_activity')">Recent Activity</h2>
-          <span :show="feedCountLabel" style="display:none" class="font-medium tabular-nums text-gray-600 text-xs">{{ feedCountLabel }}</span>
+          <span :show="feedCountLabel()" style="display:none" class="font-medium tabular-nums text-gray-600 text-xs">{{ feedCountLabel() }}</span>
           <button
-            :show="hasActiveCategory"
+            :show="hasActiveCategory()"
             style="display:none"
             type="button"
             @click="clearCategory()"
             class="inline-flex gap-1 items-center px-2.5 py-0.5 font-medium text-blue-700 text-xs bg-blue-50 hover:bg-blue-100 rounded-full transition-colors"
           >
-            <span>{{ activeCategoryLabel }}</span>
+            <span>{{ activeCategoryLabel() }}</span>
             <span aria-hidden="true">×</span>
           </button>
         </div>
@@ -644,20 +651,20 @@
           <button
             type="button"
             aria-pressed="true"
-            x-aria-pressed="sortIsRecent ? 'true' : 'false'"
+            x-aria-pressed="sortIsRecent() ? 'true' : 'false'"
             @click="setSort('recent')"
             x-text="t('common.sort_recent')"
             class="px-3 py-1.5 font-medium text-xs border rounded-full transition-colors"
-            x-class="sortIsRecent ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
+            x-class="sortIsRecent() ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
           >Most recent</button>
           <button
             type="button"
             aria-pressed="false"
-            x-aria-pressed="sortIsHelpful ? 'true' : 'false'"
+            x-aria-pressed="sortIsHelpful() ? 'true' : 'false'"
             @click="setSort('helpful')"
             x-text="t('common.sort_helpful')"
             class="px-3 py-1.5 font-medium text-xs border rounded-full transition-colors"
-            x-class="sortIsHelpful ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
+            x-class="sortIsHelpful() ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
           >Most helpful</button>
         </div>
       </div>
@@ -674,7 +681,7 @@
       </div>
       <div
         role="alert"
-        :show="hasLikeError"
+        :show="hasLikeError()"
         style="display:none"
         class="mb-4 px-4 py-2.5 text-red-800 text-sm bg-red-50 border border-red-200 rounded-xl"
       >{{ likeError }}</div>
@@ -682,7 +689,7 @@
       {{-- Feed content area (min-h reserves above-the-fold space so the disclaimer below never shifts on hydration -> 0 CLS) --}}
       <div class="min-h-[960px]">
         {{-- Loading skeletons --}}
-      <div :if="isInitialLoading" class="space-y-4">
+      <div :if="isInitialLoading()" class="space-y-4">
         <div :for="i in [1, 2, 3]" class="p-6 bg-white border border-gray-200/80 rounded-2xl animate-pulse">
           <div class="flex items-center justify-between">
             <div class="flex gap-3 items-center">
@@ -705,7 +712,7 @@
 
       {{-- Load error --}}
       <div
-        :show="loadFailed"
+        :show="loadFailed()"
         style="display:none"
         role="alert"
         class="p-10 text-center bg-white border border-gray-200 rounded-2xl"
@@ -722,7 +729,7 @@
 
       {{-- Filtered empty state --}}
       <div
-        :show="showFilteredEmpty"
+        :show="showFilteredEmpty()"
         style="display:none"
         class="p-10 text-center bg-white border border-dashed border-gray-200 rounded-2xl"
       >
@@ -741,7 +748,7 @@
 
       {{-- Genuine empty state --}}
       <div
-        :show="showGenuineEmpty"
+        :show="showGenuineEmpty()"
         style="display:none"
         class="p-10 text-center bg-white border border-dashed border-gray-200 rounded-2xl"
       >
@@ -901,21 +908,21 @@
 
       {{-- Pagination --}}
       <div
-        :show="showPagination"
+        :show="showPagination()"
         style="display:none"
         class="flex flex-col gap-3 items-center mt-8"
       >
         <nav class="flex flex-wrap gap-1.5 items-center justify-center" aria-label="Feed pagination">
           <button
             type="button"
-            x-disabled="isFirstFeedPage"
+            x-disabled="isFirstFeedPage()"
             @click="goToPage(reviewsStore.feedPage() - 1)"
             x-text="t('common.previous')"
             class="px-3 py-2 font-medium text-sm bg-white border rounded-lg transition-colors"
             x-class="reviewsStore.feedPage() <= 1 ? 'text-gray-400 border-gray-200 cursor-not-allowed' : 'text-gray-700 border-gray-300 hover:bg-gray-50'"
           >Previous</button>
           <button
-            :for="item in pages"
+            :for="item in pages()"
             type="button"
             x-disabled="item.gap"
             @click="goToPage(item.n)"
@@ -924,7 +931,7 @@
           >{{ item.label }}</button>
           <button
             type="button"
-            x-disabled="isLastFeedPage"
+            x-disabled="isLastFeedPage()"
             @click="goToPage(reviewsStore.feedPage() + 1)"
             x-text="t('common.next')"
             class="px-3 py-2 font-medium text-sm bg-white border rounded-lg transition-colors"
@@ -945,13 +952,13 @@
       <div class="p-5 min-h-[465px] bg-white border border-gray-200/80 rounded-2xl shadow-xs">
         <div class="flex items-baseline justify-between mb-3">
           <div>
-            <h2 class="font-semibold text-base text-gray-900">{{ topJudgesTitle }}</h2>
-            <p class="text-gray-600 text-xs">{{ topJudgesSubtitle }}</p>
+            <h2 class="font-semibold text-base text-gray-900">{{ topJudgesTitle() }}</h2>
+            <p class="text-gray-600 text-xs">{{ topJudgesSubtitle() }}</p>
           </div>
           <StxLink to="/judges" class="font-semibold text-blue-700 text-xs hover:text-blue-900"><span x-text="t('common.view_all')">View all</span> →</StxLink>
         </div>
 
-        <div :if="sidebarJudgesLoading" class="space-y-3 animate-pulse">
+        <div :if="sidebarJudgesLoading()" class="space-y-3 animate-pulse">
           <div :for="i in [1, 2, 3, 4, 5]" class="flex gap-3 items-center py-3">
             <div class="h-10 w-10 bg-gray-200 rounded-full"></div>
             <div class="flex-1 space-y-1.5">
@@ -961,7 +968,7 @@
           </div>
         </div>
 
-        <div :if="!sidebarJudgesLoading" class="divide-gray-100 divide-y">
+        <div :if="!sidebarJudgesLoading()" class="divide-gray-100 divide-y">
           <StxLink
             :for="judge in sidebarJudges"
             x-to="`/judges/${judge.id}/profile`"
@@ -1010,7 +1017,7 @@
 
       {{-- Trending this week (appended below static cards -> zero CLS) --}}
       <div
-        :show="showTrending"
+        :show="showTrending()"
         style="display:none"
         class="p-5 bg-white border border-gray-200/80 rounded-2xl shadow-xs"
       >
@@ -1051,7 +1058,7 @@
 
       {{-- Active Reviewers (last 30 days) --}}
       <div
-        :show="showActiveReviewers"
+        :show="showActiveReviewers()"
         style="display:none"
         class="p-5 bg-white border border-gray-200/80 rounded-2xl shadow-xs"
       >

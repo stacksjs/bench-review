@@ -167,7 +167,7 @@
             <div class="flex-1 min-w-0">
               <p class="font-medium text-gray-900 text-sm">{{ labelFor(n) }}</p>
               <p class="mt-1 text-gray-500 text-xs">{{ detailFor(n) }}</p>
-              <p class="mt-1 text-gray-400 text-xs">{{ relativeTime(n.created_at) }}</p>
+              <p class="mt-1 text-gray-600 text-xs">{{ relativeTime(n.created_at) }}</p>
             </div>
           </button>
         </li>

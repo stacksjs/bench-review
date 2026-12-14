@@ -195,7 +195,7 @@
               </div>
               <p class="mt-0.5 text-gray-500 text-sm">{{ snippet(review.content) }}</p>
               <div class="flex gap-3 items-center mt-1">
-                <span class="text-gray-400 text-xs">{{ relativeTime(review.created_at) }}</span>
+                <span class="text-gray-600 text-xs">{{ relativeTime(review.created_at) }}</span>
                 <span :if="review.status === 'pending'" class="px-1.5 py-0.5 font-medium text-xs text-yellow-700 bg-yellow-50 ring-1 ring-yellow-200 rounded">Pending review</span>
               </div>
             </div>
