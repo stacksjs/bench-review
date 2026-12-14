@@ -10,8 +10,12 @@
   function t(key: string, params?: Record<string, string | number>): string {
     return i18nStore.t(key, params)
   }
-  const isEnglish = derived<boolean>(() => i18nStore.isEnglish())
-  const isSpanish = derived<boolean>(() => i18nStore.isSpanish())
+  function isEnglish(): boolean {
+    return i18nStore.isEnglish()
+  }
+  function isSpanish(): boolean {
+    return i18nStore.isSpanish()
+  }
   function setLang(next: 'en' | 'es'): void {
     i18nStore.setLocale(next)
   }
@@ -586,19 +590,19 @@
           type="button"
           title="English"
           aria-pressed="true"
-          x-aria-pressed="isEnglish ? 'true' : 'false'"
+          x-aria-pressed="isEnglish() ? 'true' : 'false'"
           @click="setLang('en')"
-          class="px-2 py-1 font-semibold text-xs rounded-md transition-colors bg-white text-gray-900 shadow-xs"
-          x-class="isEnglish ? 'bg-white text-gray-900 shadow-xs' : 'bg-transparent text-gray-600 hover:text-gray-900 shadow-none'"
+          class="px-2 py-1 font-semibold text-xs rounded-md transition-colors"
+          x-class="isEnglish() ? 'bg-white text-gray-900 shadow-xs' : 'bg-transparent text-gray-600 hover:text-gray-900 shadow-none'"
         >EN</button>
         <button
           type="button"
           title="Español"
           aria-pressed="false"
-          x-aria-pressed="isSpanish ? 'true' : 'false'"
+          x-aria-pressed="isSpanish() ? 'true' : 'false'"
           @click="setLang('es')"
-          class="px-2 py-1 font-semibold text-xs rounded-md transition-colors bg-transparent text-gray-600"
-          x-class="isSpanish ? 'bg-white text-gray-900 shadow-xs' : 'bg-transparent text-gray-600 hover:text-gray-900 shadow-none'"
+          class="px-2 py-1 font-semibold text-xs rounded-md transition-colors"
+          x-class="isSpanish() ? 'bg-white text-gray-900 shadow-xs' : 'bg-transparent text-gray-600 hover:text-gray-900 shadow-none'"
         >ES</button>
       </div>
       <div :if="!isAuthenticated()" class="flex gap-x-3 items-center">
@@ -991,18 +995,18 @@
           <button
             type="button"
             aria-pressed="true"
-            x-aria-pressed="isEnglish ? 'true' : 'false'"
+            x-aria-pressed="isEnglish() ? 'true' : 'false'"
             @click="setLang('en')"
             class="px-2.5 py-1 font-semibold text-xs rounded transition-colors"
-            x-class="isEnglish ? 'bg-blue-600 text-white' : 'text-gray-600 hover:text-gray-900'"
+            x-class="isEnglish() ? 'bg-blue-600 text-white' : 'text-gray-600 hover:text-gray-900'"
           >English</button>
           <button
             type="button"
             aria-pressed="false"
-            x-aria-pressed="isSpanish ? 'true' : 'false'"
+            x-aria-pressed="isSpanish() ? 'true' : 'false'"
             @click="setLang('es')"
             class="px-2.5 py-1 font-semibold text-xs rounded transition-colors"
-            x-class="isSpanish ? 'bg-blue-600 text-white' : 'text-gray-600 hover:text-gray-900'"
+            x-class="isSpanish() ? 'bg-blue-600 text-white' : 'text-gray-600 hover:text-gray-900'"
           >Español</button>
         </div>
       </div>
