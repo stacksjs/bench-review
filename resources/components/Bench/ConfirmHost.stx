@@ -18,8 +18,7 @@
   // naked unhidden shell at the bottom of every page. The deriveds keep
   // this component on the healthy compile path.
   const confirmStore = useStore('confirm')
-  const overlayClass = derived<string>(() =>
-    confirmStore.open() ? 'fixed inset-0 z-[1100] flex items-center justify-center p-4 bg-black/40' : 'hidden')
+  const isOpen = derived<boolean>(() => confirmStore.open())
   const acceptClass = derived<string>(() =>
     confirmStore.danger() ? 'bg-red-600 hover:bg-red-500' : 'bg-blue-600 hover:bg-blue-700')
 
@@ -118,7 +117,9 @@
 </script>
 
 <div
-  x-class="overlayClass()"
+  class="fixed inset-0 z-[1100] flex items-center justify-center p-4 bg-black/40"
+  :show="isOpen"
+  style="display:none"
   @click="confirmStore.dismiss()"
 >
   <div
@@ -176,7 +177,7 @@
         type="button"
         ref="bench-confirm-accept"
         @click="confirmStore.accept()"
-        class="px-4 py-2 font-medium text-sm text-white rounded-lg transition-colors"
+        class="px-4 py-2 font-medium text-sm text-white bg-blue-600 rounded-lg transition-colors"
         x-class="acceptClass()"
         :text="confirmStore.confirmLabel()"
       >Confirm</button>

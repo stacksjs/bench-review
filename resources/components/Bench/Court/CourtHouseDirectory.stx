@@ -171,6 +171,7 @@
     void judgesStore.fetchCourtHouses()
   }
   const hasActiveFilters = derived<boolean>(() => stateFilter() !== 'all' || hasReviewsFilter() !== 'all' || searchQuery() !== '')
+  const allStatesLabel = derived<string>(() => t('courts.all_states_count', { count: courtCounts().byState.all }))
 </script>
 
 <div class="min-h-screen">
@@ -195,7 +196,7 @@
         @change="setStateFilter($event.target.value)"
         class="pl-3 pr-9 py-1.5 text-gray-900 text-sm bg-white border border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm"
       >
-        <option value="all">{{ t('courts.all_states_count', { count: courtCounts.byState.all }) }}</option>
+        <option value="all" x-text="allStatesLabel">All states</option>
         <option :for="s in availableStates" :value="s">{{ `${s} (${courtCounts.byState[s] || 0})` }}</option>
       </select>
       <button
@@ -229,7 +230,11 @@
         x-class="hasReviewsFilter === 'with' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
       >
         <span x-text="t('judges.with_reviews')">With reviews</span>
-        <span class="px-1.5 py-0.5 tabular-nums text-xs rounded" x-class="hasReviewsFilter === 'with' ? 'bg-white/15 text-white' : 'bg-emerald-50 text-emerald-700'">{{ courtCounts.withReviews }}</span>
+        <span
+          class="px-1.5 py-0.5 tabular-nums text-xs rounded"
+          x-class="hasReviewsFilter === 'with' ? 'bg-white/15 text-white' : 'bg-emerald-50 text-emerald-700'"
+          x-text="courtCounts.withReviews"
+        >0</span>
       </button>
       <button
         type="button"
@@ -240,7 +245,11 @@
         x-class="hasReviewsFilter === 'without' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
       >
         <span x-text="t('judges.without_reviews')">Without reviews</span>
-        <span class="px-1.5 py-0.5 tabular-nums text-xs rounded" x-class="hasReviewsFilter === 'without' ? 'bg-white/15 text-white' : 'bg-gray-100 text-gray-600'">{{ courtCounts.withoutReviews }}</span>
+        <span
+          class="px-1.5 py-0.5 tabular-nums text-xs rounded"
+          x-class="hasReviewsFilter === 'without' ? 'bg-white/15 text-white' : 'bg-gray-100 text-gray-600'"
+          x-text="courtCounts.withoutReviews"
+        >0</span>
       </button>
     </div>
 
