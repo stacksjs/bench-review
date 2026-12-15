@@ -541,7 +541,7 @@
       </div>
 
       {{-- Judge name + rating + actions --}}
-      <div class="flex items-center justify-between mt-4">
+      <div class="flex flex-wrap gap-x-4 gap-y-2 items-center justify-between mt-4">
         <div class="flex flex-wrap items-center space-x-3">
           <StxLink x-to="`/judges/${review.judge.id}/profile`" class="relative z-10 font-semibold text-base text-gray-900 hover:underline">{{ review.judge.name }}</StxLink>
           <div class="flex items-center">
@@ -558,7 +558,7 @@
               shows the same line and absent parts are simply dropped. --}}
           <span :show="review.judge.context_line" style="display:none" class="basis-full text-gray-500 text-xs">{{ review.judge.context_line }}</span>
         </div>
-        <div class="flex items-center space-x-4">
+        <div class="flex flex-shrink-0 items-center space-x-4 whitespace-nowrap">
           {{-- Reader: clickable heart + count. --}}
           <button
             :if="!review.isOwn"
@@ -612,7 +612,7 @@
             </svg>
             <span class="tabular-nums">{{ review.likes }}</span>
           </span>
-          <StxLink x-to="`/article/${review.id}`" class="text-gray-600 text-sm hover:text-gray-800 hover:underline">
+          <StxLink x-to="`/article/${review.id}`" class="text-gray-600 text-sm hover:text-gray-800 hover:underline whitespace-nowrap">
             <span class="absolute inset-0" aria-hidden="true"></span>
             <span x-text="t('common.read_full_review')">Read full review</span>
           </StxLink>
@@ -623,7 +623,7 @@
             type="button"
             @click="openFlag(review.id)"
             x-text="t('common.report')"
-            class="relative z-10 text-gray-600 text-sm underline-offset-2 hover:text-red-600 hover:underline transition-colors"
+            class="relative z-10 text-gray-600 text-sm underline-offset-2 hover:text-red-600 hover:underline transition-colors whitespace-nowrap"
           >Report</button>
         </div>
       </div>

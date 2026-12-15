@@ -425,6 +425,8 @@
         judgeName: j.name,
         reviewId: result.review?.id ?? null,
       })
+      if (typeof window !== 'undefined' && typeof window.scrollTo === 'function')
+        window.scrollTo({ top: 0, behavior: 'smooth' })
       toast.success('Review submitted', 'Thanks — your review is pending moderation and will appear once it\'s approved.')
     }
     finally {
@@ -535,7 +537,12 @@
     </p>
     <div class="flex flex-wrap gap-3 items-center justify-center mt-6">
       <StxLink to="/my-reviews?status=pending" class="px-4 py-2 font-semibold text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-md shadow-sm transition-colors">View my reviews</StxLink>
-      <StxLink x-to="`/judges/${submitted().judgeId}/profile`" class="px-4 py-2 font-semibold text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-200 rounded-md hover:border-gray-300 transition-colors">Back to the judge</StxLink>
+      <a
+        href="/judges"
+        x-href="submitted() ? `/judges/${submitted().judgeId}/profile` : '/judges'"
+        data-stx-link
+        class="px-4 py-2 font-semibold text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-200 rounded-md hover:border-gray-300 transition-colors"
+      >Back to the judge</a>
       <StxLink to="/review" class="px-4 py-2 font-semibold text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-200 rounded-md hover:border-gray-300 transition-colors">Write another</StxLink>
     </div>
 
