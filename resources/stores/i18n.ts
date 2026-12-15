@@ -256,6 +256,9 @@ defineStore('i18n', () => {
     'review_form.editor_placeholder': 'Share your experience. Type / for blocks, or just start writing...',
     'review_form.submit': 'Submit Review',
     'review_form.submitting': 'Submitting...',
+    'editor.toolbar': 'Formatting toolbar',
+    'editor.undo': 'Undo (⌘Z)',
+    'editor.redo': 'Redo (⇧⌘Z)',
     'editor.bold': 'Bold (⌘B)',
     'editor.italic': 'Italic (⌘I)',
     'editor.link': 'Link (⌘K)',
@@ -267,6 +270,14 @@ defineStore('i18n', () => {
     'editor.justifyLeft': 'Align left',
     'editor.justifyCenter': 'Align center',
     'editor.justifyRight': 'Align right',
+    'editor.link_url_label': 'Link URL',
+    'editor.link_placeholder': 'https://example.com',
+    'editor.link_apply': 'Apply',
+    'editor.link_unlink': 'Remove link',
+    'editor.link_close': 'Close',
+    'editor.slash_menu_label': 'Insert block',
+    'editor.slash_p': 'Paragraph',
+    'editor.slash_hr': 'Divider',
   }
 
   const ES: Record<string, string> = {
@@ -522,6 +533,9 @@ defineStore('i18n', () => {
     'review_form.editor_placeholder': 'Comparte tu experiencia. Escribe / para bloques o empieza a redactar...',
     'review_form.submit': 'Publicar reseña',
     'review_form.submitting': 'Publicando...',
+    'editor.toolbar': 'Barra de formato',
+    'editor.undo': 'Deshacer (⌘Z)',
+    'editor.redo': 'Rehacer (⇧⌘Z)',
     'editor.bold': 'Negrita (⌘B)',
     'editor.italic': 'Cursiva (⌘I)',
     'editor.link': 'Enlace (⌘K)',
@@ -533,6 +547,14 @@ defineStore('i18n', () => {
     'editor.justifyLeft': 'Alinear a la izquierda',
     'editor.justifyCenter': 'Centrar',
     'editor.justifyRight': 'Alinear a la derecha',
+    'editor.link_url_label': 'URL del enlace',
+    'editor.link_placeholder': 'https://ejemplo.com',
+    'editor.link_apply': 'Aplicar',
+    'editor.link_unlink': 'Quitar enlace',
+    'editor.link_close': 'Cerrar',
+    'editor.slash_menu_label': 'Insertar bloque',
+    'editor.slash_p': 'Párrafo',
+    'editor.slash_hr': 'Separador',
   }
 
   const MESSAGES: Record<AppLocale, Record<string, string>> = {
