@@ -16,7 +16,7 @@
         "sharp": "^0.35.6",
         "stacks": "0.75.800",
         "ts-broadcasting": "^0.0.4",
-        "ts-wysiwyg": "^0.5.0",
+        "ts-wysiwyg": "^0.6.0",
       },
       "devDependencies": {
         "@happy-dom/global-registrator": "^20.14.6",
@@ -569,7 +569,7 @@
 
     "ts-videos": ["ts-videos@0.5.0", "", { "dependencies": { "@ts-audio/core": "^0.2.0", "bunfig": "^0.15.6", "ts-gif": "^0.1.6" }, "optionalDependencies": { "@ts-videos/mp4": "0.5.0", "@ts-videos/webm": "0.5.0" }, "bin": { "ts-videos": "./dist/bin/cli.js" } }, "sha512-bygxiuDrEhm3lutiiwZUtmJs08aGdjI3Rw+DkTokjw2XtPH3Nbsp0IPDRNDe5Ph15q/EwRQjXWkHZoBfsp6YiA=="],
 
-    "ts-wysiwyg": ["ts-wysiwyg@0.5.0", "", {}, "sha512-5MGm9PndCyTfknFikqtYOSG0jSP2JhTtQaa10cu7hTyxNE59HzbAb/LPOVOioyF5tty0sseTzLrRtmlIEegS8A=="],
+    "ts-wysiwyg": ["ts-wysiwyg@0.6.0", "", {}, "sha512-yFn/sREIvHoPmqz1Y3qFgj/vq43y0AciT+b2pg/aABLQQTeisnxxPUNB3uSzbqzLWaC9g9bG2dSxFA61p6DLOw=="],
 
     "tslib": ["tslib@2.8.1", "", {}, "sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w=="],
 
