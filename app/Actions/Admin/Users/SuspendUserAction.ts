@@ -63,8 +63,16 @@ export default new Action({
         .where('id', '=', targetUserId)
         .execute()
 
-      // Kill existing sessions so the suspension takes effect immediately,
-      // not just on the next login attempt. Best-effort.
+      // Kill existing sessions (including admin MFA sessions and pending login
+      // codes) so the suspension takes effect immediately across all surfaces.
+      try {
+        await db.deleteFrom('admin_sessions').where('user_id', '=', targetUserId).execute()
+      }
+      catch {}
+      try {
+        await db.deleteFrom('admin_login_codes').where('user_id', '=', targetUserId).execute()
+      }
+      catch {}
       try {
         await revokeAllTokens(targetUserId)
       }

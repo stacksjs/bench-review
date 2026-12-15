@@ -283,9 +283,21 @@ onMount(() => {
 <template>
   <View :class="ui.screen">
     <ScrollView class="flex-1" @refresh="refresh()" :refreshing="loading() && comments().length > 0">
-      <Text :if="subtitle()" class="mb-1 mt-5 mx-4" :class="ui.subtitle" :numberOfLines="2" :text="subtitle()" testID="comments-subtitle" />
+      <Text
+        :if="subtitle()"
+        class="mb-1 mt-5 mx-4"
+        :class="ui.subtitle"
+        :numberOfLines="2"
+        :text="subtitle()"
+        testID="comments-subtitle"
+      />
 
-      <Text :if="countLine()" :class="ui.header" :text="countLine()" testID="comments-count" />
+      <Text
+        :if="countLine()"
+        :class="ui.header"
+        :text="countLine()"
+        testID="comments-count"
+      />
 
       <View :if="rows().length > 0" :class="ui.group" testID="comments-list">
         <View :for="(row, index) in rows()" :key="row.key">
@@ -297,32 +309,79 @@ onMount(() => {
         </View>
       </View>
 
-      <View :if="showSkeleton()" class="mt-7" :class="ui.group" testID="comments-loading">
+      <View
+        :if="showSkeleton()"
+        class="mt-7"
+        :class="ui.group"
+        testID="comments-loading"
+      >
         <View :for="n in [1, 2]" :key="n" class="gap-2 px-4 py-4">
           <View class="h-3 w-1/3" :class="ui.skeleton" />
           <View class="h-3.5 w-full" :class="ui.skeleton" />
         </View>
       </View>
 
-      <View :if="nothing()" class="items-center mt-7 py-6" :class="ui.card" accessibilityRole="alert" testID="comments-empty">
+      <View
+        :if="nothing()"
+        class="items-center mt-7 py-6"
+        :class="ui.card"
+        accessibilityRole="alert"
+        testID="comments-empty"
+      >
         <Icon :name="offline() ? 'wifi-off' : 'message-square'" class="h-7 w-7 text-[#c7c7cc] dark:text-[#48484a]" />
         <Text class="mt-3 text-center" :class="ui.subtitle" :text="reason()" />
-        <Pressable :if="failed()" id="comments-retry" @press="refresh()" class="justify-center mt-2 min-h-[44px]" accessibilityRole="button" testID="comments-retry">
+        <Pressable
+          :if="failed()"
+          id="comments-retry"
+          @press="refresh()"
+          class="justify-center mt-2 min-h-[44px]"
+          accessibilityRole="button"
+          testID="comments-retry"
+        >
           <Text class="text-[17px]" :class="ui.tint" text="Try again" />
         </Pressable>
       </View>
 
       <View :if="pages().length" class="flex-row items-center justify-center mb-2 mt-4">
-        <Pressable id="comments-prev" @press="prevPage()" class="justify-center px-3 min-h-[44px]" accessibilityRole="button" accessibilityLabel="Previous page" testID="comments-prev">
+        <Pressable
+          id="comments-prev"
+          @press="prevPage()"
+          class="justify-center px-3 min-h-[44px]"
+          accessibilityRole="button"
+          accessibilityLabel="Previous page"
+          testID="comments-prev"
+        >
           <Text :class="currentPage() > 1 ? ui.tint : ui.caption" text="Prev" />
         </Pressable>
         <View :for="item in pages()" :key="item.label + '-' + item.n">
-          <Text :if="item.gap" class="px-2" :class="ui.caption" text="…" />
-          <Pressable :if="!item.gap" :id="'comments-page-' + item.label" @press="goToPage(item.n)" class="items-center justify-center px-3 min-h-[44px] rounded-[8px]" :class="item.active ? 'bg-[#2563eb]' : ''" accessibilityRole="button" :accessibilityState="{ selected: item.active }" :accessibilityLabel="item.active ? 'Page ' + item.label + ', current page' : 'Page ' + item.label" :testID="'comments-page-' + item.label">
+          <Text
+            :if="item.gap"
+            class="px-2"
+            :class="ui.caption"
+            text="…"
+          />
+          <Pressable
+            :if="!item.gap"
+            :id="'comments-page-' + item.label"
+            @press="goToPage(item.n)"
+            class="items-center justify-center px-3 min-h-[44px] rounded-[8px]"
+            :class="item.active ? 'bg-[#2563eb]' : ''"
+            accessibilityRole="button"
+            :accessibilityState="{ selected: item.active }"
+            :accessibilityLabel="item.active ? 'Page ' + item.label + ', current page' : 'Page ' + item.label"
+            :testID="'comments-page-' + item.label"
+          >
             <Text :class="item.active ? 'text-white text-[15px]' : ui.tint" :text="item.label" />
           </Pressable>
         </View>
-        <Pressable id="comments-next" @press="nextPage()" class="justify-center px-3 min-h-[44px]" accessibilityRole="button" accessibilityLabel="Next page" testID="comments-next">
+        <Pressable
+          id="comments-next"
+          @press="nextPage()"
+          class="justify-center px-3 min-h-[44px]"
+          accessibilityRole="button"
+          accessibilityLabel="Next page"
+          testID="comments-next"
+        >
           <Text :class="currentPage() < lastPage() ? ui.tint : ui.caption" text="Next" />
         </Pressable>
       </View>
@@ -332,9 +391,20 @@ onMount(() => {
         box: a field you cannot type in explains nothing, and the endpoint is
         auth-gated for reasons that have nothing to do with this person.
       -->
-      <View :if="!authed()" class="items-center mt-6 py-6" :class="ui.card" testID="comments-signed-out">
+      <View
+        :if="!authed()"
+        class="items-center mt-6 py-6"
+        :class="ui.card"
+        testID="comments-signed-out"
+      >
         <Text class="text-center" :class="ui.subtitle" text="Sign in to join this conversation." />
-        <Pressable id="comments-sign-in" @press="signIn()" class="items-center justify-center mt-3 px-5 min-h-[44px] bg-[#2563eb] rounded-[10px]" accessibilityRole="button" testID="comments-sign-in">
+        <Pressable
+          id="comments-sign-in"
+          @press="signIn()"
+          class="items-center justify-center mt-3 px-5 min-h-[44px] bg-[#2563eb] rounded-[10px]"
+          accessibilityRole="button"
+          testID="comments-sign-in"
+        >
           <Text class="font-semibold text-[17px] text-white" text="Sign in" />
         </Pressable>
       </View>
@@ -352,8 +422,18 @@ onMount(() => {
         address before commenting" is only useful if it can be read while the
         keyboard is still up, which is exactly when it arrives.
       -->
-      <View :if="authed()" class="gap-2 mt-6 p-4" :class="ui.card" testID="comments-composer">
-        <Text :if="problem()" :class="ui.danger" :text="problem()" testID="comment-problem" />
+      <View
+        :if="authed()"
+        class="gap-2 mt-6 p-4"
+        :class="ui.card"
+        testID="comments-composer"
+      >
+        <Text
+          :if="problem()"
+          :class="ui.danger"
+          :text="problem()"
+          testID="comment-problem"
+        />
         <View class="flex-row gap-2 items-end">
           <TextInput
             id="comment-body"
@@ -378,7 +458,12 @@ onMount(() => {
             <Text class="font-semibold text-[17px] text-white" :text="posting() ? '…' : 'Post'" />
           </Pressable>
         </View>
-        <Text :if="counter()" class="text-right" :class="ui.caption" :text="counter()" />
+        <Text
+          :if="counter()"
+          class="text-right"
+          :class="ui.caption"
+          :text="counter()"
+        />
       </View>
 
       <View class="h-10" />

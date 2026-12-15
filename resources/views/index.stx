@@ -1,7 +1,7 @@
-@extends('layouts/soon')
+@extends('layouts/default')
 
-@section('title', 'Coming Soon - Bench Review')
+@section('title', 'Bench Review — Judge Reviews & Courtroom Insights')
 
 @section('content')
-  @include('Bench/BenchComingSoon')
+  @include('Bench/HomeFeed')
 @endsection

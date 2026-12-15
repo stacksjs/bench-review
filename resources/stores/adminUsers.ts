@@ -33,6 +33,10 @@ defineStore('adminUsers', () => {
       if (q) params.set('q', q)
       const res = await useStore('auth').authFetch(`/api/admin/users?${params.toString()}`)
       if (!res.ok) {
+        if (res.status === 401 || res.status === 403) {
+          users.set([])
+          total.set(0)
+        }
         actionError.set(`Failed to load users (${res.status})`)
         return
       }
@@ -129,6 +133,19 @@ defineStore('adminUsers', () => {
     }
   }
 
+  function reset(): void {
+    if (searchTimer) {
+      clearTimeout(searchTimer)
+      searchTimer = null
+    }
+    users.set([])
+    total.set(0)
+    loading.set(false)
+    query.set('')
+    page.set(1)
+    actionError.set('')
+  }
+
   return {
     users,
     total,
@@ -144,5 +161,6 @@ defineStore('adminUsers', () => {
     updateUser,
     toggleRole,
     deleteUser,
+    reset,
   }
 })

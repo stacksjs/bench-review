@@ -35,11 +35,16 @@ export default new Action({
     const reviewId = Number(request.params?.id)
 
     const existing = await db.selectFrom('judge_reviews')
-      .select(['id', 'user_id'])
+      .select(['id', 'user_id', 'status'])
       .where('id', '=', reviewId)
-      .executeTakeFirst() as { id: number, user_id: number | null } | undefined
+      .executeTakeFirst() as { id: number, user_id: number | null, status: string | null } | undefined
 
     if (!existing || existing.user_id == null || Number(existing.user_id) !== Number(userId))
+      return response.json({ error: 'Review not found' }, 404)
+
+    // Preserve admin-removed (legal/threat takedown) rows — authors cannot
+    // hard-delete evidence that moderation soft-removed for cause.
+    if (existing.status === 'removed')
       return response.json({ error: 'Review not found' }, 404)
 
     // Shared cascade (bench-review#52). This list used to be inline here and

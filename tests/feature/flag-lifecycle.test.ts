@@ -85,7 +85,7 @@ async function setStatus(reviewId: number, status: string): Promise<number> {
 // SMTP on 127.0.0.1:2525 and logs two stack traces per test — the failure
 // handling working correctly, but loud enough to bury a genuine one. The
 // mail is not what these tests are about.
-;(email as any).mail.send = async () => ({ message: 'stubbed' })
+;(email as any).mail.send = async () => ({ success: true, message: 'stubbed', provider: 'stub' })
 
 describe('flag lifecycle', () => {
   beforeEach(() => { (Auth as any).user = async () => ({ id: ADMIN_ID }) })

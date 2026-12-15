@@ -59,10 +59,10 @@ export default new Action({
     const [actors, reviews] = await Promise.all([
       actorIds.length === 0
         ? ([] as Array<{ id: number, name: string }>)
-        : db.selectFrom('users').select(['id', 'name']).where('id', 'in', actorIds as any).execute() as Array<{ id: number, name: string }>,
+        : db.selectFrom('users').select(['id', 'name']).where('id', 'in', actorIds as any).execute() as unknown as Promise<Array<{ id: number, name: string }>>,
       reviewIds.length === 0
         ? ([] as Array<{ id: number, title: string }>)
-        : db.selectFrom('judge_reviews').select(['id', 'title']).where('id', 'in', reviewIds as any).execute() as Array<{ id: number, title: string }>,
+        : db.selectFrom('judge_reviews').select(['id', 'title']).where('id', 'in', reviewIds as any).execute() as unknown as Promise<Array<{ id: number, title: string }>>,
     ])
 
     const actorById = new Map<number, { id: number, name: string }>()

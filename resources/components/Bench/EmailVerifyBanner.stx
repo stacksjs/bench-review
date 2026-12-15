@@ -1,0 +1,64 @@
+<script client>
+  const authStore = useStore('auth')
+  const resending = state<boolean>(false)
+  const note = state<string>('')
+  const noteIsError = state<boolean>(false)
+
+  const needsVerification = derived<boolean>(() => {
+    const u = authStore.user()
+    return Boolean(u && u.email_verified === false)
+  })
+
+  async function resendVerification(): Promise<void> {
+    if (resending()) return
+    resending.set(true)
+    note.set('')
+    noteIsError.set(false)
+    try {
+      const res = await authStore.authFetch('/api/auth/resend-verification', { method: 'POST' })
+      const data = await res.json().catch(() => ({})) as { success?: boolean, message?: string }
+      if (res.ok && data.success) {
+        note.set('Verification link sent — check your inbox.')
+      }
+      else {
+        noteIsError.set(true)
+        note.set(data.message || 'Could not resend verification email right now.')
+      }
+    }
+    catch {
+      noteIsError.set(true)
+      note.set('Could not reach the server. Please try again.')
+    }
+    finally {
+      resending.set(false)
+    }
+  }
+</script>
+
+<div
+  role="status"
+  aria-live="polite"
+  :show="needsVerification"
+  style="display:none"
+  class="mb-6 px-4 py-3.5 text-amber-900 text-sm bg-amber-50 border border-amber-200 rounded-xl"
+>
+  <div class="flex flex-wrap gap-3 items-center justify-between">
+    <p class="leading-5">
+      <span class="font-semibold">Verify your email address</span>
+      to publish reviews and leave comments.
+      <StxLink to="/verify-email" class="ml-1 font-medium text-amber-950 underline underline-offset-2 hover:text-amber-800">Details</StxLink>
+    </p>
+    <button
+      type="button"
+      @click="resendVerification()"
+      x-disabled="resending"
+      class="inline-flex items-center px-3 py-1.5 font-semibold text-amber-900 text-xs bg-white hover:bg-amber-100/70 border border-amber-300 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-600 focus-visible:outline-offset-2 disabled:opacity-50 transition-colors"
+    >{{ resending() ? 'Sending…' : 'Resend link' }}</button>
+  </div>
+  <p
+    :show="note"
+    style="display:none"
+    class="mt-2 text-xs"
+    x-class="noteIsError() ? 'text-red-700' : 'text-emerald-800'"
+  >{{ note() }}</p>
+</div>

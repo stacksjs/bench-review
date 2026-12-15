@@ -25,7 +25,9 @@ export default new Job({
       variables: { name: name || 'there', email },
     })
 
-    await mail.send({
+    // `sendOrFail`, so a failed delivery throws and the queue retries the
+    // job. `send()` resolves `{ success: false }` instead.
+    await mail.sendOrFail({
       to: email,
       subject: 'Welcome to Stacks!',
       html,

@@ -17,6 +17,11 @@
 <script server>
   definePageMeta({ middleware: ['auth'] })
 </script>
+<script client>
+  // Production serves this page from the static build, which cannot check
+  // the session: see requireSignIn in resources/stores/auth.ts.
+  useStore('auth').requireSignIn()
+</script>
 <div class="py-10 min-h-screen bg-off-white">
   <div class="mx-auto px-4 sm:px-6 lg:px-8 max-w-3xl">
     @include('Bench/ReviewForm')

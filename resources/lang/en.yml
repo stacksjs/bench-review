@@ -1,15 +1,48 @@
-default:
-  button:
-    about: About
-    back: Back
-    go: GO
-    home: Home
-    toggle_dark: Toggle dark mode
-    toggle_langs: Change languages
-  intro:
-    desc: Rapid Application Development
-    dynamic_route: Demo of dynamic route
-    hi: 'Hi, {name}!'
-    aka: Also known as
-    whats_your_name: What’s your name?
-    not_found: Not found
+lang:
+  label: Language
+  en: English
+  es: Español
+nav:
+  skip_to_content: Skip to content
+  find_judges: Find Judges
+  courthouses: Courthouses
+  write_review: Write a Review
+  reviews: Reviews
+  submit_judge: Submit a Judge
+  search_placeholder: Search judges or courts...
+  log_in: Log in
+  sign_up: Sign up
+  notifications: Notifications
+  profile: Profile
+  my_reviews: My reviews
+  settings: Settings
+  help_faq: Help & FAQ
+  sign_out: Sign out
+practice:
+  all_reviews: All reviews
+  criminal: Criminal
+  civil: Civil
+  family: Family
+  probate: Probate
+  appellate: Appellate
+  bankruptcy: Bankruptcy
+  other: Other
+home:
+  hero_title: Discover judges & courtroom reviews
+  hero_subtitle: First-hand reviews of courtroom temperament, fairness, and rulings from attorneys, clerks, and court staff.
+  recent_activity: Recent Activity
+judges:
+  title: Judicial Directory
+  subtitle: Find and review judges across the United States
+courts:
+  title: Court Directory
+  subtitle: Find courthouses across the United States
+reviews:
+  title: Latest Reviews
+  subtitle: Browse verified community reviews by practice area or recency.
+  explore_categories: Explore Categories
+auth:
+  login_title: Welcome back
+  register_title: Create your account
+  sign_in: Sign in
+  sign_up: Sign up

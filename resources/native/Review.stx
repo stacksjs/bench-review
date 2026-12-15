@@ -399,7 +399,14 @@ onMount(() => {
             accessibilityLabel="Search judges"
             testID="review-search"
           />
-          <Pressable :if="term().length > 0" id="review-search-clear" @press="clearSearch()" accessibilityRole="button" accessibilityLabel="Clear search" testID="review-search-clear">
+          <Pressable
+            :if="term().length > 0"
+            id="review-search-clear"
+            @press="clearSearch()"
+            accessibilityRole="button"
+            accessibilityLabel="Clear search"
+            testID="review-search-clear"
+          >
             <Icon name="x-circle" class="h-4 w-4 text-[#8e8e93]" />
           </Pressable>
         </View>
@@ -415,7 +422,13 @@ onMount(() => {
               :accessibilityLabel="'Review ' + row.name"
               :testID="'review-judge-' + row.key"
             >
-              <Image :if="row.photo" :source="row.photo" class="h-11 w-11 rounded-full" resizeMode="cover" :accessibilityLabel="row.name" />
+              <Image
+                :if="row.photo"
+                :source="row.photo"
+                class="h-11 w-11 rounded-full"
+                resizeMode="cover"
+                :accessibilityLabel="row.name"
+              />
               <View :if="!row.photo" :class="ui.avatar">
                 <Text :class="ui.avatarText" :text="row.mark" />
               </View>
@@ -434,16 +447,45 @@ onMount(() => {
 
         {{-- Prev / 1 2 … N / Next, the same pager as the directories. --}}
         <View :if="pages().length" class="flex-row items-center justify-center mb-10 mt-4">
-          <Pressable id="review-prev" @press="prevPage()" class="justify-center px-3 min-h-[44px]" accessibilityRole="button" accessibilityLabel="Previous page" testID="review-prev">
+          <Pressable
+            id="review-prev"
+            @press="prevPage()"
+            class="justify-center px-3 min-h-[44px]"
+            accessibilityRole="button"
+            accessibilityLabel="Previous page"
+            testID="review-prev"
+          >
             <Text :class="currentPage() > 1 ? ui.tint : ui.caption" text="Prev" />
           </Pressable>
           <View :for="item in pages()" :key="item.label + '-' + item.n">
-            <Text :if="item.gap" class="px-2" :class="ui.caption" text="…" />
-            <Pressable :if="!item.gap" :id="'review-page-' + item.label" @press="goToPage(item.n)" class="items-center justify-center px-3 min-h-[44px] rounded-[8px]" :class="item.active ? 'bg-[#2563eb]' : ''" accessibilityRole="button" :accessibilityState="{ selected: item.active }" :accessibilityLabel="item.active ? 'Page ' + item.label + ', current page' : 'Page ' + item.label" :testID="'review-page-' + item.label">
+            <Text
+              :if="item.gap"
+              class="px-2"
+              :class="ui.caption"
+              text="…"
+            />
+            <Pressable
+              :if="!item.gap"
+              :id="'review-page-' + item.label"
+              @press="goToPage(item.n)"
+              class="items-center justify-center px-3 min-h-[44px] rounded-[8px]"
+              :class="item.active ? 'bg-[#2563eb]' : ''"
+              accessibilityRole="button"
+              :accessibilityState="{ selected: item.active }"
+              :accessibilityLabel="item.active ? 'Page ' + item.label + ', current page' : 'Page ' + item.label"
+              :testID="'review-page-' + item.label"
+            >
               <Text :class="item.active ? 'text-white text-[15px]' : ui.tint" :text="item.label" />
             </Pressable>
           </View>
-          <Pressable id="review-next" @press="nextPage()" class="justify-center px-3 min-h-[44px]" accessibilityRole="button" accessibilityLabel="Next page" testID="review-next">
+          <Pressable
+            id="review-next"
+            @press="nextPage()"
+            class="justify-center px-3 min-h-[44px]"
+            accessibilityRole="button"
+            accessibilityLabel="Next page"
+            testID="review-next"
+          >
             <Text :class="currentPage() < lastPage() ? ui.tint : ui.caption" text="Next" />
           </Pressable>
         </View>
@@ -453,7 +495,13 @@ onMount(() => {
       <View :if="composing()" testID="review-form">
         <View class="mt-4" :class="ui.group">
           <View class="flex-row gap-3 items-center px-4 py-2.5">
-            <Image :if="judgePhoto()" :source="judgePhoto()" class="h-11 w-11 rounded-full" resizeMode="cover" :accessibilityLabel="judgeName()" />
+            <Image
+              :if="judgePhoto()"
+              :source="judgePhoto()"
+              class="h-11 w-11 rounded-full"
+              resizeMode="cover"
+              :accessibilityLabel="judgeName()"
+            />
             <View :if="!judgePhoto()" :class="ui.avatar">
               <Text :class="ui.avatarText" :text="judgeMark()" />
             </View>
@@ -461,7 +509,14 @@ onMount(() => {
               <Text :class="ui.titleStrong" :text="judgeName()" />
               <Text :if="judgeWhere()" :class="ui.subtitle" :text="judgeWhere()" />
             </View>
-            <Pressable id="review-change-judge" @press="changeJudge()" class="justify-center min-h-[44px]" accessibilityRole="button" accessibilityLabel="Choose a different judge" testID="review-change-judge">
+            <Pressable
+              id="review-change-judge"
+              @press="changeJudge()"
+              class="justify-center min-h-[44px]"
+              accessibilityRole="button"
+              accessibilityLabel="Choose a different judge"
+              testID="review-change-judge"
+            >
               <Text :class="ui.tint" text="Change" />
             </Pressable>
           </View>
@@ -471,19 +526,54 @@ onMount(() => {
              target with its own label, which a loop cannot give them. --}}
         <Text :class="ui.header" text="YOUR RATING" />
         <View class="flex-row items-center mx-4 px-4 py-1.5 bg-white dark:bg-[#1c1c1e] rounded-[10px]">
-          <Pressable id="review-star-1" @press="setRating(1)" class="items-center justify-center pr-2 min-h-[44px] min-w-[40px]" accessibilityRole="button" accessibilityLabel="1 star" testID="review-star-1">
+          <Pressable
+            id="review-star-1"
+            @press="setRating(1)"
+            class="items-center justify-center pr-2 min-h-[44px] min-w-[40px]"
+            accessibilityRole="button"
+            accessibilityLabel="1 star"
+            testID="review-star-1"
+          >
             <Text class="text-[28px]" :class="rating() >= 1 ? 'text-[#f59e0b]' : 'text-[#d1d1d6]'" text="★" />
           </Pressable>
-          <Pressable id="review-star-2" @press="setRating(2)" class="items-center justify-center px-2 min-h-[44px] min-w-[40px]" accessibilityRole="button" accessibilityLabel="2 stars" testID="review-star-2">
+          <Pressable
+            id="review-star-2"
+            @press="setRating(2)"
+            class="items-center justify-center px-2 min-h-[44px] min-w-[40px]"
+            accessibilityRole="button"
+            accessibilityLabel="2 stars"
+            testID="review-star-2"
+          >
             <Text class="text-[28px]" :class="rating() >= 2 ? 'text-[#f59e0b]' : 'text-[#d1d1d6]'" text="★" />
           </Pressable>
-          <Pressable id="review-star-3" @press="setRating(3)" class="items-center justify-center px-2 min-h-[44px] min-w-[40px]" accessibilityRole="button" accessibilityLabel="3 stars" testID="review-star-3">
+          <Pressable
+            id="review-star-3"
+            @press="setRating(3)"
+            class="items-center justify-center px-2 min-h-[44px] min-w-[40px]"
+            accessibilityRole="button"
+            accessibilityLabel="3 stars"
+            testID="review-star-3"
+          >
             <Text class="text-[28px]" :class="rating() >= 3 ? 'text-[#f59e0b]' : 'text-[#d1d1d6]'" text="★" />
           </Pressable>
-          <Pressable id="review-star-4" @press="setRating(4)" class="items-center justify-center px-2 min-h-[44px] min-w-[40px]" accessibilityRole="button" accessibilityLabel="4 stars" testID="review-star-4">
+          <Pressable
+            id="review-star-4"
+            @press="setRating(4)"
+            class="items-center justify-center px-2 min-h-[44px] min-w-[40px]"
+            accessibilityRole="button"
+            accessibilityLabel="4 stars"
+            testID="review-star-4"
+          >
             <Text class="text-[28px]" :class="rating() >= 4 ? 'text-[#f59e0b]' : 'text-[#d1d1d6]'" text="★" />
           </Pressable>
-          <Pressable id="review-star-5" @press="setRating(5)" class="items-center justify-center px-2 min-h-[44px] min-w-[40px]" accessibilityRole="button" accessibilityLabel="5 stars" testID="review-star-5">
+          <Pressable
+            id="review-star-5"
+            @press="setRating(5)"
+            class="items-center justify-center px-2 min-h-[44px] min-w-[40px]"
+            accessibilityRole="button"
+            accessibilityLabel="5 stars"
+            testID="review-star-5"
+          >
             <Text class="text-[28px]" :class="rating() >= 5 ? 'text-[#f59e0b]' : 'text-[#d1d1d6]'" text="★" />
           </Pressable>
           <Text class="flex-1 ml-2" :class="ui.subtitle" :text="ratingLine()" />
@@ -551,7 +641,13 @@ onMount(() => {
           </Pressable>
         </View>
 
-        <View :if="failure()" class="mt-4" :class="ui.card" accessibilityRole="alert" testID="review-error">
+        <View
+          :if="failure()"
+          class="mt-4"
+          :class="ui.card"
+          accessibilityRole="alert"
+          testID="review-error"
+        >
           <Text :class="ui.danger" :text="failure()" />
         </View>
 
@@ -568,7 +664,12 @@ onMount(() => {
         </Pressable>
 
         {{-- Why the button is inert, so nobody taps a dead control guessing. --}}
-        <Text :if="problem()" class="mt-2 mx-8 text-center" :class="ui.caption" :text="problem()" />
+        <Text
+          :if="problem()"
+          class="mt-2 mx-8 text-center"
+          :class="ui.caption"
+          :text="problem()"
+        />
         <Text class="mb-12 mt-6 mx-8 text-center" :class="ui.caption" text="Reviews are read by a moderator before they appear on the site." />
       </View>
     </ScrollView>

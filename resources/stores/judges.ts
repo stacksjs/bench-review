@@ -1,10 +1,21 @@
 import type { CourtHouse, Judge } from '~/resources/types'
-import { defineStore, derived, state, useStore } from '@stacksjs/stx'
+import { batch, defineStore, derived, state, useStore } from '@stacksjs/stx'
 
 defineStore('judges', () => {
   const judges = state<Judge[]>([])
+  const judgesById = state<Record<number, Judge>>({})
+  const directoryPage = state<Judge[]>([])
+  const directoryTotal = state<number>(0)
+  const directoryPageNum = state<number>(1)
+  const directoryLastPage = state<number>(1)
+  const directoryCounts = state<Record<string, number>>({ all: 0, criminal: 0, civil: 0, family: 0, probate: 0, appellate: 0, bankruptcy: 0, other: 0 })
+  const directoryStates = state<string[]>([])
   const courtHouses = state<CourtHouse[]>([])
+  const categoryCounts = state<Record<string, number>>({})
   const loading = state<boolean>(false)
+  let inFlightJudges: Promise<void> | null = null
+  let inFlightCategoryCounts: Promise<void> | null = null
+  const inFlightJudgeById: Record<number, Promise<Judge | null>> = {}
 
   // Whether the last directory fetch failed. Without it a down API is
   // indistinguishable from an empty directory: both leave the list empty and
@@ -77,25 +88,143 @@ defineStore('judges', () => {
   })
 
   async function fetchJudges(): Promise<void> {
+    if (inFlightJudges)
+      return inFlightJudges
+    inFlightJudges = (async () => {
+      loading.set(true)
+      loadError.set('')
+      try {
+        const res = await useStore('auth').authFetch('/api/judges')
+        if (res.ok) {
+          const data = await res.json() as Judge[]
+          judges.set(data)
+        }
+        else {
+          loadError.set('Could not load the judge directory.')
+        }
+      }
+      catch (error) {
+        console.error('Failed to fetch judges:', error)
+        loadError.set('Could not reach the server.')
+      }
+      finally {
+        loading.set(false)
+        inFlightJudges = null
+      }
+    })()
+    return inFlightJudges
+  }
+
+  async function fetchJudgesPage(params: {
+    page?: number
+    perPage?: number
+    practiceArea?: string
+    state?: string
+    rating?: string
+    hasReviews?: string
+    q?: string
+  } = {}): Promise<void> {
     loading.set(true)
     loadError.set('')
     try {
-      const res = await useStore('auth').authFetch('/api/judges')
+      const qs = new URLSearchParams()
+      qs.set('page', String(params.page ?? 1))
+      qs.set('per_page', String(params.perPage ?? 12))
+      if (params.practiceArea && params.practiceArea !== 'all') qs.set('practice_area', params.practiceArea)
+      if (params.state && params.state !== 'all') qs.set('state', params.state)
+      if (params.rating && params.rating !== 'all') qs.set('rating', params.rating)
+      if (params.hasReviews && params.hasReviews !== 'all') qs.set('has_reviews', params.hasReviews)
+      if (params.q && params.q.trim()) qs.set('q', params.q.trim())
+
+      const res = await useStore('auth').authFetch(`/api/judges?${qs.toString()}`)
       if (res.ok) {
-        const data = await res.json() as Judge[]
-        judges.set(data)
+        const payload = await res.json() as {
+          data?: Judge[]
+          total?: number
+          page?: number
+          last_page?: number
+          counts?: Record<string, number>
+          states?: string[]
+        }
+        batch(() => {
+          directoryPage.set(Array.isArray(payload.data) ? payload.data : [])
+          directoryTotal.set(Number(payload.total ?? 0))
+          directoryPageNum.set(Number(payload.page ?? 1))
+          directoryLastPage.set(Math.max(1, Number(payload.last_page ?? 1)))
+          if (payload.counts) directoryCounts.set(payload.counts)
+          if (Array.isArray(payload.states)) directoryStates.set(payload.states)
+          loading.set(false)
+        })
       }
       else {
         loadError.set('Could not load the judge directory.')
       }
     }
     catch (error) {
-      console.error('Failed to fetch judges:', error)
+      console.error('Failed to fetch judges page:', error)
       loadError.set('Could not reach the server.')
     }
     finally {
       loading.set(false)
     }
+  }
+
+  async function fetchJudgeById(id: number): Promise<Judge | null> {
+    if (!Number.isInteger(id) || id <= 0)
+      return null
+    const cached = judgesById()[id]
+    if (cached)
+      return cached
+    const fromList = judges().find(j => Number(j.id) === id)
+    if (fromList) {
+      judgesById.set({ ...judgesById(), [id]: fromList })
+      return fromList
+    }
+    if (inFlightJudgeById[id])
+      return inFlightJudgeById[id]
+    inFlightJudgeById[id] = (async () => {
+      try {
+        const res = await useStore('auth').authFetch(`/api/judges/${id}`)
+        if (!res.ok)
+          return null
+        const data = await res.json() as Judge
+        if (data && Number(data.id) === id) {
+          judgesById.set({ ...judgesById(), [id]: data })
+          return data
+        }
+        return null
+      }
+      catch (error) {
+        console.error(`[judges] fetchJudgeById(${id}) failed:`, error)
+        return null
+      }
+      finally {
+        delete inFlightJudgeById[id]
+      }
+    })()
+    return inFlightJudgeById[id]
+  }
+
+  async function fetchCategoryCounts(): Promise<void> {
+    if (inFlightCategoryCounts)
+      return inFlightCategoryCounts
+    inFlightCategoryCounts = (async () => {
+      try {
+        const res = await useStore('auth').authFetch('/api/judges/categories')
+        if (res.ok) {
+          const data = await res.json() as { counts?: Record<string, number> }
+          if (data && data.counts && typeof data.counts === 'object')
+            categoryCounts.set(data.counts)
+        }
+      }
+      catch (error) {
+        console.error('Failed to fetch judge category counts:', error)
+      }
+      finally {
+        inFlightCategoryCounts = null
+      }
+    })()
+    return inFlightCategoryCounts
   }
 
   async function fetchCourtHouses(): Promise<void> {
@@ -144,7 +273,10 @@ defineStore('judges', () => {
 
     const trimmed = query.trim()
     if (trimmed.length === 0) {
-      if (searchAbort) { searchAbort.abort(); searchAbort = null }
+      if (searchAbort) {
+        searchAbort.abort()
+        searchAbort = null
+      }
       searchResults.set([])
       searchLoading.set(false)
       return
@@ -258,8 +390,16 @@ defineStore('judges', () => {
 
   return {
     judges,
+    judgesById,
+    directoryPage,
+    directoryTotal,
+    directoryPageNum,
+    directoryLastPage,
+    directoryCounts,
+    directoryStates,
     loadError,
     courtHouses,
+    categoryCounts,
     loading,
     searchResults,
     searchLoading,
@@ -272,6 +412,9 @@ defineStore('judges', () => {
     filteredCourtHouses,
     totalResults,
     fetchJudges,
+    fetchJudgesPage,
+    fetchJudgeById,
+    fetchCategoryCounts,
     fetchCourtHouses,
     searchJudges,
     fetchJudgeSearch,

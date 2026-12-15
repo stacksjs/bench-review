@@ -1,6 +1,11 @@
+<a
+  href="#main"
+  class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:px-4 focus:py-2 focus:font-semibold focus:text-sm focus:text-white focus:bg-blue-600 focus:rounded-md focus:shadow"
+>Skip to main content</a>
+
 @include('Bench/Admin/AdminShell')
 
-<main class="min-h-screen bg-gray-50">
+<main id="main" class="min-h-screen bg-gray-50">
   <div class="mx-auto px-4 py-8 sm:px-6 lg:px-8 max-w-6xl">
     @slot('content')
   </div>

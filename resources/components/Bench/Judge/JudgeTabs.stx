@@ -61,32 +61,36 @@
 </script>
 
 <div class="mx-auto pt-8 px-4 sm:px-6 lg:px-8 max-w-7xl">
-  <div class="hidden sm:block">
-    <nav class="flex -mb-px space-x-8 border-b border-gray-200" aria-label="Tabs">
+  <div class="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
+    <nav class="flex flex-nowrap -mb-px space-x-6 sm:space-x-8 border-b border-gray-200" aria-label="Tabs">
       <StxLink
         x-to="reviewsHref"
-        class="px-1 py-4 font-medium text-sm whitespace-nowrap border-b-2 transition-colors"
+        x-aria-current="activeTab === 'reviews' ? 'page' : undefined"
+        class="px-1 py-4 font-medium text-sm whitespace-nowrap border-b-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-[-2px] transition-colors"
         x-class="activeTab === 'reviews' ? 'border-gray-900 text-gray-900' : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'"
       >
         Reviews
       </StxLink>
       <StxLink
         x-to="casesHref"
-        class="px-1 py-4 font-medium text-sm whitespace-nowrap border-b-2 transition-colors"
+        x-aria-current="activeTab === 'cases' ? 'page' : undefined"
+        class="px-1 py-4 font-medium text-sm whitespace-nowrap border-b-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-[-2px] transition-colors"
         x-class="activeTab === 'cases' ? 'border-gray-900 text-gray-900' : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'"
       >
         Cases
       </StxLink>
       <StxLink
         x-to="rulingsHref"
-        class="px-1 py-4 font-medium text-sm whitespace-nowrap border-b-2 transition-colors"
+        x-aria-current="activeTab === 'rulings' ? 'page' : undefined"
+        class="px-1 py-4 font-medium text-sm whitespace-nowrap border-b-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-[-2px] transition-colors"
         x-class="activeTab === 'rulings' ? 'border-gray-900 text-gray-900' : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'"
       >
         Recent rulings
       </StxLink>
       <StxLink
         x-to="profileHref"
-        class="px-1 py-4 font-medium text-sm whitespace-nowrap border-b-2 transition-colors"
+        x-aria-current="activeTab === 'profile' ? 'page' : undefined"
+        class="px-1 py-4 font-medium text-sm whitespace-nowrap border-b-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-[-2px] transition-colors"
         x-class="activeTab === 'profile' ? 'border-gray-900 text-gray-900' : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'"
       >
         Profile

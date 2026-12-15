@@ -1,50 +1,130 @@
 <script client>
   import type { Judge } from '~/resources/types'
 
-  const judgesStore = useStore('judges')
-  const stars: number[] = [1, 2, 3, 4, 5]
+  function resolveCourtId(): number {
+    if (typeof window === 'undefined') return 0
+    const fromRoute = Number(useRoute().params.id)
+    if (Number.isFinite(fromRoute) && fromRoute > 0) return fromRoute
+    const m = window.location.pathname.match(/^\/court-houses\/(\d+)/)
+    return m ? Number(m[1]) : 0
+  }
 
+  const judgesStore = useStore('judges')
+  const courtId = state<number>(resolveCourtId())
+  const departmentFilter = state<string>('all')
+
+  let hasFetched = false
+  function fetchOnce(): void {
+    if (hasFetched) return
+    hasFetched = true
+    setTimeout(() => {
+      if (judgesStore.judges().length === 0)
+        void judgesStore.fetchJudges()
+      if (judgesStore.courtHouses().length === 0)
+        void judgesStore.fetchCourtHouses()
+    }, 0)
+  }
+  fetchOnce()
   onMount(() => {
-    if (judgesStore.judges().length === 0)
-      judgesStore.fetchJudges()
+    courtId.set(resolveCourtId())
+    fetchOnce()
   })
 
-  // Cap at 8 for the "Judges at this Court" panel — the full list
-  // lives on the courthouse detail page. Filter to this courthouse
-  // when CourtJudges lands inside a context that knows the court id.
-  const courtJudges = derived<Judge[]>(() => judgesStore.judges().slice(0, 8))
+  function onJudgeImgError(event: Event): void {
+    const img = event.target as HTMLImageElement | null
+    if (!img) return
+    if (img.getAttribute('src') === '/images/avatars/default-user.svg') return
+    img.src = '/images/avatars/default-user.svg'
+  }
+
+  function currentCourt(): any {
+    const id = courtId()
+    if (!id) return null
+    return judgesStore.courtHouses().find((c: any) => Number(c.id) === id) || null
+  }
+  function courtName(): string {
+    return currentCourt()?.name || 'this courthouse'
+  }
+  const judgesAtCourt = derived<Judge[]>(() => {
+    const id = courtId()
+    const court = currentCourt()
+    const all = judgesStore.judges()
+    if (!id && !court) return []
+    return all.filter((j: any) => {
+      const cid = Number(j.court_house_id ?? j.court_id ?? j.court?.id ?? 0)
+      if (id && cid && cid === id) return true
+      if (court?.name && j.court?.name && j.court.name === court.name) return true
+      return false
+    })
+  })
+  function departments(): string[] {
+    const set = new Set<string>()
+    for (const j of judgesAtCourt()) {
+      const dept = (j.department || '').trim()
+      if (dept) set.add(dept)
+    }
+    return Array.from(set).sort()
+  }
+  function courtJudges(): Judge[] {
+    const dept = departmentFilter()
+    const rows = judgesAtCourt()
+    if (dept === 'all') return rows
+    return rows.filter(j => (j.department || '').trim().toLowerCase() === dept.toLowerCase())
+  }
 </script>
 
-<div class="lg:col-span-2 lg:row-end-2 lg:row-span-2 -mx-4 px-4 py-8 sm:mx-0 sm:pb-14 sm:px-8 xl:pb-20 xl:pt-16 xl:px-16 bg-white ring-1 ring-gray-900/5 sm:rounded-lg shadow-sm">
-  <div class="flex items-center justify-between">
+<div class="lg:col-span-2 lg:row-end-2 lg:row-span-2 min-h-[540px] -mx-4 px-4 py-8 sm:mx-0 sm:pb-14 sm:px-8 xl:pb-20 xl:pt-16 xl:px-16 bg-white ring-1 ring-gray-900/5 sm:rounded-lg shadow-sm">
+  <div class="flex flex-wrap gap-4 items-center justify-between">
     <div>
       <h2 class="font-semibold text-2xl text-gray-900">Judges at this Court</h2>
-      <p class="mt-1 text-gray-500 text-sm">{{ `Active judges currently sitting at ${court.name}` }}</p>
+      <p class="mt-1 text-gray-600 text-sm" x-text="`Active judges currently sitting at ${courtName()}`">Active judges currently sitting at this courthouse</p>
     </div>
-    <div class="hidden sm:block">
-      <select aria-label="Filter judges by department" class="pl-3 pr-10 py-2 text-gray-900 sm:text-sm bg-white ring-1 ring-gray-300 ring-inset rounded-md focus:ring-2 focus:ring-blue-600 focus:ring-inset">
-        <option>All Departments</option>
-        <option>Criminal</option>
-        <option>Civil</option>
-        <option>Family</option>
-        <option>Probate</option>
+    <div :show="departments().length > 0" style="display:none">
+      <select
+        x-model="departmentFilter"
+        aria-label="Filter judges by department"
+        class="pl-3 pr-10 py-2 text-gray-900 sm:text-sm bg-white ring-1 ring-gray-300 ring-inset rounded-md focus:ring-2 focus:ring-blue-600 focus:ring-inset"
+      >
+        <option value="all">All Departments</option>
+        <option :for="dept in departments()" :value="dept" x-text="dept"></option>
       </select>
     </div>
   </div>
 
   <ul role="list" class="mt-8 divide-gray-100 divide-y">
-    <li :for="judge in courtJudges" class="flex items-center justify-between py-5">
+    <li :for="judge in courtJudges()" class="flex items-center justify-between py-5">
         <StxLink x-to="`/judges/${judge.id}/profile`" class="flex flex-1 gap-x-4 items-center min-w-0">
-          <img alt="Judge" src="/images/avatars/default-user.svg" class="object-cover flex-none h-12 w-12 rounded-full grayscale filter" x-src="judge.photo || '/images/avatars/default-user.svg'" x-alt="judge.name || 'Judge'">
+          <img
+            alt="Judge"
+            src="/images/avatars/default-user.svg"
+            width="48"
+            height="48"
+            loading="lazy"
+            decoding="async"
+            @error="onJudgeImgError($event)"
+            class="object-cover flex-none h-12 w-12 rounded-full grayscale filter"
+            x-src="judge.photo || '/images/avatars/default-user.svg'"
+            x-alt="judge.name || 'Judge'"
+          >
           <div class="flex-auto min-w-0">
             <p class="font-semibold text-gray-900 text-sm hover:underline">{{ judge.name }}</p>
-            <p class="mt-0.5 text-gray-500 text-xs truncate">{{ judge.department }}</p>
+            <p class="mt-0.5 text-gray-600 text-xs truncate">{{ judge.department }}</p>
           </div>
         </StxLink>
         <div class="flex gap-x-4 items-center sm:gap-x-6">
-          <div class="hidden sm:flex sm:items-center">
-            <Icon :for="star in stars" name="heroicons:star-solid" size="16" x-class="star <= judge.rating ? 'text-amber-400' : 'text-gray-300'" />
-            <span class="ml-2 text-gray-500 text-xs">{{ judge.reviewCount }}</span>
+          <div class="hidden sm:flex gap-1.5 items-center">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="currentColor"
+              class="text-amber-500"
+            >
+              <path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z" />
+            </svg>
+            <span class="font-medium tabular-nums text-gray-700 text-xs">{{ judge.rating ? Number(judge.rating).toFixed(1) : '—' }}</span>
+            <span class="tabular-nums text-gray-600 text-xs">{{ `(${judge.reviewCount || 0})` }}</span>
           </div>
           <StxLink x-to="`/judges/${judge.id}/profile`" class="font-semibold text-gray-700 text-sm hover:text-gray-900">
             View<span aria-hidden="true"> →</span>

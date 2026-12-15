@@ -84,20 +84,37 @@
         <div class="grid gap-6 grid-cols-1 sm:grid-cols-6 mt-6">
           <div class="sm:col-span-6">
             <label for="judgeName" class="block font-medium text-gray-700 text-sm">Full name</label>
-            <input id="judgeName" x-model="form.judgeName" type="text" required placeholder="Hon. Sarah Johnson"
-              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2">
+            <input
+              id="judgeName"
+              x-model="form.judgeName"
+              type="text"
+              required
+              placeholder="Hon. Sarah Johnson"
+              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2"
+            >
           </div>
 
           <div class="sm:col-span-3">
             <label for="court" class="block font-medium text-gray-700 text-sm">Court</label>
-            <input id="court" x-model="form.court" type="text" required placeholder="Superior Court"
-              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2">
+            <input
+              id="court"
+              x-model="form.court"
+              type="text"
+              required
+              placeholder="Superior Court"
+              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2"
+            >
           </div>
 
           <div class="sm:col-span-3">
             <label for="department" class="block font-medium text-gray-700 text-sm">Department / Division</label>
-            <input id="department" x-model="form.department" type="text" placeholder="Department 15"
-              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2">
+            <input
+              id="department"
+              x-model="form.department"
+              type="text"
+              placeholder="Department 15"
+              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2"
+            >
           </div>
 
           <div class="sm:col-span-4">
@@ -108,32 +125,58 @@
 
           <div class="sm:col-span-2">
             <label for="state" class="block font-medium text-gray-700 text-sm">State</label>
-            <input id="state" x-model="form.state" type="text" placeholder="CA"
-              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2">
+            <input
+              id="state"
+              x-model="form.state"
+              type="text"
+              placeholder="CA"
+              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2"
+            >
           </div>
 
           <div class="sm:col-span-3">
             <label for="appointed" class="block font-medium text-gray-700 text-sm">Year appointed</label>
-            <input id="appointed" x-model="form.appointed" type="number" min="1900" max="2100"
-              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2">
+            <input
+              id="appointed"
+              x-model="form.appointed"
+              type="number"
+              min="1900"
+              max="2100"
+              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2"
+            >
           </div>
 
           <div class="sm:col-span-3">
             <label for="caseTypes" class="block font-medium text-gray-700 text-sm">Case types</label>
-            <input id="caseTypes" x-model="form.caseTypes" type="text" placeholder="Criminal, Civil"
-              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2">
+            <input
+              id="caseTypes"
+              x-model="form.caseTypes"
+              type="text"
+              placeholder="Criminal, Civil"
+              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2"
+            >
           </div>
 
           <div class="sm:col-span-6">
             <label for="bio" class="block font-medium text-gray-700 text-sm">Background (optional)</label>
-            <textarea id="bio" x-model="form.bio" rows="4" placeholder="Education, prior practice, notable cases..."
-              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2"></textarea>
+            <textarea
+              id="bio"
+              x-model="form.bio"
+              rows="4"
+              placeholder="Education, prior practice, notable cases..."
+              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2"
+            ></textarea>
           </div>
 
           <div class="sm:col-span-6">
             <label for="sourceUrl" class="block font-medium text-gray-700 text-sm">Source URL</label>
-            <input id="sourceUrl" x-model="form.sourceUrl" type="url" placeholder="https://courts.ca.gov/..."
-              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2">
+            <input
+              id="sourceUrl"
+              x-model="form.sourceUrl"
+              type="url"
+              placeholder="https://courts.ca.gov/..."
+              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2"
+            >
             <p class="mt-1 text-gray-500 text-xs">A link to a court bio, bar profile, or judicial directory entry helps us verify quickly.</p>
           </div>
         </div>
@@ -160,8 +203,13 @@
 
           <div class="sm:col-span-3">
             <label for="submitterEmail" class="block font-medium text-gray-700 text-sm">Your email</label>
-            <input id="submitterEmail" x-model="form.submitterEmail" type="email" required
-              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2">
+            <input
+              id="submitterEmail"
+              x-model="form.submitterEmail"
+              type="email"
+              required
+              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2"
+            >
           </div>
         </div>
       </div>

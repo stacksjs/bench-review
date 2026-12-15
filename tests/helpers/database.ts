@@ -10,9 +10,10 @@ import { join } from 'node:path'
  * and a suite that writes to it would destroy real local state and make its
  * own results depend on whatever happened to be in there.
  *
- * `DB_DATABASE` IS honoured under `bun test` (the preload configures the db
- * layer before any test file imports it), so pointing it at this file is
- * enough to redirect everything — the ORM, the actions, the helpers.
+ * tests/setup.ts points the framework's database layer at this file before
+ * any test runs, and stops the run if SQLite reports a different file open,
+ * so the ORM, the actions and the helpers all use it. Setting `DB_DATABASE`
+ * alone no longer does that on stacks 0.75.800; see the note there.
  *
  * The schema comes from `database/migrations/*.sql` rather than a hand-rolled
  * fixture, so a test cannot pass against a table shape production does not

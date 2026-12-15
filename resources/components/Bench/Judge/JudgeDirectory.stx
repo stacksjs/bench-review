@@ -2,15 +2,18 @@
   import type { Judge, PracticeArea } from '~/resources/types'
 
   const judgesStore = useStore('judges')
+  const i18nStore = useStore('i18n')
+  function t(key: string, params?: Record<string, string | number>): string {
+    return i18nStore.t(key, params)
+  }
   const searchQuery = state<string>('')
-  const stars: number[] = [1, 2, 3, 4, 5]
 
   // Client-side numbered pagination. The directory reads the SHARED
   // `judges()` signal (also feeding the /reviews feed join, the category
   // sidebar, and search), so we page in-memory rather than slice that
   // signal server-side. `currentPage` resets to 1 whenever a facet
   // changes (every setter + the search box call resetWindow).
-  const PAGE_SIZE = 12
+  const PAGE_SIZE = 9
   const currentPage = state<number>(1)
   function resetWindow(): void {
     currentPage.set(1)
@@ -28,10 +31,29 @@
   }
   const practiceFilter = state<PracticeFilter>(readInitialFilter())
 
+  let searchDebounce: ReturnType<typeof setTimeout> | null = null
+  function loadDirectoryPage(page = currentPage()): void {
+    void judgesStore.fetchJudgesPage({
+      page,
+      perPage: PAGE_SIZE,
+      practiceArea: practiceFilter(),
+      state: stateFilter(),
+      rating: ratingFilter(),
+      hasReviews: hasReviewsFilter(),
+      q: searchQuery(),
+    })
+  }
+  function onSearchInput(): void {
+    resetWindow()
+    if (searchDebounce) clearTimeout(searchDebounce)
+    searchDebounce = setTimeout(() => loadDirectoryPage(1), 200)
+  }
+
   function setPracticeFilter(next: PracticeFilter): void {
     practiceFilter.set(next)
     resetWindow()
     syncFilterUrl()
+    loadDirectoryPage(1)
   }
 
   // Additional filter axes (bench-review#30). State, rating
@@ -63,9 +85,14 @@
     return raw === 'with' || raw === 'without' ? raw : 'all'
   })() as HasReviewsFilter)
 
-  function setStateFilter(next: string): void { stateFilter.set(next); resetWindow(); syncFilterUrl() }
-  function setRatingFilter(next: RatingFilter): void { ratingFilter.set(next); resetWindow(); syncFilterUrl() }
-  function setHasReviewsFilter(next: HasReviewsFilter): void { hasReviewsFilter.set(next); resetWindow(); syncFilterUrl() }
+  const statesDropdownReady = state<boolean>(stateFilter() !== 'all')
+  function ensureStatesDropdown(): void {
+    if (!statesDropdownReady()) statesDropdownReady.set(true)
+  }
+
+  function setStateFilter(next: string): void { stateFilter.set(next); resetWindow(); syncFilterUrl(); loadDirectoryPage(1) }
+  function setRatingFilter(next: RatingFilter): void { ratingFilter.set(next); resetWindow(); syncFilterUrl(); loadDirectoryPage(1) }
+  function setHasReviewsFilter(next: HasReviewsFilter): void { hasReviewsFilter.set(next); resetWindow(); syncFilterUrl(); loadDirectoryPage(1) }
 
   function syncFilterUrl(): void {
     if (typeof window === 'undefined') return
@@ -89,44 +116,36 @@
     searchQuery.set('')
     resetWindow()
     syncFilterUrl()
+    loadDirectoryPage(1)
   }
 
-  // Fetch on first mount only — the store's internal `judges` state
-  // sticks around across SPA navigations, so revisiting the page
-  // re-uses the cached rows. Add a `force=true` arg to fetchJudges
-  // if/when stale-data UX becomes a problem.
-  onMount(() => {
-    if (judgesStore.judges().length === 0)
-      judgesStore.fetchJudges()
-  })
+  // Server-side paginated directory load (~3 KB per page instead of 890 KB).
+  let hasFetched = false
+  function fetchOnce(): void {
+    if (hasFetched) return
+    hasFetched = true
+    setTimeout(() => loadDirectoryPage(1), 0)
+  }
+  fetchOnce()
+  onMount(() => fetchOnce())
 
-  // Live counts per practice area over the unfiltered roster — drives
-  // the pill labels so the user sees "Civil (12)" instead of bare
-  // "Civil". Computed once over the full list; cheap.
-  const practiceCounts = derived(() => {
-    const counts: Record<string, number> = { all: 0, criminal: 0, civil: 0, family: 0, probate: 0, appellate: 0, bankruptcy: 0, other: 0 }
-    for (const j of judgesStore.judges() as any[]) {
-      counts.all++
-      const pa = (j.practice_area || '').toString().toLowerCase()
-      if (pa in counts) counts[pa]++
-    }
-    return counts
-  })
-
-  // Available states for the state pill row. Derived from the loaded
-  // judges' courthouse rows; we only surface states that actually
-  // have a judge to filter to.
-  const availableStates = derived<string[]>(() => {
-    const set = new Set<string>()
-    for (const j of judgesStore.judges() as any[]) {
-      const s = j.court?.state || j.location?.match(/, ([A-Z]{2})$/)?.[1]
-      if (s) set.add(String(s).toUpperCase())
-    }
-    return Array.from(set).sort()
-  })
-
-  function judgeState(j: any): string {
-    return (j.court?.state || j.location?.match(/, ([A-Z]{2})$/)?.[1] || '').toUpperCase()
+  interface PracticeAreaItem { area: PracticeArea, label: string, count: number }
+  function practiceCounts(): Record<string, number> {
+    return judgesStore.directoryCounts()
+  }
+  function availableStates(): string[] {
+    return judgesStore.directoryStates()
+  }
+  function visibleStates(): string[] {
+    return statesDropdownReady() ? availableStates() : []
+  }
+  function practiceAreaItems(): PracticeAreaItem[] {
+    const counts = practiceCounts()
+    return PRACTICE_AREAS.map(area => ({
+      area,
+      label: i18nStore.formatPracticeArea(area),
+      count: counts[area] || 0,
+    }))
   }
   function judgeReviewCount(j: any): number {
     return Number(j.reviewCount ?? j.review_count ?? 0)
@@ -135,45 +154,32 @@
     return Number(j.rating ?? j.avg_rating ?? 0)
   }
 
-  const filteredJudges = derived<Judge[]>(() => {
-    const q = searchQuery()
-    const pf = practiceFilter()
-    const sf = stateFilter()
-    const rf = ratingFilter()
-    const hr = hasReviewsFilter()
-    let rows = judgesStore.judges()
-
-    if (pf !== 'all')
-      rows = rows.filter((j: any) => (j.practice_area || '').toString().toLowerCase() === pf)
-    if (sf !== 'all')
-      rows = rows.filter((j: any) => judgeState(j) === sf)
-    if (rf !== 'all') {
-      const threshold = Number(rf)
-      rows = rows.filter((j: any) => judgeAvgRating(j) >= threshold)
-    }
-    if (hr === 'with')
-      rows = rows.filter((j: any) => judgeReviewCount(j) > 0)
-    else if (hr === 'without')
-      rows = rows.filter((j: any) => judgeReviewCount(j) === 0)
-
-    if (q) {
-      const needle = q.toLowerCase()
-      rows = rows.filter(j =>
-        j.name.toLowerCase().includes(needle)
-        || j.court.name.toLowerCase().includes(needle)
-        || j.location.toLowerCase().includes(needle),
-      )
-    }
-    return rows
-  })
-
-  // Windowed view of the filtered roster + the "is there more" flag the
-  // Show-more control toggles on.
-  const lastPage = derived<number>(() => Math.max(1, Math.ceil(filteredJudges().length / PAGE_SIZE)))
-  const pageJudges = derived<Judge[]>(() => {
-    const p = Math.max(1, Math.min(currentPage(), lastPage()))
-    const start = (p - 1) * PAGE_SIZE
-    return filteredJudges().slice(start, start + PAGE_SIZE)
+  function totalJudges(): number {
+    return judgesStore.directoryTotal()
+  }
+  function lastPage(): number {
+    return judgesStore.directoryLastPage()
+  }
+  function isFirstPage(): boolean {
+    return currentPage() <= 1
+  }
+  function isLastPage(): boolean {
+    return currentPage() >= lastPage()
+  }
+  const pageJudges = derived(() => {
+    return judgesStore.directoryPage().map((j) => {
+      const count = judgeReviewCount(j)
+      const rating = judgeAvgRating(j)
+      return {
+        ...j,
+        _reviewCount: count,
+        _avgRating: rating > 0 ? rating.toFixed(1) : '',
+        _reviewLabel: count > 0
+          ? `${rating > 0 ? `${rating.toFixed(1)} · ` : ''}${count === 1 ? t('common.review_one') : t('common.review_many', { count })}`
+          : t('common.no_reviews_yet'),
+        _hasReviews: count > 0,
+      }
+    })
   })
   // No inline-object type annotations — stx script type-stripping leaks
   // the nested colons and breaks the compiled script. Keep types simple.
@@ -192,43 +198,42 @@
     page(last)
     return out
   }
-  const pages = derived(() => buildPages(Math.min(currentPage(), lastPage()), lastPage()).map(it => ({
-    ...it,
-    cls: it.gap
-      ? 'text-gray-400 border-transparent pointer-events-none'
-      : (it.active ? 'bg-blue-600 text-white border-blue-600' : 'text-gray-700 border-gray-300 hover:bg-gray-50'),
-  })))
+  interface PageItem { n: number, label: string, gap: boolean, active: boolean, cls: string }
+  function pages(): PageItem[] {
+    return buildPages(Math.min(currentPage(), lastPage()), lastPage()).map(it => ({
+      ...it,
+      cls: it.gap
+        ? 'text-gray-400 border-transparent pointer-events-none'
+        : (it.active ? 'bg-blue-600 text-white border-blue-600' : 'text-gray-700 border-gray-300 hover:bg-gray-50'),
+    }))
+  }
   function goToPage(n: number): void {
     if (n < 1 || n > lastPage() || n === currentPage()) return
     currentPage.set(n)
+    loadDirectoryPage(n)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  // Local derived flags for the empty-state panel, computed in JS so the
-  // signal calls are unambiguous. Consumed via x-class (CSS toggle) — NOT
-  // :if — because bindIf drops the binding of an :if branch that was false
-  // at first render (data present on load → "empty" false), so later
-  // filtering/searching to an empty result never re-showed the :if panel
-  // (it stayed blank). x-class keeps the panel in the DOM with a live,
-  // reactive binding. Mirrors ReviewsFeed.stx's showFilteredEmpty pattern.
-  // Gated on there being no load error: an empty list during an outage is not
-  // "No judges yet", it is a failed request, and saying the former is a false
-  // statement about the directory's contents.
-  const loadFailed = derived<boolean>(() => !judgesStore.loading() && !!judgesStore.loadError())
-  const showEmpty = derived<boolean>(() => filteredJudges().length === 0 && !judgesStore.loading() && !judgesStore.loadError())
+  function loadFailed(): boolean {
+    return !judgesStore.loading() && !!judgesStore.loadError()
+  }
+  function showEmpty(): boolean {
+    return pageJudges().length === 0 && !judgesStore.loading() && !judgesStore.loadError()
+  }
 
   function retryLoad(): void {
-    void judgesStore.fetchJudges()
+    loadDirectoryPage(currentPage())
   }
-  const hasActiveFilters = derived<boolean>(() =>
-    practiceFilter() !== 'all' || stateFilter() !== 'all' || ratingFilter() !== 'all' || hasReviewsFilter() !== 'all' || searchQuery() !== '')
+  function hasActiveFilters(): boolean {
+    return practiceFilter() !== 'all' || stateFilter() !== 'all' || ratingFilter() !== 'all' || hasReviewsFilter() !== 'all' || searchQuery() !== ''
+  }
 </script>
 
 <div class="min-h-screen">
   <div class="mx-auto px-4 py-16 sm:px-6 sm:py-24 lg:px-8 max-w-7xl">
     <div class="mb-16 text-center">
-      <h1 class="font-bold text-4xl text-gray-900 tracking-tight sm:text-5xl">Judicial Directory</h1>
-      <p class="mt-4 text-gray-600 text-lg">Find and review judges across the United States</p>
+      <h1 class="font-bold text-4xl text-gray-900 tracking-tight sm:text-5xl" x-text="t('judges.title')">Judicial Directory</h1>
+      <p class="mt-4 text-gray-600 text-lg" x-text="t('judges.subtitle')">Find and review judges across the United States</p>
     </div>
 
     {{-- Practice-area filter pills (bench-review#38). Sit above the
@@ -247,19 +252,20 @@
         class="inline-flex gap-2 items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
         x-class="practiceFilter === 'all' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
       >
-        All
-        <span class="px-1.5 py-0.5 tabular-nums text-xs rounded" x-class="practiceFilter === 'all' ? 'bg-white/15 text-white' : 'bg-gray-100 text-gray-600'">{{ practiceCounts.all }}</span>
+        <span x-text="t('practice.all')">All</span>
+        <span class="px-1.5 py-0.5 tabular-nums text-xs rounded" x-class="practiceFilter === 'all' ? 'bg-white/15 text-white' : 'bg-gray-100 text-gray-600'">{{ practiceCounts().all }}</span>
       </button>
-      <button :for="area in PRACTICE_AREAS"
+      <button
+        :for="item in practiceAreaItems()"
         type="button"
         aria-pressed="false"
-        x-aria-pressed="practiceFilter === area ? 'true' : 'false'"
-        @click="setPracticeFilter(area)"
-        class="inline-flex gap-2 items-center px-3 py-1.5 capitalize font-medium text-sm border rounded-full transition-colors"
-        x-class="practiceFilter === area ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
+        x-aria-pressed="practiceFilter === item.area ? 'true' : 'false'"
+        @click="setPracticeFilter(item.area)"
+        class="inline-flex gap-2 items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
+        x-class="practiceFilter === item.area ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
       >
-        <span>{{ area }}</span>
-        <span class="px-1.5 py-0.5 tabular-nums text-xs rounded" x-class="practiceFilter === area ? 'bg-white/15 text-white' : 'bg-gray-100 text-gray-600'">{{ practiceCounts[area] }}</span>
+        <span>{{ item.label }}</span>
+        <span class="px-1.5 py-0.5 tabular-nums text-xs rounded" x-class="practiceFilter === item.area ? 'bg-white/15 text-white' : 'bg-gray-100 text-gray-600'">{{ item.count }}</span>
       </button>
     </div>
 
@@ -270,10 +276,11 @@
             <input
               type="text"
               x-model="searchQuery"
-              @input="resetWindow()"
+              @input="onSearchInput()"
               aria-label="Search judges by name, court, or location"
               placeholder="Search by name, court, or location..."
-              class="block pl-12 pr-4 py-3 w-full text-gray-900 sm:leading-6 sm:text-sm placeholder:text-gray-400 bg-gray-50 border-0 ring-1 ring-gray-200 ring-inset rounded-xl focus:ring-2 focus:ring-inset focus:ring-softBrown duration-200 transition-all"
+              x-placeholder="t('judges.search_placeholder')"
+              class="block pl-12 pr-4 py-3 w-full text-gray-900 sm:leading-6 sm:text-sm placeholder:text-gray-400 bg-gray-50 border-0 ring-1 ring-gray-200 ring-inset rounded-xl focus:ring-2 focus:ring-blue-600 focus:ring-inset duration-200 transition-all"
             >
             <div class="flex absolute inset-y-0 left-0 items-center pl-4">
               <svg class="h-5 w-5 text-gray-400" viewBox="0 0 20 20" fill="currentColor">
@@ -285,25 +292,30 @@
       </div>
     </div>
 
-    {{-- State filter (bench-review#30). Auto-populated from the
-        loaded judges' courthouse rows. Only shows states that
-        actually have judges to filter to. --}}
-    <div :if="availableStates.length > 0" class="flex flex-wrap gap-2 mb-3" role="group" aria-label="Filter by state">
+    {{-- State filter (bench-review#30): compact select so 50+ states never
+        push judge cards screens down on mobile. --}}
+    <div :if="availableStates().length > 0" class="flex flex-wrap gap-3 items-center mb-4">
+      <label for="judge-state-filter" class="font-medium text-gray-700 text-sm" x-text="t('judges.state_label')">State</label>
+      <select
+        id="judge-state-filter"
+        aria-label="Filter by state"
+        :value="stateFilter()"
+        @focus="ensureStatesDropdown()"
+        @pointerdown="ensureStatesDropdown()"
+        @change="setStateFilter($event.target.value)"
+        class="pl-3 pr-9 py-1.5 text-gray-900 text-sm bg-white border border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm"
+      >
+        <option value="all" x-text="t('judges.all_states')">All states</option>
+        <option :for="s in visibleStates()" :value="s" x-text="s"></option>
+      </select>
       <button
         type="button"
-        aria-pressed="false"
-        x-aria-pressed="stateFilter === 'all' ? 'true' : 'false'"
+        :show="stateFilter() !== 'all'"
+        style="display:none"
         @click="setStateFilter('all')"
-        class="inline-flex items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
-        x-class="stateFilter === 'all' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
-      >All states</button>
-      <button :for="s in availableStates"
-        type="button"
-        aria-pressed="false"
-        x-aria-pressed="stateFilter === s ? 'true' : 'false'"
-        @click="setStateFilter(s)"
-        class="inline-flex items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
-        x-class="stateFilter === s ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'">{{ s }}</button>
+        x-text="t('judges.clear_state')"
+        class="font-medium text-blue-600 text-xs hover:text-blue-700 hover:underline"
+      >Clear state</button>
     </div>
 
     {{-- Rating-threshold + activity filter rows. URL-driven via
@@ -315,6 +327,7 @@
         aria-pressed="false"
         x-aria-pressed="ratingFilter === 'all' ? 'true' : 'false'"
         @click="setRatingFilter('all')"
+        x-text="t('judges.any_rating')"
         class="inline-flex items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
         x-class="ratingFilter === 'all' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
       >Any rating</button>
@@ -323,25 +336,28 @@
         aria-pressed="false"
         x-aria-pressed="ratingFilter === '4' ? 'true' : 'false'"
         @click="setRatingFilter('4')"
+        x-text="t('judges.stars_up', { stars: 4 })"
         class="inline-flex items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
         x-class="ratingFilter === '4' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
-      >4★ and up</button>
+      >4★ &amp; up</button>
       <button
         type="button"
         aria-pressed="false"
         x-aria-pressed="ratingFilter === '3' ? 'true' : 'false'"
         @click="setRatingFilter('3')"
+        x-text="t('judges.stars_up', { stars: 3 })"
         class="inline-flex items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
         x-class="ratingFilter === '3' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
-      >3★ and up</button>
+      >3★ &amp; up</button>
       <button
         type="button"
         aria-pressed="false"
         x-aria-pressed="ratingFilter === '2' ? 'true' : 'false'"
         @click="setRatingFilter('2')"
+        x-text="t('judges.stars_up', { stars: 2 })"
         class="inline-flex items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
         x-class="ratingFilter === '2' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
-      >2★ and up</button>
+      >2★ &amp; up</button>
     </div>
 
     <div class="flex flex-wrap gap-2 mb-6" role="group" aria-label="Filter by review activity">
@@ -350,6 +366,7 @@
         aria-pressed="false"
         x-aria-pressed="hasReviewsFilter === 'all' ? 'true' : 'false'"
         @click="setHasReviewsFilter('all')"
+        x-text="t('judges.any_activity')"
         class="inline-flex items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
         x-class="hasReviewsFilter === 'all' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
       >Any activity</button>
@@ -358,6 +375,7 @@
         aria-pressed="false"
         x-aria-pressed="hasReviewsFilter === 'with' ? 'true' : 'false'"
         @click="setHasReviewsFilter('with')"
+        x-text="t('judges.with_reviews')"
         class="inline-flex items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
         x-class="hasReviewsFilter === 'with' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
       >With reviews</button>
@@ -366,6 +384,7 @@
         aria-pressed="false"
         x-aria-pressed="hasReviewsFilter === 'without' ? 'true' : 'false'"
         @click="setHasReviewsFilter('without')"
+        x-text="t('judges.without_reviews')"
         class="inline-flex items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
         x-class="hasReviewsFilter === 'without' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
       >Without reviews</button>
@@ -382,7 +401,10 @@
               avatar centers OVER this band so the court chip sits cleanly
               in the white area below — no overlap with the avatar disc. --}}
           <div class="relative h-28 bg-gradient-to-br from-gray-100 to-gray-50">
-            <img src="/images/placeholders/court.svg"
+            <img
+              src="/images/placeholders/court.svg"
+              loading="lazy"
+              decoding="async"
               x-src="judge.court.image || '/images/placeholders/court.svg'"
               x-alt="`${judge.court.name} courthouse`"
               class="absolute inset-0 object-cover h-full w-full opacity-20 group-hover:opacity-30 duration-300 transition-opacity"
@@ -395,7 +417,13 @@
               where the chip + text live, avoiding the readability problem. --}}
           <div class="flex relative flex-col items-center -mt-16 pb-6 px-6">
             <div class="overflow-hidden h-28 w-28 bg-white ring-4 ring-white rounded-full shadow-md">
-              <img alt="Judge" src="/images/avatars/default-user.svg"
+              <img
+                alt="Judge"
+                src="/images/avatars/default-user.svg"
+                width="112"
+                height="112"
+                loading="lazy"
+                decoding="async"
                 class="object-cover h-full w-full grayscale group-hover:grayscale-0 duration-300 transition-all filter"
                 x-src="judge.photo || '/images/avatars/default-user.svg'"
                 x-alt="judge.name || 'Judge'"
@@ -405,16 +433,14 @@
             <span
               class="inline-flex items-center mt-3 px-3 py-1 font-medium text-gray-700 text-xs bg-gray-50 ring-1 ring-gray-200 ring-inset rounded-full">{{ judge.court.name }}</span>
 
-            <h3
-              class="mt-3 font-semibold text-gray-900 text-lg group-hover:text-gray-700 duration-200 transition-colors">{{ judge.name }}</h3>
-            <p class="mt-1 text-gray-500 text-sm">{{ judge.location }}</p>
+            <h2
+              class="mt-3 font-semibold text-gray-900 text-lg group-hover:text-gray-700 duration-200 transition-colors">{{ judge.name }}</h2>
+            <p class="mt-1 text-gray-600 text-sm">{{ judge.location }}</p>
 
-            {{-- Review aggregates are lazy-loaded by /api/judges/:id/reviews
-                when a profile opens — they're NOT included on the
-                directory payload (avoids the N+1 join). Show a clean
-                "no reviews yet" hint here; the profile page renders
-                the full stars + distribution. --}}
-            <span class="mt-3 text-gray-400 text-xs">No reviews yet</span>
+            <span
+              class="inline-flex gap-1 items-center mt-3 tabular-nums text-xs"
+              x-class="judge._hasReviews ? 'px-2.5 py-0.5 font-medium text-amber-800 bg-amber-50 ring-1 ring-amber-200/70 rounded-full' : 'text-gray-600'"
+            >{{ judge._reviewLabel }}</span>
           </div>
       </StxLink>
     </div>
@@ -437,27 +463,32 @@
       <nav class="flex flex-wrap gap-1.5 items-center justify-center" aria-label="Pagination">
         <button
           type="button"
+          x-disabled="isFirstPage()"
           @click="goToPage(currentPage() - 1)"
+          x-text="t('common.previous')"
           class="inline-flex items-center px-3 py-2 font-medium text-sm border rounded-md transition-colors"
-          x-class="currentPage() <= 1 ? 'text-gray-300 border-gray-200 pointer-events-none' : 'text-gray-700 border-gray-300 hover:bg-gray-50'"
+          x-class="currentPage() <= 1 ? 'text-gray-400 border-gray-200 cursor-not-allowed' : 'text-gray-700 border-gray-300 hover:bg-gray-50'"
           aria-label="Previous page"
-        >Prev</button>
+        >Previous</button>
         <button
           :for="item in pages()"
           type="button"
+          x-disabled="item.gap"
           @click="goToPage(item.n)"
           class="inline-flex items-center justify-center px-3 py-2 min-w-[2.5rem] font-medium tabular-nums text-sm border rounded-md transition-colors"
           x-class="item.cls"
         >{{ item.label }}</button>
         <button
           type="button"
+          x-disabled="isLastPage()"
           @click="goToPage(currentPage() + 1)"
+          x-text="t('common.next')"
           class="inline-flex items-center px-3 py-2 font-medium text-sm border rounded-md transition-colors"
-          x-class="currentPage() >= lastPage() ? 'text-gray-300 border-gray-200 pointer-events-none' : 'text-gray-700 border-gray-300 hover:bg-gray-50'"
+          x-class="currentPage() >= lastPage() ? 'text-gray-400 border-gray-200 cursor-not-allowed' : 'text-gray-700 border-gray-300 hover:bg-gray-50'"
           aria-label="Next page"
         >Next</button>
       </nav>
-      <p class="text-gray-500 text-xs">{{ 'Page ' + Math.min(currentPage(), lastPage()) + ' of ' + lastPage() + ' · ' + filteredJudges().length + ' judges' }}</p>
+      <p class="text-gray-500 text-xs">{{ t('common.pagination_judges', { page: Math.min(currentPage(), lastPage()), last: lastPage(), total: totalJudges() }) }}</p>
     </div>
 
     {{-- Empty state. Gated on !loading so it doesn't flash during the
@@ -467,26 +498,39 @@
   {{-- Load failure. A different claim from "nothing here yet", so it does not
       borrow the empty state's styling, and it offers the only action that
       helps. --}}
-  <div :show="loadFailed" style="display:none" role="alert" class="mt-2 p-12 text-center bg-white border border-gray-200 rounded-2xl">
+  <div
+    :show="loadFailed()"
+    style="display:none"
+    role="alert"
+    class="mt-2 p-12 text-center bg-white border border-gray-200 rounded-2xl"
+  >
     <p class="font-medium text-gray-900">{{ judgesStore.loadError() }}</p>
-    <p class="mt-1 text-gray-500 text-sm">This is a problem on our side, not with your connection to the rest of the site.</p>
+    <p class="mt-1 text-gray-500 text-sm" x-text="t('common.server_issue')">This is a problem on our side, not with your connection to the rest of the site.</p>
     <button
       type="button"
       @click="retryLoad()"
+      x-text="t('common.try_again')"
       class="inline-flex items-center mt-5 px-4 py-2 font-medium text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"
     >Try again</button>
   </div>
 
-    <div :show="showEmpty" style="display:none" class="mt-2 p-12 text-center bg-gray-50 border border-dashed border-gray-200 rounded-2xl">
-      <svg class="mx-auto h-12 w-12 text-gray-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+    <div :show="showEmpty()" style="display:none" class="mt-2 p-12 text-center bg-gray-50 border border-dashed border-gray-200 rounded-2xl">
+      <svg
+        class="mx-auto h-12 w-12 text-gray-300"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+      >
         <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
       </svg>
-      <p class="mt-4 font-medium text-gray-900">{{ (practiceFilter() !== 'all' || stateFilter() !== 'all' || ratingFilter() !== 'all' || hasReviewsFilter() !== 'all' || searchQuery() !== '') ? 'No judges match these filters' : 'No judges yet' }}</p>
-      <p x-class="hasActiveFilters() ? '' : 'hidden'" class="mt-1 text-gray-500 text-sm">Try a different practice area or state, or clear the filters to see all judges.</p>
+      <p class="mt-4 font-medium text-gray-900">{{ (practiceFilter() !== 'all' || stateFilter() !== 'all' || ratingFilter() !== 'all' || hasReviewsFilter() !== 'all' || searchQuery() !== '') ? t('judges.empty_filtered') : t('judges.empty_none') }}</p>
+      <p x-class="hasActiveFilters() ? '' : 'hidden'" x-text="t('judges.empty_filtered_hint')" class="mt-1 text-gray-500 text-sm">Try broadening your search or clearing the active filters.</p>
       <button
         x-class="hasActiveFilters() ? '' : 'hidden'"
         type="button"
         @click="clearFilters()"
+        x-text="t('common.clear_filters')"
         class="inline-flex items-center mt-5 px-4 py-2 font-medium text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"
       >Clear filters</button>
     </div>

@@ -1,54 +1,3 @@
-<script client>
-  interface Faq { q: string, a: string }
-
-  useHead({ title: 'FAQ - Bench Review' })
-
-  const open = state<number>(0)
-
-  const faqs: Faq[] = [
-    {
-      q: 'Who can write a review?',
-      a: 'Anyone with a verified Bench Review account can submit a review. We prioritize reviews from clerks, attorneys, court staff, and parties to a case: people with first-hand experience appearing before a judge.'
-    },
-    {
-      q: 'Can I review anonymously?',
-      a: 'Yes. When you submit a review, you can toggle "Post anonymously" and your name will not appear publicly. Your identity is never shared with the judge being reviewed or their court.'
-    },
-    {
-      q: 'How are reviews moderated?',
-      a: 'Every review is screened for personal attacks, threats, defamation, and identifying information that could compromise privacy. We focus on substantive observations about courtroom conduct, legal knowledge, and fairness.'
-    },
-    {
-      q: 'Is the content I read free?',
-      a: 'Free accounts can write reviews and read summaries. A Professional subscription ($10/mo) unlocks full review text, advanced search, and analytics. Clerks always get free access. That\'s our way of saying thanks.'
-    },
-    {
-      q: 'Where does the judge data come from?',
-      a: 'Judge profiles are sourced from publicly available court records, bar associations, and judicial directories. Reviews are user-contributed. Judges (or their chambers) can claim their profile at /judges/signup to post official responses to reviews. Once verified, responses appear prominently alongside the review.'
-    },
-    {
-      q: 'Can a judge get a review removed?',
-      a: 'A judge can flag a review for moderation review, or write to us under "Legal request" on the contact page. If the review violates our content standards (personal attacks, doxxing, disclosing protected case information), we will remove or edit it — where we can we remove just the offending information and leave the rest of the review in place. Requests to remove a judge\'s home address or other personal safety information are handled within 72 hours. We do not remove reviews simply because they are unflattering.'
-    },
-    {
-      q: 'How do I correct factual information about a judge?',
-      a: 'Use the "Report incorrect information" link on any judge profile, or email us at hello@bench.review with details. Reports go to a moderator who checks them against the record.'
-    },
-    {
-      q: 'Do you sell my data?',
-      a: 'No. We do not sell user data. We do not share reviewer identities with judges or courts. See our Privacy Policy for full details.'
-    },
-    {
-      q: 'How do I cancel my subscription?',
-      a: 'Visit Settings > Billing and click Cancel. Your access continues through the end of the current billing period.'
-    },
-    {
-      q: 'I want to add a judge that\'s not in your directory.',
-      a: 'Use Submit a Judge from the menu, or visit /judges/submit. We verify and add new judges within a few business days.'
-    }
-  ]
-</script>
-
 @extends('layouts/default')
 @section('title', 'FAQ - Bench Review')
 @section('content')
@@ -59,27 +8,219 @@
       <p class="mt-4 text-gray-600 text-lg">Everything you need to know about Bench Review.</p>
     </div>
 
-    <dl class="mt-16 divide-gray-200 divide-y">
-      <div :for="(faq, idx) in faqs" class="py-6">
-          <dt>
-            <button
-              type="button"
-              class="flex items-center justify-between w-full text-gray-900 text-left"
-              @click="open.set(open() === idx ? -1 : idx)"
-            >
-              <span class="font-semibold text-base">{{ faq.q }}</span>
-              <span class="flex items-center ml-6 h-7">
-                <Icon name="chevron-down" size="24" class="duration-200 transition-transform" x-class="open() === idx ? 'rotate-180' : ''" />
-              </span>
-            </button>
-          </dt>
-          <dd :if="open() === idx" class="mt-4 pr-12">
-            <p class="leading-7 text-base text-gray-600">{{ faq.a }}</p>
-          </dd>
-      </div>
-    </dl>
+    <div class="mt-16 divide-gray-200 divide-y border-gray-200 border-y">
+      <details open class="group py-6">
+        <summary class="flex items-center justify-between gap-4 font-semibold text-base text-gray-900 cursor-pointer list-none">
+          <span>Who can write a review?</span>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="flex-none text-gray-500 transition-transform duration-200 group-open:rotate-180"
+          ><path d="m6 9 6 6 6-6" /></svg>
+        </summary>
+        <p class="mt-4 pr-10 leading-7 text-base text-gray-600">
+          Anyone with a verified Bench Review account can submit a review. We prioritize reviews from clerks, attorneys, court staff, and parties to a case: people with first-hand experience appearing before a judge.
+        </p>
+      </details>
 
-    <div class="mt-16 p-8 text-center bg-off-gray rounded-2xl">
+      <details class="group py-6">
+        <summary class="flex items-center justify-between gap-4 font-semibold text-base text-gray-900 cursor-pointer list-none">
+          <span>Can I review anonymously?</span>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="flex-none text-gray-500 transition-transform duration-200 group-open:rotate-180"
+          ><path d="m6 9 6 6 6-6" /></svg>
+        </summary>
+        <p class="mt-4 pr-10 leading-7 text-base text-gray-600">
+          Yes. When you submit a review, you can toggle "Post anonymously" and your name will not appear publicly. Your identity is never shared with the judge being reviewed or their court.
+        </p>
+      </details>
+
+      <details class="group py-6">
+        <summary class="flex items-center justify-between gap-4 font-semibold text-base text-gray-900 cursor-pointer list-none">
+          <span>How are reviews moderated?</span>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="flex-none text-gray-500 transition-transform duration-200 group-open:rotate-180"
+          ><path d="m6 9 6 6 6-6" /></svg>
+        </summary>
+        <p class="mt-4 pr-10 leading-7 text-base text-gray-600">
+          Every review is screened for personal attacks, threats, defamation, and identifying information that could compromise privacy. We focus on substantive observations about courtroom conduct, legal knowledge, and fairness.
+        </p>
+      </details>
+
+      <details class="group py-6">
+        <summary class="flex items-center justify-between gap-4 font-semibold text-base text-gray-900 cursor-pointer list-none">
+          <span>Is the content I read free?</span>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="flex-none text-gray-500 transition-transform duration-200 group-open:rotate-180"
+          ><path d="m6 9 6 6 6-6" /></svg>
+        </summary>
+        <p class="mt-4 pr-10 leading-7 text-base text-gray-600">
+          Free accounts can write reviews and read summaries. A Professional subscription ($10/mo) unlocks full review text, advanced search, and analytics. Clerks always get free access. That's our way of saying thanks.
+        </p>
+      </details>
+
+      <details class="group py-6">
+        <summary class="flex items-center justify-between gap-4 font-semibold text-base text-gray-900 cursor-pointer list-none">
+          <span>Where does the judge data come from?</span>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="flex-none text-gray-500 transition-transform duration-200 group-open:rotate-180"
+          ><path d="m6 9 6 6 6-6" /></svg>
+        </summary>
+        <p class="mt-4 pr-10 leading-7 text-base text-gray-600">
+          Judge profiles are sourced from publicly available court records, bar associations, and judicial directories. Reviews are user-contributed. Judges (or their chambers) can claim their profile at /judges/signup to post official responses to reviews. Once verified, responses appear prominently alongside the review.
+        </p>
+      </details>
+
+      <details class="group py-6">
+        <summary class="flex items-center justify-between gap-4 font-semibold text-base text-gray-900 cursor-pointer list-none">
+          <span>Can a judge get a review removed?</span>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="flex-none text-gray-500 transition-transform duration-200 group-open:rotate-180"
+          ><path d="m6 9 6 6 6-6" /></svg>
+        </summary>
+        <p class="mt-4 pr-10 leading-7 text-base text-gray-600">
+          A judge can flag a review for moderation review, or write to us under "Legal request" on the contact page. If the review violates our content standards (personal attacks, doxxing, disclosing protected case information), we will remove or edit it — where we can we remove just the offending information and leave the rest of the review in place. Requests to remove a judge's home address or other personal safety information are handled within 72 hours. We do not remove reviews simply because they are unflattering.
+        </p>
+      </details>
+
+      <details class="group py-6">
+        <summary class="flex items-center justify-between gap-4 font-semibold text-base text-gray-900 cursor-pointer list-none">
+          <span>How do I correct factual information about a judge?</span>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="flex-none text-gray-500 transition-transform duration-200 group-open:rotate-180"
+          ><path d="m6 9 6 6 6-6" /></svg>
+        </summary>
+        <p class="mt-4 pr-10 leading-7 text-base text-gray-600">
+          Use the "Report incorrect information" link on any judge profile, or email us at hello@bench.review with details. Reports go to a moderator who checks them against the record.
+        </p>
+      </details>
+
+      <details class="group py-6">
+        <summary class="flex items-center justify-between gap-4 font-semibold text-base text-gray-900 cursor-pointer list-none">
+          <span>Do you sell my data?</span>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="flex-none text-gray-500 transition-transform duration-200 group-open:rotate-180"
+          ><path d="m6 9 6 6 6-6" /></svg>
+        </summary>
+        <p class="mt-4 pr-10 leading-7 text-base text-gray-600">
+          No. We do not sell user data. We do not share reviewer identities with judges or courts. See our Privacy Policy for full details.
+        </p>
+      </details>
+
+      <details class="group py-6">
+        <summary class="flex items-center justify-between gap-4 font-semibold text-base text-gray-900 cursor-pointer list-none">
+          <span>How do I cancel my subscription?</span>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="flex-none text-gray-500 transition-transform duration-200 group-open:rotate-180"
+          ><path d="m6 9 6 6 6-6" /></svg>
+        </summary>
+        <p class="mt-4 pr-10 leading-7 text-base text-gray-600">
+          Visit Settings &gt; Billing and click Cancel. Your access continues through the end of the current billing period.
+        </p>
+      </details>
+
+      <details class="group py-6">
+        <summary class="flex items-center justify-between gap-4 font-semibold text-base text-gray-900 cursor-pointer list-none">
+          <span>I want to add a judge that's not in your directory.</span>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="flex-none text-gray-500 transition-transform duration-200 group-open:rotate-180"
+          ><path d="m6 9 6 6 6-6" /></svg>
+        </summary>
+        <p class="mt-4 pr-10 leading-7 text-base text-gray-600">
+          Use Submit a Judge from the menu, or visit /judges/submit. We verify and add new judges within a few business days.
+        </p>
+      </details>
+    </div>
+
+    <div class="mt-16 p-8 text-center bg-gray-50 border border-gray-200/80 rounded-2xl">
       <h2 class="font-semibold text-gray-900 text-xl">Still have questions?</h2>
       <p class="mt-2 text-gray-600">We're happy to help.</p>
       <StxLink to="/contact" class="inline-block mt-4 px-4 py-2 font-semibold text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-sm transition active:scale-[0.98]">Contact us</StxLink>

@@ -17,18 +17,19 @@
   const profileStore = useStore('profile')
 
   // Fetch in BOTH top-level (hydration) and onMount (SPA nav) — see
-  // feedback_stx_toplevel_skipped_on_spa_nav. The flag is scoped per
-  // mount so re-entering the page re-fetches.
+  // feedback_stx_toplevel_skipped_on_spa_nav. Wait for sessionChecked()
+  // first so static-build anonymous loads do not fire doomed 401 calls.
   let hasFetched = false
-  function fetchOnce(): void {
+  async function fetchOnce(): Promise<void> {
     if (hasFetched) return
     hasFetched = true
-    profileStore.fetchMyReviews()
-    if (judgesStore.judges().length === 0)
-      judgesStore.fetchJudges()
+    if (await authStore.sessionChecked() !== 'signed-in') return
+    void profileStore.fetchMyReviews()
+    if (judgesStore.directoryPage().length === 0 && judgesStore.judges().length === 0)
+      void judgesStore.fetchJudgesPage({ page: 1, perPage: 9 })
   }
-  fetchOnce()
-  onMount(() => fetchOnce())
+  void fetchOnce()
+  onMount(() => { void fetchOnce() })
 
   function formatDate(dateStr: string | null | undefined): string {
     if (!dateStr) return ''
@@ -57,10 +58,13 @@
     return text.length > max ? `${text.slice(0, max - 1)}…` : text
   }
 
-  const displayName = derived<string>(() => authStore.user()?.name || 'Guest')
-  const userEmail = derived<string>(() => authStore.user()?.email || '')
-
-  const memberSince = derived<string>(() => {
+  function displayName(): string {
+    return authStore.user()?.name || 'Guest'
+  }
+  function userEmail(): string {
+    return authStore.user()?.email || ''
+  }
+  function memberSince(): string {
     const u = authStore.user()
     if (!u) return 'Sign in to see your profile'
     const created = (u as any).created_at || (u as any).createdAt
@@ -68,37 +72,27 @@
     const d = new Date(created)
     if (Number.isNaN(d.getTime())) return 'Member'
     return `Member since ${d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}`
-  })
-
-  // Local neutral silhouette, not a stock face. The previous fallback was a
-  // face-cropped Unsplash photo of an actual stranger, shown as the avatar of
-  // every signed-in user who hasn't uploaded one — misattributing a real
-  // person's face, and a third-party request from a logged-in page on top of
-  // it. Settings/SettingsView.stx states the same policy for the same avatar
-  // ('NOT a stock face'); this brings the profile header in line with it.
-  const avatarUrl = derived<string>(() => {
+  }
+  function avatarUrl(): string {
     return authStore.user()?.avatar || '/images/avatars/default-user.svg'
-  })
-
-  // Recent reviews — already sorted by created_at desc from the API.
-  const recentReviews = derived<ProfileReviewRow[]>(() => profileStore.myReviews().slice(0, 5))
-
-  // Suggested judges — pick 3 the user hasn't yet reviewed. Falls back
-  // to "any 3 judges" if no judges loaded yet.
-  const suggestedJudges = derived(() => {
+  }
+  function recentReviews(): ProfileReviewRow[] {
+    return profileStore.myReviews().slice(0, 5)
+  }
+  function suggestedJudges(): any[] {
     const reviewed = new Set<number>()
     for (const r of profileStore.myReviews()) {
       if (r.judge_id != null)
         reviewed.add(r.judge_id)
     }
-    const candidates = judgesStore.judges()
-      .filter((j: any) => !reviewed.has(j.id))
-    return candidates.slice(0, 3)
-  })
+    const pool = judgesStore.judges().length > 0 ? judgesStore.judges() : judgesStore.directoryPage()
+    return pool.filter((j: any) => !reviewed.has(j.id)).slice(0, 3)
+  }
 </script>
 
 <div class="min-h-screen bg-gray-50">
   <div class="mx-auto px-4 py-8 max-w-7xl">
+    @include('Bench/EmailVerifyBanner')
     <div class="overflow-hidden bg-[#0b1e3b] rounded-2xl">
       <div class="p-10">
         <div class="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
@@ -113,12 +107,21 @@
                  within [data-stx-scope] subtrees. The entire page then
                  renders display:none. Guarded by gate.ts check 17. --}}
             <div class="flex-none">
-              <img src="/images/avatars/default-user.svg" alt="Your profile photo" class="object-cover h-24 w-24 ring-2 ring-white/20 rounded-full" x-src="avatarUrl" x-alt="displayName" />
+              <img
+                src="/images/avatars/default-user.svg"
+                alt="Your profile photo"
+                width="96"
+                height="96"
+                decoding="async"
+                class="object-cover h-24 w-24 ring-2 ring-white/20 rounded-full"
+                x-src="avatarUrl()"
+                x-alt="displayName()"
+              />
             </div>
             <div>
-              <h1 class="font-bold text-2xl text-white">{{ displayName }}</h1>
-              <p class="text-gray-400 text-sm">{{ userEmail }}</p>
-              <p class="mt-1 text-gray-400 text-xs">{{ memberSince }}</p>
+              <h1 class="font-bold text-2xl text-white">{{ displayName() }}</h1>
+              <p class="text-gray-300 text-sm">{{ userEmail() }}</p>
+              <p class="mt-1 text-gray-300 text-xs">{{ memberSince() }}</p>
             </div>
           </div>
           <div class="flex flex-wrap gap-2">
@@ -133,19 +136,19 @@
     <div class="grid gap-4 grid-cols-2 lg:grid-cols-4 mt-8">
       <div class="p-6 bg-white border border-gray-200 rounded-xl">
         <p class="text-gray-500 text-sm">Total Reviews</p>
-        <p class="mt-1 font-semibold text-3xl text-gray-900">{{ profileStore.totalReviews }}</p>
+        <p class="mt-1 font-semibold tabular-nums text-3xl text-gray-900">{{ profileStore.totalReviews }}</p>
       </div>
       <div class="p-6 bg-white border border-gray-200 rounded-xl">
         <p class="text-gray-500 text-sm">Judges Reviewed</p>
-        <p class="mt-1 font-semibold text-3xl text-gray-900">{{ profileStore.judgesReviewed }}</p>
+        <p class="mt-1 font-semibold tabular-nums text-3xl text-gray-900">{{ profileStore.judgesReviewed }}</p>
       </div>
       <div class="p-6 bg-white border border-gray-200 rounded-xl">
         <p class="text-gray-500 text-sm">Average Rating</p>
-        <p class="mt-1 font-semibold text-3xl text-gray-900">{{ profileStore.averageRating || '—' }}</p>
+        <p class="mt-1 font-semibold tabular-nums text-3xl text-gray-900">{{ profileStore.averageRating || '—' }}</p>
       </div>
       <div class="p-6 bg-white border border-gray-200 rounded-xl">
         <p class="text-gray-500 text-sm">Total Likes</p>
-        <p class="mt-1 font-semibold text-3xl text-gray-900">{{ profileStore.totalLikes }}</p>
+        <p class="mt-1 font-semibold tabular-nums text-3xl text-gray-900">{{ profileStore.totalLikes }}</p>
       </div>
     </div>
 
@@ -174,8 +177,8 @@
           <StxLink to="/review" class="inline-block mt-3 px-4 py-2 font-medium text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors">Write your first review</StxLink>
         </div>
 
-        <ul :if="recentReviews.length > 0" class="mt-6 space-y-6">
-          <li :for="review in recentReviews" class="flex gap-4">
+        <ul :if="recentReviews().length > 0" class="mt-6 space-y-6">
+          <li :for="review in recentReviews()" class="flex gap-4">
             <div class="flex-none mt-2 h-2 w-2 bg-blue-600 rounded-full"></div>
             <div class="flex-1 min-w-0">
               <div class="flex flex-wrap gap-x-2 items-baseline">
@@ -187,7 +190,7 @@
               </div>
               <p class="mt-0.5 text-gray-500 text-sm">{{ snippet(review.content) }}</p>
               <div class="flex gap-3 items-center mt-1">
-                <span class="text-gray-400 text-xs">{{ relativeTime(review.created_at) }}</span>
+                <span class="text-gray-600 text-xs">{{ relativeTime(review.created_at) }}</span>
                 <span :if="review.status === 'pending'" class="px-1.5 py-0.5 font-medium text-xs text-yellow-700 bg-yellow-50 ring-1 ring-yellow-200 rounded">Pending review</span>
               </div>
             </div>
@@ -198,9 +201,19 @@
       <div class="p-6 bg-white border border-gray-200 rounded-2xl">
         <h2 class="font-semibold text-base text-gray-900">Review next</h2>
         <p class="mt-1 text-gray-500 text-sm">Judges you haven't reviewed yet.</p>
-        <ul :if="suggestedJudges.length > 0" class="mt-5 space-y-4">
-          <li :for="j in suggestedJudges" class="flex gap-3 items-center">
-            <img alt="Judge" src="/images/avatars/default-user.svg" class="object-cover flex-none h-10 w-10 rounded-full grayscale filter" x-src="j.image_url || j.photo || '/images/avatars/default-user.svg'" x-alt="j.name || 'Judge'" />
+        <ul :if="suggestedJudges().length > 0" class="mt-5 space-y-4">
+          <li :for="j in suggestedJudges()" class="flex gap-3 items-center">
+            <img
+              alt="Judge"
+              src="/images/avatars/default-user.svg"
+              width="40"
+              height="40"
+              loading="lazy"
+              decoding="async"
+              class="object-cover flex-none h-10 w-10 rounded-full grayscale filter"
+              x-src="j.image_url || j.photo || '/images/avatars/default-user.svg'"
+              x-alt="j.name || 'Judge'"
+            />
             <div class="flex-1 min-w-0">
               <p class="font-medium text-gray-900 text-sm truncate">{{ j.name }}</p>
               <p class="text-gray-500 text-xs truncate">{{ (j.court && j.court.name) || j.court || '' }}</p>
@@ -208,7 +221,7 @@
             <StxLink x-to="`/review/${j.id}`" class="flex-none px-2.5 py-1 font-medium text-gray-900 text-xs bg-gray-100 hover:bg-gray-200 rounded-md transition-colors">Review</StxLink>
           </li>
         </ul>
-        <div :if="suggestedJudges.length === 0" class="mt-5 py-6 text-center">
+        <div :if="suggestedJudges().length === 0" class="mt-5 py-6 text-center">
           <p class="text-gray-500 text-sm">All caught up.</p>
         </div>
         <StxLink to="/judges" class="block mt-5 px-3 py-2 font-medium text-center text-gray-700 text-sm bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors">

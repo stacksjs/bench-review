@@ -1,4 +1,4 @@
-import { defineStore, derived, state, useStore } from '@stacksjs/stx'
+import { batch, defineStore, derived, state, useStore } from '@stacksjs/stx'
 
 export interface JudgeReviewRow {
   id: number
@@ -240,34 +240,40 @@ defineStore('reviews', () => {
   }
 
   async function fetchById(id: number): Promise<void> {
-    // Reset before fetching so a stale `current` from a previous
-    // article doesn't flash while the new one loads.
-    current.set(null)
-    currentNotFound.set(false)
-    currentError.set('')
-    loadingCurrent.set(true)
+    batch(() => {
+      current.set(null)
+      currentNotFound.set(false)
+      currentError.set('')
+      loadingCurrent.set(true)
+    })
     try {
       const res = await useStore('auth').authFetch(`/api/reviews/${id}`)
       if (res.status === 404) {
-        currentNotFound.set(true)
+        batch(() => {
+          currentNotFound.set(true)
+          loadingCurrent.set(false)
+        })
         return
       }
       if (!res.ok) {
-        // A server error is a different claim from "this review does not
-        // exist", and the reader can act on it — so say so and offer the
-        // retry, rather than returning silently into a blank page.
-        currentError.set('We could not load this review.')
+        batch(() => {
+          currentError.set('We could not load this review.')
+          loadingCurrent.set(false)
+        })
         return
       }
       const data = await res.json() as JudgeReviewRow & { judge?: any }
-      current.set(data)
+      batch(() => {
+        current.set(data)
+        loadingCurrent.set(false)
+      })
     }
     catch (err) {
       console.error('[reviews] fetchById failed:', err)
-      currentError.set('Could not reach the server.')
-    }
-    finally {
-      loadingCurrent.set(false)
+      batch(() => {
+        currentError.set('Could not reach the server.')
+        loadingCurrent.set(false)
+      })
     }
   }
 
@@ -591,6 +597,44 @@ defineStore('reviews', () => {
     }
   }
 
+  function stripViewerFlags<T extends JudgeReviewRow>(row: T): T {
+    return {
+      ...row,
+      user_id: null,
+      is_mine: false,
+      liked_by_me: false,
+      can_respond_as_judge: false,
+    } as T
+  }
+
+  /** Clear per-viewer flags and private/pending cached rows after logout or account switch. */
+  function resetUserState(): void {
+    // Drop `current` entirely: it may hold a private pending/rejected review,
+    // `can_respond_as_judge`, or the viewer's own real author identity on an
+    // anonymized review.
+    current.set(null)
+    currentNotFound.set(false)
+    currentError.set('')
+    if (latest().length > 0)
+      latest.set(latest().filter(r => !r.status || r.status === 'published').map(stripViewerFlags))
+    if (feed().length > 0)
+      feed.set(feed().filter(r => !r.status || r.status === 'published').map(stripViewerFlags))
+    const byJudgeMap = byJudge()
+    const judgeKeys = Object.keys(byJudgeMap)
+    if (judgeKeys.length > 0) {
+      const next: Record<number, JudgeReviewRow[]> = {}
+      for (const k of judgeKeys) {
+        const id = Number(k)
+        // Drop optimistically inserted pending/rejected rows so a subsequent
+        // viewer on the same SPA session never sees another user's private row.
+        next[id] = (byJudgeMap[id] ?? [])
+          .filter(r => !r.status || r.status === 'published')
+          .map(stripViewerFlags)
+      }
+      byJudge.set(next)
+    }
+  }
+
   return {
     latest,
     byJudge,
@@ -630,5 +674,6 @@ defineStore('reviews', () => {
     clearDraft,
     reviewsForJudge,
     isLoadingJudge,
+    resetUserState,
   }
 })

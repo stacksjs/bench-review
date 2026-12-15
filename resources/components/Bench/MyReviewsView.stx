@@ -36,15 +36,17 @@
     currentPage.set(1)
   }
 
-  // Fetch in both top-level (hydration) and onMount (SPA nav).
+  // Fetch in both top-level (hydration) and onMount (SPA nav), after the
+  // session check confirms someone is signed in.
   let hasFetched = false
-  function fetchOnce(): void {
+  async function fetchOnce(): Promise<void> {
     if (hasFetched) return
     hasFetched = true
-    profileStore.fetchMyReviews()
+    if (await authStore.sessionChecked() !== 'signed-in') return
+    void profileStore.fetchMyReviews()
   }
-  fetchOnce()
-  onMount(() => fetchOnce())
+  void fetchOnce()
+  onMount(() => { void fetchOnce() })
 
   function setFilter(next: StatusFilter): void {
     statusFilter.set(next)

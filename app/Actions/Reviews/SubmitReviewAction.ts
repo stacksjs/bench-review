@@ -21,8 +21,8 @@ const ALLOWED_TYPES = ['positive', 'negative', 'neutral'] as const
 /**
  * POST /api/reviews — submit a new review.
  *
- * Auth-gated at the route layer (`auth` middleware from
- * `resources/middleware/auth.ts`). The framework runs the declarative
+ * Auth-gated at the route layer (the `auth` middleware,
+ * app/Middleware/Auth.ts). The framework runs the declarative
  * `validations` below before `handle()` and returns a 422 with a
  * uniform error shape if any field is invalid, so the handler only
  * deals with the cross-field / database checks (judge must exist).

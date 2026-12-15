@@ -112,6 +112,13 @@ defineStore('follows', () => {
     return isFollowing(judgeId) ? unfollow(judgeId) : follow(judgeId)
   }
 
+  function reset(): void {
+    followedIds.set([])
+    loading.set(false)
+    loaded.set(false)
+    pending.set({})
+  }
+
   const totalFollowing = derived<number>(() => followedIds().length)
 
   return {
@@ -126,5 +133,6 @@ defineStore('follows', () => {
     follow,
     unfollow,
     toggle,
+    reset,
   }
 })

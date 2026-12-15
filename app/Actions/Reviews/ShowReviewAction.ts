@@ -119,7 +119,7 @@ export default new Action({
     try {
       const me = await Auth.user().catch(() => null)
       const meId = (me as any)?.id
-      if (meId && review.judge_id != null) {
+      if (meId && review.judge_id != null && review.status === 'published') {
         const u = await db.selectFrom('users')
           .select(['credential_type', 'credential_verified_at', 'claimed_judge_id'])
           .where('id', '=', Number(meId))

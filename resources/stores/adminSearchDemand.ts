@@ -33,6 +33,10 @@ defineStore('adminSearchDemand', () => {
     try {
       const res = await useStore('auth').authFetch(`/api/admin/search-demand?limit=${limit}`)
       if (!res.ok) {
+        if (res.status === 401 || res.status === 403) {
+          queries.set([])
+          missingTotal.set(0)
+        }
         loadError.set(`Failed to load search demand (${res.status})`)
         return
       }
@@ -49,11 +53,19 @@ defineStore('adminSearchDemand', () => {
     }
   }
 
+  function reset(): void {
+    queries.set([])
+    loading.set(false)
+    loadError.set('')
+    missingTotal.set(0)
+  }
+
   return {
     queries,
     loading,
     loadError,
     missingTotal,
     fetchDemand,
+    reset,
   }
 })

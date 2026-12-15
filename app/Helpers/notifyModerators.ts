@@ -102,7 +102,10 @@ export async function notifyModeratorsOfFlag(reviewId: number, reason: string): 
     for (const admin of admins) {
       if (!admin.email)
         continue
-      await mail.send({
+      // `sendOrFail`, so the `.catch()` below sees an alert that was not
+      // delivered: `send()` resolves `{ success: false }` instead of
+      // throwing, and those used to go unreported.
+      await mail.sendOrFail({
         to: admin.email,
         subject: isThreat
           ? `URGENT: threat reported on a review of ${judgeName}`
@@ -156,7 +159,8 @@ export async function notifyModeratorsOfJudgeSubmission(submissionId: number, ju
     const { mail } = await import('@stacksjs/email')
 
     for (const admin of admins) {
-      await mail.send({
+      // `sendOrFail` for the same reason as the flag alert above.
+      await mail.sendOrFail({
         to: admin.email,
         subject: `New judge submission: ${judgeName}`,
         text: `Someone suggested "${judgeName}" for the directory (submission #${submissionId}).\n\nReview it: ${queueUrl}\n\n— Bench Review\n`,

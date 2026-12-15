@@ -33,6 +33,11 @@
   const reviewsStore = useStore('reviews')
   const judgesStore = useStore('judges')
   const toast = useStore('toast')
+  const i18nStore = useStore('i18n')
+  function t(key: string): string {
+    return i18nStore.t(key)
+  }
+  const auth = useStore('auth')
 
   // ── URL-driven judge preload ──────────────────────────────────────
   //
@@ -57,13 +62,14 @@
   //   2. /review?judgeId=… — legacy entry points
   //   3. /review           — no id, show the search step
   //
-  // Read from `window.location`, never `window.stx._rp`: _rp is unset on a
-  // hard reload, so a route-param read silently resolves nothing there.
+  // Read from the URL through useRoute(), never `window.stx._rp`: _rp is
+  // unset on a hard reload, so a route-param read silently resolves nothing
+  // there.
   function resolveReviewPathJudgeId(): number {
-    if (typeof window === 'undefined') return 0
-    const m = window.location.pathname.match(/^\/review\/(\d+)\b/)
+    const route = useRoute()
+    const m = route.path.match(/^\/review\/(\d+)\b/)
     if (m) return Number(m[1])
-    const q = new URLSearchParams(window.location.search).get('judgeId')
+    const q = route.query.judgeId
     return q && /^\d+$/.test(q) ? Number(q) : 0
   }
 
@@ -72,27 +78,25 @@
   function applyPreloadedJudge(): void {
     if (!preloadJudgeId) return
     if (judge()) return // already set
-    const list = judgesStore.judges()
-    const found = list.find((j: any) => Number(j.id) === preloadJudgeId)
-    if (!found) return
+    const cached = judgesStore.judgesById()[preloadJudgeId]
+      || judgesStore.judges().find((j: any) => Number(j.id) === preloadJudgeId)
+    if (!cached) return
     judge.set({
-      id: String((found as any).id),
-      name: (found as any).name,
-      court: (found as any).court?.name ?? '',
-      department: (found as any).department ?? '',
-      photo: (found as any).photo ?? '',
+      id: String((cached as any).id),
+      name: (cached as any).name,
+      court: (cached as any).court?.name ?? '',
+      department: (cached as any).department ?? '',
+      photo: (cached as any).photo ?? '',
     })
   }
 
-  // Kick the directory fetch if we have a target id and the list is
-  // empty. The effect below reacts when the list lands.
-  if (preloadJudgeId && judgesStore.judges().length === 0)
-    judgesStore.fetchJudges()
+  // Fetch only the single judge (~500 B) instead of the entire 891 KB directory.
+  if (preloadJudgeId && !judgesStore.judgesById()[preloadJudgeId])
+    void judgesStore.fetchJudgeById(preloadJudgeId)
 
-  // Reactive resolve — fires now (synchronously, with whatever's
-  // cached) and again whenever `judges()` flips from [] to populated.
+  // Reactive resolve — fires now (with whatever's cached) and when fetchJudgeById lands.
   effect(() => {
-    // Touch `judges()` so this effect subscribes to it.
+    void judgesStore.judgesById()[preloadJudgeId]
     void judgesStore.judges().length
     applyPreloadedJudge()
   })
@@ -102,6 +106,11 @@
   // cleared when the user starts fixing that field. The toast is the
   // in-viewport feedback; these put the affordance ON the field.
   const titleError = state<boolean>(false)
+  // The title input, focused when the review is missing one. The stars come
+  // from a :for, so they cannot each carry a ref: the arrow keys focus a star
+  // by its position in the group instead.
+  const titleField = useRef('review-title-field')
+  const ratingStars = useRef('rating-stars')
   const contentError = state<boolean>(false)
   const ratingError = state<boolean>(false)
   // Clear the title error as the user fixes it — reactively off its
@@ -127,6 +136,35 @@
   // the next mount of the editor doesn't restore the just-submitted
   // content.
   const composeDraft = useLocalStorage<string>('bench-review:compose-draft', '')
+
+  // The text a reader would see in the editor's HTML: tags dropped, and
+  // the entity innerHTML writes for a non-breaking space read as a space.
+  function visibleTextOf(html: string): string {
+    return html
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/&(nbsp|#160|#xa0);/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+  }
+
+  // The rich editor, reached through the richtext store. editorSeed holds a
+  // server-side draft until the editor is there to show it: the draft can
+  // arrive before or after the editor mounts.
+  const richtextStore = useStore('richtext')
+  const editorSeed = state<string | null>(null)
+  effect(() => {
+    const editor = richtextStore.editor()
+    if (!editor?.isMounted()) return
+    const seed = editorSeed()
+    if (seed !== null) {
+      editorSeed.set(null)
+      editor.setContent(seed)
+    }
+    // With the judge in the URL the editor mounts, and reports the draft it
+    // restored, before this form is listening for @richtext-change. Read
+    // what it holds now that it is here.
+    reviewContent.set(editor.html())
+  })
 
   function getRatingText(value: StarRating): string {
     switch (value) {
@@ -227,9 +265,9 @@
     // The tabindex has to rebind onto the new star before focus can land on
     // it, so this waits a tick rather than focusing synchronously.
     setTimeout(() => {
-      const el = document.getElementById(`rating-star-${next}`)
-      if (el)
-        el.focus()
+      const stars = Array.from(ratingStars.value?.children ?? [])
+        .filter(el => el.getAttribute('role') === 'radio') as HTMLElement[]
+      stars[next - 1]?.focus()
     }, 0)
   }
 
@@ -308,24 +346,16 @@
 
       const title = reviewTitle().trim()
 
-      // Read editor content from the DOM, not the signal. The
-      // ts-medium-editor editor.subscribe('editableInput', …) hook
-      // doesn't fire on this build, so the @richtext-change ->
-      // reviewContent.set() chain never updates. The contenteditable's
-      // innerHTML is the ground truth.
-      const editable = document.querySelector('[data-richtext-host] .medium-editor-element') as HTMLElement | null
-      let content = (editable?.innerHTML || '').trim()
-      // Fall back to the signal only when the editor node isn't mounted.
-      if (!editable && !content) content = reviewContent().trim()
+      // The editor reports every change through @richtext-change (it
+      // listens to the editable's own input and blur, and clicking Submit
+      // blurs it first), so reviewContent is what the editor shows.
+      let content = reviewContent().trim()
       // EMPTINESS IS DECIDED BY VISIBLE TEXT, not the HTML string. An
       // "empty" rich-text editor still carries wrapper markup (<p></p>,
-      // <p><br></p>, &nbsp;) that is a non-empty string — the old
+      // <p><br></p>, &nbsp;) that is a non-empty string. The old
       // `content === '<p><br></p>'` check only caught one shape, so a
-      // blank body slipped through and submitted. Strip tags + nbsp and
-      // check the actual text.
-      const visibleText = (editable?.textContent ?? content.replace(/<[^>]*>/g, ' '))
-        .replace(/[ \s]+/g, ' ')
-        .trim()
+      // blank body slipped through and submitted.
+      const visibleText = visibleTextOf(content)
       const overall = rating()
 
       // Validate EVERY required field up front and flag them ALL at once,
@@ -351,7 +381,7 @@
         submitError.set(msg)
         toast.error('Missing required fields', msg)
         // Jump to the first offending field for keyboard users.
-        if (!title) document.getElementById('title')?.focus()
+        if (!title) titleField.value?.focus()
         return
       }
 
@@ -373,6 +403,7 @@
       }
 
       composeDraft.set('')
+      richtextStore.editor()?.clearDraft?.()
       // Clear the server-side draft so coming back to /review on a
       // different device doesn't restore stale fields (bench-review#26).
       reviewsStore.clearDraft()
@@ -403,6 +434,7 @@
   // wins over server for content specifically since that's the
   // editor's authoritative cache.
   async function hydrateFromServerDraft(): Promise<void> {
+    if (await auth.sessionChecked() !== 'signed-in') return
     const res = await reviewsStore.fetchDraft()
     if (!res.ok || !res.draft) return
     const d: any = res.draft
@@ -412,9 +444,15 @@
     // Content: only restore from server if the localStorage copy is
     // empty too. The RichTextEditor restores its own localStorage on
     // mount; we don't want to race that.
-    if (!reviewContent().trim() && !composeDraft() && d.content) {
+    // Visible text, not the raw HTML: an editor (or local draft) holding
+    // only an empty paragraph has nothing for the server copy to lose to.
+    if (!visibleTextOf(reviewContent()) && !visibleTextOf(composeDraft() || '') && d.content) {
       composeDraft.set(d.content)
       reviewContent.set(d.content)
+      // The editor read the empty local draft when it mounted, so the
+      // server copy has to be put into it, or the form would hold content
+      // the editor does not show.
+      editorSeed.set(d.content)
     }
   }
 
@@ -469,6 +507,7 @@
 </script>
 <div class="min-h-screen">
   <div>
+  @include('Bench/EmailVerifyBanner')
 
   {{-- Post-submit success panel. Replaces the entire form when the
       submission lands so the user gets clear confirmation. We never
@@ -506,7 +545,14 @@
         x-class="photoCount() >= 4 ? 'hidden' : ''"
         class="flex flex-col gap-2 items-center justify-center px-4 py-6 text-gray-500 text-sm bg-gray-50 hover:bg-gray-100 border border-dashed border-gray-200 rounded-lg hover:border-gray-300 transition-colors cursor-pointer"
       >
-        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.75">
+        <svg
+          viewBox="0 0 24 24"
+          width="22"
+          height="22"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.75"
+        >
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5-5 5 5M12 15V5"/>
         </svg>
         <span class="font-medium">Choose photos to upload</span>
@@ -516,14 +562,16 @@
           multiple
           x-disabled="photoUploading"
           @change="uploadPhotos($event.target.files)"
-          class="hidden"
+          class="sr-only"
         >
       </label>
 
       <div
         role="alert"
+        :show="photoError"
+        style="display:none"
         class="mt-3 px-3 py-2 text-red-800 text-xs bg-red-50 border border-red-200 rounded-md"
-        x-class="photoError() ? '' : 'hidden'">{{ photoError() }}</div>
+      >{{ photoError() }}</div>
 
       <p :if="photoUploading" class="mt-3 text-gray-500 text-xs">Uploading and resizing — this can take a few seconds per photo.</p>
       <p :if="!photoUploading() && photoCount() > 0" class="mt-3 text-emerald-700 text-xs">{{ photoCount() + ' ' + (photoCount() === 1 ? 'photo' : 'photos') + " attached. You can add more or close this page — they'll appear on your review once moderation publishes it." }}</p>
@@ -548,7 +596,13 @@
   <div :if="judge && !submitted" class="overflow-hidden bg-white border border-gray-200 rounded-2xl shadow-sm">
     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between p-6 sm:p-8">
       <div class="flex gap-4 items-center">
-        <img alt="Judge" src="/images/avatars/default-user.svg" class="object-cover h-16 w-16 ring-2 ring-gray-100 rounded-full grayscale filter" x-src="judge().photo || '/images/avatars/default-user.svg'" x-alt="judge().name || 'Judge'" />
+        <img
+          alt="Judge"
+          src="/images/avatars/default-user.svg"
+          class="object-cover h-16 w-16 ring-2 ring-gray-100 rounded-full grayscale filter"
+          x-src="judge().photo || '/images/avatars/default-user.svg'"
+          x-alt="judge().name || 'Judge'"
+        />
         <div class="min-w-0">
           <h3 class="font-semibold text-gray-900 text-lg">{{ judge().name }}</h3>
           <p class="text-gray-500 text-sm">{{ judge().court }}</p>
@@ -569,28 +623,90 @@
       per-aspect "Judge's Performance" scorecard was dropped), and the
       freeform text. One card, only enabled once a judge is set. --}}
   <div :if="judge && !submitted" class="mt-2 p-6 sm:p-8 bg-white border border-gray-200 rounded-2xl shadow-sm">
-    <h2 class="font-semibold text-base text-gray-900">Your review</h2>
+    <h2 class="font-semibold text-base text-gray-900" x-text="t('review_form.your_review')">Your review</h2>
     <p class="mt-1 text-gray-500 text-sm">A title, your overall rating, and your written feedback.</p>
 
     <div class="mt-6 space-y-8">
       {{-- Title --}}
       <div>
-        <label for="title" class="block font-medium text-gray-900 text-sm">Review Title</label>
+        <label for="title" class="block font-medium text-gray-900 text-sm" x-text="t('review_form.review_title')">Review Title</label>
         <div class="mt-2">
           <input
             type="text"
             name="title"
             id="title"
+            ref="review-title-field"
             x-model="reviewTitle"
             x-disabled="!judge"
             placeholder="Brief summary of your experience"
+            x-placeholder="t('review_form.review_title_placeholder')"
             class="block px-3 py-2 w-full text-gray-900 text-sm placeholder:text-gray-400 bg-white border rounded-md focus:outline-none shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
-            {{-- The error branch carries its own focus utilities. It used to
-                carry none, and the static class removes the outline, so a
-                field flagged invalid had NO focus indicator at all — at the
-                exact moment a keyboard user is being sent back to fix it
-                (WCAG 2.4.7). Widening the ring on focus, rather than only
-                recolouring it, keeps the cue off colour alone. --}}
+            {{--
+            The
+            error
+            branch
+            carries
+            its
+            own
+            focus
+            utilities.
+            It
+            used
+            to
+            carry
+            none,
+            and
+            the
+            static
+            class
+            removes
+            the
+            outline,
+            so
+            a
+            field
+            flagged
+            invalid
+            had
+            NO
+            focus
+            indicator
+            at
+            all
+            —
+            at
+            the
+            exact
+            moment
+            a
+            keyboard
+            user
+            is
+            being
+            sent
+            back
+            to
+            fix
+            it
+            (WCAG
+            2.4.7).
+            Widening
+            the
+            ring
+            on
+            focus,
+            rather
+            than
+            only
+            recolouring
+            it,
+            keeps
+            the
+            cue
+            off
+            colour
+            alone.
+            --}}
             x-class="titleError() ? 'border-red-500 ring-2 ring-red-300 focus:ring-4 focus:ring-red-400' : 'border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-200'"
           >
         </div>
@@ -602,10 +718,11 @@
             so the `for` pointed at nothing and the group had no accessible
             name. `aria-labelledby` on the radiogroup is the shape that
             actually works (bench-review#58). --}}
-        <span id="rating-label" class="block font-medium text-gray-900 text-sm">Overall Rating</span>
+        <span id="rating-label" class="block font-medium text-gray-900 text-sm" x-text="t('review_form.overall_rating')">Overall Rating</span>
         <div class="flex items-center mt-2 space-x-2">
           <div
             role="radiogroup"
+            ref="rating-stars"
             aria-labelledby="rating-label"
             class="flex items-center space-x-1 rounded-md"
             x-class="ratingError() ? 'ring-2 ring-red-300 ring-offset-2' : ''"
@@ -652,17 +769,16 @@
             is read by Bench/RichTextEditor, which puts `aria-labelledby` on
             the editable once it exists — the only way to name a control that
             does not exist at render time (bench-review#58). --}}
-        <span id="review-label" class="block font-medium text-gray-900 text-sm">Your Review</span>
+        <span id="review-label" class="block font-medium text-gray-900 text-sm" x-text="t('review_form.your_review')">Your Review</span>
         <div
           data-richtext-label="review-label"
           class="mt-2 border shadow-sm transition-colors"
           x-class="contentError() ? 'border-red-500 ring-2 ring-red-300' : 'border-gray-200 focus-within:border-gray-900 focus-within:ring-2 focus-within:ring-gray-200'"
           @richtext-change="reviewContent.set($event.detail.html); contentError.set(false)"
-          @input="reviewContent.set($event.target.innerHTML || ''); contentError.set(false)"
         >
           @include('Bench/RichTextEditor')
         </div>
-        <p class="mt-2 text-gray-500 text-xs">Please be specific about your experience and maintain a professional tone.</p>
+        <p class="mt-2 text-gray-500 text-xs" x-text="t('review_form.professional_tone')">Please be specific about your experience and maintain a professional tone.</p>
       </div>
     </div>
   </div>
@@ -717,7 +833,12 @@
     </p>
 
     <div class="flex gap-x-4 items-center justify-end">
-      <button type="button" @click="handleCancel()" class="px-4 py-2 font-semibold text-gray-700 text-sm hover:bg-gray-50 border border-gray-200 rounded-md hover:border-gray-300 transition-colors">Cancel</button>
+      <button
+        type="button"
+        @click="handleCancel()"
+        x-text="t('reviews.report_cancel')"
+        class="px-4 py-2 font-semibold text-gray-700 text-sm hover:bg-gray-50 border border-gray-200 rounded-md hover:border-gray-300 transition-colors"
+      >Cancel</button>
       {{-- Call-syntax `judge()` / `reviewsStore.submitting()` on
           purpose. Bare `reviewsStore.submitting` returned the
           function reference in this scope (not the unwrapped value)
@@ -736,7 +857,24 @@
             ? 'bg-blue-600 hover:bg-blue-700'
             : 'bg-gray-300 cursor-not-allowed'
         ]"
-      ><svg :if="reviewsStore.submitting()" class="-ml-0.5 mr-2 h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" class="opacity-25"></circle><path d="M4 12a8 8 0 018-8" stroke="currentColor" stroke-width="3" stroke-linecap="round"></path></svg><span>{{ reviewsStore.submitting() ? 'Submitting…' : 'Submit Review' }}</span></button>
+      ><svg
+        :if="reviewsStore.submitting()"
+        class="-ml-0.5 mr-2 h-4 w-4 animate-spin"
+        viewBox="0 0 24 24"
+        fill="none"
+      ><circle
+        cx="12"
+        cy="12"
+        r="10"
+        stroke="currentColor"
+        stroke-width="3"
+        class="opacity-25"
+      ></circle><path
+        d="M4 12a8 8 0 018-8"
+        stroke="currentColor"
+        stroke-width="3"
+        stroke-linecap="round"
+      ></path></svg><span>{{ reviewsStore.submitting() ? t('review_form.submitting') : t('review_form.submit') }}</span></button>
     </div>
   </div>
 

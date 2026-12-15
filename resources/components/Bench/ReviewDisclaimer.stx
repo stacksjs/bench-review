@@ -10,8 +10,14 @@
     register and nothing that can fail to hydrate. A disclaimer that depends
     on JavaScript having booted is a disclaimer that is absent exactly when
     the page is being screenshotted. --}}
+<script client>
+  const i18nStore = useStore('i18n')
+  function t(key: string): string {
+    return i18nStore.t(key)
+  }
+</script>
+
 <p class="leading-relaxed text-gray-500 text-xs">
-  Reviews on Bench Review are the opinions of individual users, not verified
-  statements of fact, and are not endorsed by any court.
-  <StxLink to="/terms" class="underline underline-offset-2 hover:text-gray-700">Terms of Service</StxLink>
+  <span x-text="t('disclaimer.body')">Reviews on Bench Review are the opinions of individual users, not verified statements of fact, and are not endorsed by any court.</span>
+  <StxLink to="/terms" class="underline underline-offset-2 hover:text-gray-700"><span x-text="t('disclaimer.terms')">Terms of Service</span></StxLink>
 </p>

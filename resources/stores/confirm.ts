@@ -13,15 +13,24 @@ export interface ConfirmOptions {
   danger?: boolean
 }
 
+export interface PromptOptions extends ConfirmOptions {
+  /** Input placeholder text. */
+  placeholder?: string
+  /** Initial input value. */
+  initialValue?: string
+  /** When true, require non-empty input before confirming. */
+  required?: boolean
+  /** Validation message shown when required input is empty. */
+  requiredMessage?: string
+}
+
 /**
- * Promise-based confirmation dialog — the styled replacement for the
- * browser's native `window.confirm()`.
+ * Promise-based confirmation & prompt dialog — the styled, accessible
+ * replacement for `window.confirm()` and `window.prompt()`.
  *
- * Call sites: `if (!(await confirmStore.ask({ message: '…', danger: true }))) return`.
- * The store holds the open/labels/danger state; <ConfirmHost> (mounted once
- * per layout) renders the modal and calls accept()/dismiss() on the buttons,
- * which settle the promise returned by ask(). Same signal-array + host model
- * as the toast store — an imperative ref API isn't possible in stx.
+ * Call sites:
+ *   `if (!(await confirmStore.ask({ message: '…', danger: true }))) return`
+ *   `const note = await confirmStore.prompt({ title: '…', message: '…', required: true })`
  */
 defineStore('confirm', () => {
   const open = state<boolean>(false)
@@ -31,22 +40,35 @@ defineStore('confirm', () => {
   const cancelLabel = state<string>('Cancel')
   const danger = state<boolean>(false)
 
-  // eslint-disable-next-line pickier/no-unused-vars -- param name documents the callback shape
-  let resolver: ((ok: boolean) => void) | null = null
+  // Prompt-mode fields (hidden during plain `ask()` confirmations).
+  const promptMode = state<boolean>(false)
+  const inputValue = state<string>('')
+  const inputPlaceholder = state<string>('')
+  const inputRequired = state<boolean>(false)
+  const inputRequiredMessage = state<string>('Please enter a reason.')
+  const inputError = state<string>('')
 
-  function settle(ok: boolean): void {
-    open.set(false)
-    const r = resolver
-    resolver = null
-    if (r)
-      r(ok)
+  // eslint-disable-next-line pickier/no-unused-vars -- param name documents the callback shape
+  let boolResolver: ((ok: boolean) => void) | null = null
+  // eslint-disable-next-line pickier/no-unused-vars -- param name documents the callback shape
+  let promptResolver: ((value: string | null) => void) | null = null
+
+  function settlePendingAsCancelled(): void {
+    const br = boolResolver
+    const pr = promptResolver
+    boolResolver = null
+    promptResolver = null
+    if (br) br(false)
+    if (pr) pr(null)
   }
 
   function ask(opts: ConfirmOptions): Promise<boolean> {
-    // Settle any still-open dialog as cancelled before opening a new one
-    // so its awaiter doesn't dangle forever.
-    if (resolver)
-      settle(false)
+    settlePendingAsCancelled()
+    promptMode.set(false)
+    inputValue.set('')
+    inputPlaceholder.set('')
+    inputRequired.set(false)
+    inputError.set('')
     title.set(opts.title ?? 'Are you sure?')
     message.set(opts.message)
     confirmLabel.set(opts.confirmLabel ?? 'Confirm')
@@ -54,12 +76,68 @@ defineStore('confirm', () => {
     danger.set(opts.danger ?? false)
     open.set(true)
     return new Promise<boolean>((resolve) => {
-      resolver = resolve
+      boolResolver = resolve
     })
   }
 
-  const accept = (): void => settle(true)
-  const dismiss = (): void => settle(false)
+  function prompt(opts: PromptOptions): Promise<string | null> {
+    settlePendingAsCancelled()
+    promptMode.set(true)
+    inputValue.set(opts.initialValue ?? '')
+    inputPlaceholder.set(opts.placeholder ?? '')
+    inputRequired.set(opts.required === true)
+    inputRequiredMessage.set(opts.requiredMessage ?? 'Please enter a reason.')
+    inputError.set('')
+    title.set(opts.title ?? 'Enter details')
+    message.set(opts.message)
+    confirmLabel.set(opts.confirmLabel ?? 'Confirm')
+    cancelLabel.set(opts.cancelLabel ?? 'Cancel')
+    danger.set(opts.danger ?? false)
+    open.set(true)
+    return new Promise<string | null>((resolve) => {
+      promptResolver = resolve
+    })
+  }
 
-  return { open, title, message, confirmLabel, cancelLabel, danger, ask, accept, dismiss }
+  function accept(): void {
+    if (promptMode()) {
+      const value = inputValue().trim()
+      if (inputRequired() && !value) {
+        inputError.set(inputRequiredMessage())
+        return
+      }
+      open.set(false)
+      const pr = promptResolver
+      promptResolver = null
+      if (pr) pr(value)
+      return
+    }
+    open.set(false)
+    const br = boolResolver
+    boolResolver = null
+    if (br) br(true)
+  }
+
+  function dismiss(): void {
+    open.set(false)
+    inputError.set('')
+    settlePendingAsCancelled()
+  }
+
+  return {
+    open,
+    title,
+    message,
+    confirmLabel,
+    cancelLabel,
+    danger,
+    promptMode,
+    inputValue,
+    inputPlaceholder,
+    inputError,
+    ask,
+    prompt,
+    accept,
+    dismiss,
+  }
 })

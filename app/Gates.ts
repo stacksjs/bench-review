@@ -1,4 +1,6 @@
 import type { UserModel } from '@stacksjs/orm'
+import { hasAnyRole } from '@stacksjs/auth'
+import { bootRbac } from './Helpers/rbac'
 
 /**
  * Authorization Gates Configuration
@@ -27,23 +29,29 @@ export const gates = {
   /**
    * Check if user can access admin area
    */
-  'access-admin': (user: UserModel | null) => {
-    return user?.email?.endsWith('@stacksjs.org') ?? false
+  'access-admin': async (user: UserModel | null) => {
+    if (!user) return false
+    bootRbac()
+    try {
+      return await hasAnyRole(user, ['admin'])
+    }
+    catch {
+      return false
+    }
   },
 
   /**
    * Check if user can edit application settings
    */
   'edit-settings': (user: UserModel | null) => {
-    // Add your logic here
-    return user !== null
+    return user !== null && !(user as any)?.banned_at
   },
 
   /**
    * Check if user can view dashboard
    */
   'view-dashboard': (user: UserModel | null) => {
-    return user !== null
+    return user !== null && !(user as any)?.banned_at
   },
 
   // Add more gates here...

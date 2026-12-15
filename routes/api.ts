@@ -156,6 +156,13 @@ route.get('/judges/search', 'Actions/Judges/JudgeSearchAction')
   .name('bench.judges.search')
   .middleware('throttle:60,1m')
 
+// Practice-area counts for the /reviews category sidebar — avoids fetching the
+// full 2,740-row judge directory just to tally 7 practice areas. Declared BEFORE
+// `/judges/{id}` so `categories` is never matched as an `:id`.
+route.get('/judges/categories', 'Actions/Judges/JudgeCategoriesAction')
+  .name('bench.judges.categories')
+  .middleware('throttle:60,1m')
+
 // One judge. Declared AFTER `/judges/search` so bun-router never takes
 // `search` for an id, and bounded by the same throttle as the directory.
 // Added for the native app's detail screen, which is reached by path and so
@@ -207,7 +214,7 @@ route.post('/judges/{id}/correction', 'Actions/Judges/SubmitJudgeCorrectionActio
 // - POST /api/reviews                : submit a new review (auth required)
 //
 // The reads stay public; the write is gated by the `auth` middleware
-// auto-discovered from `resources/middleware/auth.ts`.
+// (app/Middleware/Auth.ts).
 route.get('/reviews', 'Actions/Reviews/LatestReviewsAction')
   .name('bench.reviews.latest')
 
@@ -360,6 +367,7 @@ route.delete('/me/reviews/{id}', 'Actions/Me/DeleteMyReviewAction')
 route.patch('/me/credentials', 'Actions/Me/UpdateCredentialClaimAction')
   .name('bench.me.credentials.update')
   .middleware('auth')
+  .middleware('throttle:10,10m')
   .skipCsrf()
 
 // Judge self-serve: claim a judge profile (the /judge/signup flow). Rides
@@ -412,6 +420,7 @@ route.get('/admin/search-demand', 'Actions/Admin/SearchDemandIndexAction')
 route.patch('/me/password', 'Actions/Me/ChangePasswordAction')
   .name('bench.me.password.change')
   .middleware('auth')
+  .middleware('throttle:5,10m')
   .skipCsrf()
 
 // "Sign out everywhere" — revokes every session for the user, including
@@ -513,6 +522,12 @@ route.post('/admin/auth/mfa', 'Actions/Admin/Auth/AdminMfaVerifyAction')
   .name('bench.admin.auth.mfa')
   .skipCsrf()
   .middleware('throttle:10,10m')
+
+// Who is signed in to the admin panel (auth + MFA-verified admin session).
+route.get('/admin/me', 'Actions/Admin/Auth/AdminMeAction')
+  .name('bench.admin.auth.me')
+  .middleware('auth')
+  .middleware('admin')
 
 // Admin user management — all auth + admin gated. `admin` middleware
 // resolves the current user via Auth.user() and checks the role itself,

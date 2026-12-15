@@ -104,9 +104,30 @@ const SHELL_REWRITES: Array<[RegExp, string]> = [
  */
 const apiOrigin = (process.env.API_ORIGIN || 'http://localhost:4008').replace(/\/+$/, '')
 
+/**
+ * The request's headers as the API should get them: the forwarding headers
+ * say what this proxy saw, whatever the caller sent.
+ *
+ * The API reads the client's address from X-Forwarded-For when the request
+ * comes from a loopback peer, which this proxy is, and keys its rate limits
+ * on that address. Passed on as the caller wrote it, every made-up address
+ * bought a fresh budget, sign-in attempts included. In production rpx sends
+ * /api to the API itself and writes these four headers the same way.
+ */
+function forwardedHeaders(req: Request, url: URL, peer: string | undefined): Headers {
+  // An IPv4 caller on a dual-stack socket shows up as ::ffff:127.0.0.1.
+  const address = (peer ?? '127.0.0.1').replace(/^::ffff:(?=\d{1,3}(?:\.\d{1,3}){3}$)/i, '')
+  const headers = new Headers(req.headers)
+  headers.set('x-forwarded-for', address)
+  headers.set('x-real-ip', address)
+  headers.set('x-forwarded-host', url.host)
+  headers.set('x-forwarded-proto', url.protocol.replace(/:$/, ''))
+  return headers
+}
+
 Bun.serve({
   port,
-  async fetch(req) {
+  async fetch(req, server) {
     const url = new URL(req.url)
     let pathname = url.pathname
 
@@ -118,14 +139,21 @@ Bun.serve({
       try {
         const upstream = await fetch(target, {
           method: req.method,
-          headers: req.headers,
+          headers: forwardedHeaders(req, url, server.requestIP(req)?.address),
           body: req.method === 'GET' || req.method === 'HEAD' ? undefined : await req.arrayBuffer(),
           redirect: 'manual',
         })
+        // fetch() has already unzipped the body, so the upstream's
+        // Content-Encoding and Content-Length no longer describe it. Passed
+        // on, the browser tries to unzip plain JSON and drops the response
+        // (ERR_CONTENT_DECODING_FAILED), and the page shows no data.
+        const headers = new Headers(upstream.headers)
+        headers.delete('content-encoding')
+        headers.delete('content-length')
         return new Response(upstream.body, {
           status: upstream.status,
           statusText: upstream.statusText,
-          headers: upstream.headers,
+          headers,
         })
       }
       catch {
@@ -161,7 +189,23 @@ Bun.serve({
     const file = Bun.file(filePath)
 
     if (await file.exists()) {
-      return new Response(file)
+      const compressible = /\.(?:html|js|css|svg|json|xml|txt)$/i.test(pathname)
+      const acceptsGzip = (req.headers.get('accept-encoding') ?? '').includes('gzip')
+      const headers = new Headers({ 'content-type': file.type })
+      if (pathname.startsWith('/_stx/') || pathname.startsWith('/fonts/')) {
+        headers.set('cache-control', 'public, max-age=31536000, immutable')
+      }
+      else if (pathname.startsWith('/images/')) {
+        headers.set('cache-control', 'public, max-age=86400')
+      }
+
+      if (compressible && acceptsGzip) {
+        const zipped = Bun.gzipSync(await file.bytes())
+        headers.set('content-encoding', 'gzip')
+        headers.set('vary', 'Accept-Encoding')
+        return new Response(zipped, { headers })
+      }
+      return new Response(file, { headers })
     }
 
     // Fallback to 404.html

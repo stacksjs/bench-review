@@ -72,7 +72,7 @@ function photoCount(): number {
 }
 
 async function upload(reviewId: number, files: Array<{ bytes: Uint8Array | string, name: string, type: string }>): Promise<{ status: number, body: any }> {
-  ;(Auth as any).user = async () => ({ id: AUTHOR_ID })
+  ;(Auth as any).user = async () => ({ id: AUTHOR_ID, email_verified_at: '2026-01-01T00:00:00.000Z' })
 
   const form = new FormData()
   for (const f of files)

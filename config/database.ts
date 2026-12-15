@@ -102,9 +102,21 @@ export default {
       analyzeAll: env.DB_QUERY_LOGGING_ANALYZE_ALL === 'true' || false,
 
       /**
-       * Collect EXPLAIN plans for SELECT queries
+       * Collect EXPLAIN plans for slow SELECT queries. Off unless
+       * DB_QUERY_LOGGING_EXPLAIN_PLAN=true.
+       *
+       * On SQLite it breaks sign-in. The logger runs EXPLAIN QUERY PLAN on the
+       * app's own connection, and that statement is never reset, so the
+       * connection's read never ends. Its next write after another process
+       * commits fails with "database is locked". In ./buddy dev the page
+       * worker's token write fails that way, the framework's page gate reads
+       * it as signed out, and every gated page sends a signed-in visitor to
+       * /login until the dev server restarts.
+       *
+       * tests/unit/query-logging.test.ts fails if this is turned back on.
+       * String() because @stacksjs/env hands "true" back as a boolean.
        */
-      explainPlan: env.DB_QUERY_LOGGING_EXPLAIN_PLAN === 'true' || true,
+      explainPlan: String(env.DB_QUERY_LOGGING_EXPLAIN_PLAN) === 'true',
 
       /**
        * Generate optimization suggestions

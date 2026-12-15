@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions'
-import { Auth } from '@stacksjs/auth'
+import { Auth, isEmailVerified } from '@stacksjs/auth'
 import { db } from '@stacksjs/database'
 import { request, response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation'
@@ -68,6 +68,9 @@ export default new Action({
     if (!userId)
       return response.json({ error: 'Not authenticated' }, 401)
 
+    if (!isEmailVerified(authUser as any))
+      return response.json({ error: 'Please verify your email address before uploading review photos.' }, 403)
+
     const reviewId = Number(request.params?.id)
 
     // Verify ownership + grab the review's uuid for the storage path.
@@ -77,6 +80,9 @@ export default new Action({
       .executeTakeFirst() as { id: number, user_id: number | null, uuid: string | null, status: string | null } | undefined
 
     if (!review || review.user_id == null || Number(review.user_id) !== Number(userId))
+      return response.json({ error: 'Review not found' }, 404)
+
+    if (review.status === 'removed')
       return response.json({ error: 'Review not found' }, 404)
 
     // Per-review photo cap. Counts existing rows so a user who

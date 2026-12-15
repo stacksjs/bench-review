@@ -5,6 +5,33 @@
   const search = useStore('search')
   const judgesStore = useStore('judges')
   const notifications = useStore('notifications')
+  const i18nStore = useStore('i18n')
+
+  function t(key: string, params?: Record<string, string | number>): string {
+    return i18nStore.t(key, params)
+  }
+  function isEnglish(): boolean {
+    return i18nStore.isEnglish()
+  }
+  function isSpanish(): boolean {
+    return i18nStore.isSpanish()
+  }
+  function setLang(next: 'en' | 'es'): void {
+    i18nStore.setLocale(next)
+  }
+
+  // Active nav indicator (mirrors AdminShell.stx).
+  const headerPath = state<string>(useRoute().path)
+  const syncHeaderPath = (): void => headerPath.set(useRoute().path)
+  useEventListener('stx:navigate', syncHeaderPath)
+  useEventListener('popstate', syncHeaderPath)
+
+  function navIsActive(prefix: string): boolean {
+    const cur = headerPath()
+    if (prefix === '/review')
+      return cur === '/review' || cur.startsWith('/review/')
+    return cur === prefix || cur.startsWith(`${prefix}/`)
+  }
 
   // Mobile navigation (bench-review#90). The header's three regions are all
   // `hidden lg:flex`, so below that breakpoint this panel is the only way to
@@ -115,25 +142,25 @@
 
   // Notification phrasing — short, scannable, derived per row.
   function notificationLabel(n: { type: string, actor: { name: string } | null, review: { title: string } | null }): string {
-    const reviewTitle = n.review?.title ?? 'your review'
+    const reviewTitle = n.review?.title ?? t('nav.notif_your_review')
     const truncated = reviewTitle.length > 40 ? reviewTitle.slice(0, 38) + '…' : reviewTitle
     if (n.type === 'like') {
-      const who = n.actor?.name ?? 'Someone'
-      return `${who} found "${truncated}" helpful`
+      const who = n.actor?.name ?? t('nav.notif_someone')
+      return t('nav.notif_like', { who, title: truncated })
     }
-    if (n.type === 'approved') return `Your review "${truncated}" was approved`
-    if (n.type === 'rejected') return `Your review "${truncated}" was declined`
+    if (n.type === 'approved') return t('nav.notif_approved', { title: truncated })
+    if (n.type === 'rejected') return t('nav.notif_rejected', { title: truncated })
     // Publish fan-out. These go to people who did NOT write the review, so
     // the phrasing must not say "your review" (bench-review#57).
-    if (n.type === 'judge_review') return `A new review of you was published: "${truncated}"`
-    if (n.type === 'followed_review') return `New review of a judge you follow: "${truncated}"`
+    if (n.type === 'judge_review') return t('nav.notif_judge_review', { title: truncated })
+    if (n.type === 'followed_review') return t('nav.notif_followed_review', { title: truncated })
     // Back to the review's author. "your review" is correct here, unlike the
     // two fan-out types above.
     if (n.type === 'comment') {
-      const who = n.actor?.name ?? 'Someone'
-      return `${who} commented on "${truncated}"`
+      const who = n.actor?.name ?? t('nav.notif_someone')
+      return t('nav.notif_comment', { who, title: truncated })
     }
-    return 'New notification'
+    return t('nav.notif_default')
   }
 
   function notificationLink(n: { type: string, review: { id: number } | null }): string | null {
@@ -144,21 +171,42 @@
   // tight. Falls back to absolute date past a week.
   function relativeTime(iso: string): string {
     if (!iso) return ''
-    const t = new Date(iso).getTime()
-    if (!Number.isFinite(t)) return ''
-    const diffS = Math.max(0, Math.floor((Date.now() - t) / 1000))
-    if (diffS < 60) return 'just now'
+    const tMs = new Date(iso).getTime()
+    if (!Number.isFinite(tMs)) return ''
+    const diffS = Math.max(0, Math.floor((Date.now() - tMs) / 1000))
+    if (diffS < 60) return t('nav.just_now')
     if (diffS < 3600) return `${Math.floor(diffS / 60)}m`
     if (diffS < 86400) return `${Math.floor(diffS / 3600)}h`
     if (diffS < 604800) return `${Math.floor(diffS / 86400)}d`
-    return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+    return i18nStore.formatDate(iso, { month: 'short', day: 'numeric' })
   }
 
-  // Start polling when authenticated. The store guards re-starts so
+  // Poll while someone is signed in. The store guards re-starts so
   // the effect can fire on every nav without spinning up duplicates.
+  // With nobody signed in, after a sign-out or once a session has ended,
+  // the store drops the list it held and stops.
   effect(() => {
     if (auth.isAuthenticated()) notifications.startPolling()
-    else notifications.stopPolling()
+    else notifications.clear()
+  })
+
+  // A tab coming back into view re-syncs the session first (catching sign-outs
+  // or account switches made in another tab) before polling notifications.
+  // visibilitychange bubbles from the document up to the window, where
+  // useEventListener listens, and it removes the listener with the header.
+  useEventListener('visibilitychange', () => {
+    void auth.syncSessionOnVisible().then((status) => {
+      if (status === 'signed-in' || (status === 'unknown' && auth.isAuthenticated()))
+        void notifications.pollNow()
+    })
+  })
+
+  // Close mobile drawer or header popovers on Escape.
+  useEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.key !== 'Escape') return
+    if (mobileMenuOpen()) closeMobileMenu()
+    if (bellOpen()) bellOpen.set(false)
+    if (userMenuOpen()) userMenuOpen.set(false)
   })
 
   // `auth.isAuthenticated` is a derived signal that reads `user()`, which the
@@ -214,6 +262,28 @@
   // Highlighted index for arrow-key navigation. -1 = nothing highlighted
   // (mouse mode). Combined judges-then-courts ordering.
   const highlight = state<number>(-1)
+
+  const highlightedJudgeResults = derived(() => {
+    const active = highlight()
+    return judgesStore.searchResults().map((judge, idx) => ({
+      ...judge,
+      _idx: idx,
+      _cls: idx === active ? 'bg-blue-50 text-blue-900' : 'hover:bg-gray-50',
+    }))
+  })
+
+  const highlightedCourtResults = derived(() => {
+    const active = highlight()
+    const offset = judgesStore.searchResults().length
+    return filteredCourtResults().map((court, i) => {
+      const idx = offset + i
+      return {
+        ...court,
+        _idx: idx,
+        _cls: idx === active ? 'bg-blue-50 text-blue-900' : 'hover:bg-gray-50',
+      }
+    })
+  })
 
   function handleHeaderInput(event: Event): void {
     const value = (event.target as HTMLInputElement).value
@@ -322,36 +392,60 @@
   // generic placeholder avatar. The `__bench_fallback_applied` flag
   // prevents an infinite loop if the placeholder itself ever 404s.
   //
-  // Registered once globally via the window flag — BenchHeader's IIFE
-  // re-runs on every SPA nav, but we only want one listener attached.
-  if (typeof window !== 'undefined' && !(window as any).__benchBrokenImageHandler) {
-    ;(window as any).__benchBrokenImageHandler = true
-    document.addEventListener('error', (e) => {
-      const t = e.target as HTMLElement
-      if (!t || t.tagName !== 'IMG') return
-      const img = t as HTMLImageElement & { __bench_fallback_applied?: boolean }
-      if (img.__bench_fallback_applied) return
-      img.__bench_fallback_applied = true
-      img.src = '/images/avatars/default-user.svg'
-      // Drop the grayscale filter so the neutral fallback shows in full
-      // tone — otherwise the gray SVG turns into a near-white blob.
-      img.classList.remove('grayscale', 'filter')
-    }, true)
-  }
+  // The header stays mounted across client-side navigation, so this runs
+  // once per page load, and useEventListener removes the listener if the
+  // header is ever destroyed.
+  useEventListener('error', (e: Event) => {
+    const t = e.target as HTMLElement
+    if (!t || t.tagName !== 'IMG') return
+    const img = t as HTMLImageElement & { __bench_fallback_applied?: boolean }
+    if (img.__bench_fallback_applied) return
+    img.__bench_fallback_applied = true
+    img.src = '/images/avatars/default-user.svg'
+    // Drop the grayscale filter so the neutral fallback shows in full
+    // tone — otherwise the gray SVG turns into a near-white blob.
+    img.classList.remove('grayscale', 'filter')
+  }, { capture: true })
 
 </script>
-<header class="z-10">
-  <nav class="flex items-center justify-between mx-auto p-6 lg:px-8 bg-white border-b border-gray-200" aria-label="Global">
-    <div class="flex gap-x-16 items-center">
-      <StxLink to="/">
-        <span class="sr-only">Judge Review</span>
-        <img class="h-16" src="/images/bench/logo.png" alt="Bench Review">
+<header class="z-20 bg-white border-b border-gray-200">
+  <nav class="flex gap-x-6 items-center justify-between mx-auto px-4 py-3.5 sm:px-6 lg:px-8 max-w-7xl" aria-label="Global">
+    <div class="flex gap-x-10 items-center">
+      <StxLink to="/" class="flex-none rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2">
+        <span class="sr-only">Bench Review</span>
+        <img
+          class="h-11 w-auto"
+          width="80"
+          height="44"
+          src="/images/bench/logo.png"
+          alt="Bench Review"
+        >
       </StxLink>
-      <div class="hidden lg:flex lg:gap-x-8">
-        <StxLink to="/judges" class="font-semibold text-gray-900 text-sm/6 border-b-2 border-transparent hover:border-blue-600 duration-200 transition-colors">Find Judges</StxLink>
-        <StxLink to="/court-houses" class="font-semibold text-gray-900 text-sm/6 border-b-2 border-transparent hover:border-blue-600 duration-200 transition-colors">Find CourtHouses</StxLink>
-        <StxLink to="/review" class="font-semibold text-gray-900 text-sm/6 border-b-2 border-transparent hover:border-blue-600 duration-200 transition-colors">Write Review</StxLink>
-        <StxLink to="/reviews" class="font-semibold text-gray-900 text-sm/6 border-b-2 border-transparent hover:border-blue-600 duration-200 transition-colors">Reviews</StxLink>
+      <div class="hidden lg:flex lg:gap-x-6">
+        <StxLink
+          to="/judges"
+          x-aria-current="navIsActive('/judges') ? 'page' : undefined"
+          class="py-1 font-semibold text-sm/6 whitespace-nowrap border-b-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-4 duration-200 transition-colors"
+          x-class="navIsActive('/judges') ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-900 hover:border-blue-600 hover:text-blue-700'"
+        ><span x-text="t('nav.find_judges')">Find Judges</span></StxLink>
+        <StxLink
+          to="/court-houses"
+          x-aria-current="navIsActive('/court-houses') ? 'page' : undefined"
+          class="py-1 font-semibold text-sm/6 whitespace-nowrap border-b-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-4 duration-200 transition-colors"
+          x-class="navIsActive('/court-houses') ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-900 hover:border-blue-600 hover:text-blue-700'"
+        ><span x-text="t('nav.courthouses')">Courthouses</span></StxLink>
+        <StxLink
+          to="/review"
+          x-aria-current="navIsActive('/review') ? 'page' : undefined"
+          class="py-1 font-semibold text-sm/6 whitespace-nowrap border-b-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-4 duration-200 transition-colors"
+          x-class="navIsActive('/review') ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-900 hover:border-blue-600 hover:text-blue-700'"
+        ><span x-text="t('nav.write_review')">Write a Review</span></StxLink>
+        <StxLink
+          to="/reviews"
+          x-aria-current="navIsActive('/reviews') ? 'page' : undefined"
+          class="py-1 font-semibold text-sm/6 whitespace-nowrap border-b-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-4 duration-200 transition-colors"
+          x-class="navIsActive('/reviews') ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-900 hover:border-blue-600 hover:text-blue-700'"
+        ><span x-text="t('nav.reviews')">Reviews</span></StxLink>
       </div>
     </div>
     {{-- Mobile menu trigger. `lg:hidden` is the mirror of the three
@@ -364,13 +458,13 @@
       aria-controls="bench-mobile-menu"
       class="lg:hidden -m-2.5 p-2.5 text-gray-700 hover:bg-gray-50 rounded-md"
     >
-      <span class="sr-only">Open main menu</span>
+      <span class="sr-only" x-text="t('nav.open_menu')">Open main menu</span>
       <Icon name="menu" size="24" />
     </button>
 
-    <div class="hidden lg:flex relative flex-1 justify-center mx-8 max-w-md">
+    <div class="hidden lg:flex relative flex-1 justify-center mx-6 max-w-md">
       <form class="w-full" @submit.prevent="submitHeaderSearch()">
-        <label for="header-search" class="sr-only">Search</label>
+        <label for="header-search" class="sr-only" x-text="t('nav.search')">Search</label>
         {{-- `:value`+`@input` rather than `x-model` so the keystroke
             handler can fire `searchJudges` debounce + courts filter +
             dropdown visibility on every change. `x-model` would
@@ -385,6 +479,7 @@
           @blur="handleBlur()"
           autocomplete="off"
           placeholder="Search judges or courts..."
+          x-placeholder="t('nav.search_placeholder')"
           class="block px-3 py-2 w-full text-gray-900 sm:text-sm placeholder:text-gray-400 bg-white border-0 ring-1 ring-gray-200 ring-inset rounded-lg focus:ring-2 focus:ring-blue-600 focus:ring-inset"
         >
       </form>
@@ -427,14 +522,22 @@
             scope at signals.ts:2092-2105) sees the read-through on
             every re-evaluation. --}}
         <div class="py-1" x-class="judgesStore.searchResults().length > 0 ? '' : 'hidden'">
-          <div class="px-3 py-1.5 font-semibold text-gray-500 text-xs tracking-wider uppercase">Judges</div>
+          <div class="px-3 py-1.5 font-semibold text-gray-500 text-xs tracking-wider uppercase" x-text="t('nav.search_judges_heading')">Judges</div>
           <button
-            :for="judge in judgesStore.searchResults"
+            :for="judge in highlightedJudgeResults"
             type="button"
             @mousedown.prevent="pickJudge(judge)"
-            class="flex gap-x-3 items-center px-3 py-2 w-full text-left hover:bg-gray-50"
+            @mouseenter="highlight.set(judge._idx)"
+            class="flex gap-x-3 items-center px-3 py-2 w-full text-left transition-colors"
+            x-class="judge._cls"
           >
-            <img alt="Judge" src="/images/avatars/default-user.svg" class="object-cover h-8 w-8 rounded-full" x-src="judge.photo || '/images/avatars/default-user.svg'" x-alt="judge.name || 'Judge'">
+            <img
+              alt="Judge"
+              src="/images/avatars/default-user.svg"
+              class="object-cover h-8 w-8 rounded-full"
+              x-src="judge.photo || '/images/avatars/default-user.svg'"
+              x-alt="judge.name || 'Judge'"
+            >
             <div class="flex-1 min-w-0">
               <p class="font-medium text-gray-900 text-sm truncate">{{ judge.name }}</p>
               <p class="text-gray-500 text-xs truncate">{{ (judge.court && judge.court.name) ? judge.court.name : (judge.location || '') }}</p>
@@ -442,12 +545,14 @@
           </button>
         </div>
         <div class="py-1 border-gray-100 border-t" x-class="filteredCourtResults().length > 0 ? '' : 'hidden'">
-          <div class="px-3 py-1.5 font-semibold text-gray-500 text-xs tracking-wider uppercase">Courthouses</div>
+          <div class="px-3 py-1.5 font-semibold text-gray-500 text-xs tracking-wider uppercase" x-text="t('nav.search_courts_heading')">Courthouses</div>
           <button
-            :for="court in filteredCourtResults"
+            :for="court in highlightedCourtResults"
             type="button"
             @mousedown.prevent="pickCourt(court)"
-            class="flex gap-x-3 items-center px-3 py-2 w-full text-left hover:bg-gray-50"
+            @mouseenter="highlight.set(court._idx)"
+            class="flex gap-x-3 items-center px-3 py-2 w-full text-left transition-colors"
+            x-class="court._cls"
           >
             <div class="flex flex-shrink-0 items-center justify-center h-8 w-8 bg-gray-100 rounded">
               <svg class="h-4 w-4 text-gray-500" viewBox="0 0 20 20" fill="currentColor"><path d="M10.394 2.08a1 1 0 00-.788 0l-7 3A1 1 0 003 7v11a1 1 0 001 1h12a1 1 0 001-1V7a1 1 0 00-.606-.92l-7-3zM5 9h2v6H5V9zm6 0h2v6h-2V9z"/></svg>
@@ -469,14 +574,40 @@
         class="absolute left-0 right-0 top-full z-20 mt-1 px-3 py-3 text-gray-500 text-sm bg-white border border-gray-200 rounded-lg shadow-lg"
         :show="showEmpty"
         style="display:none"
+        x-text="t('nav.search_no_matches')"
       >
         No matches. Press Enter to search all results.
       </div>
     </div>
-    <div class="hidden lg:flex gap-x-4 items-center lg:flex-1 lg:justify-end">
-      <div :if="!isAuthenticated()" class="flex gap-x-4 items-center">
-        <StxLink to="/login" class="font-semibold text-gray-700 text-sm/6 hover:text-blue-700 transition-colors">Log in</StxLink>
-        <StxLink to="/register" class="inline-flex items-center px-3.5 py-2 font-semibold text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-blue-600/25 shadow-sm transition active:scale-[0.98]">Sign up</StxLink>
+    <div class="hidden lg:flex gap-x-3 items-center lg:flex-1 lg:justify-end">
+      <div
+        role="group"
+        aria-label="Language"
+        x-aria-label="t('lang.label')"
+        class="inline-flex items-center p-0.5 bg-gray-100 border border-gray-200 rounded-lg"
+      >
+        <button
+          type="button"
+          title="English"
+          aria-pressed="true"
+          x-aria-pressed="isEnglish() ? 'true' : 'false'"
+          @click="setLang('en')"
+          class="px-2 py-1 font-semibold text-xs rounded-md transition-colors"
+          x-class="isEnglish() ? 'bg-white text-gray-900 shadow-xs' : 'bg-transparent text-gray-600 hover:text-gray-900 shadow-none'"
+        >EN</button>
+        <button
+          type="button"
+          title="Español"
+          aria-pressed="false"
+          x-aria-pressed="isSpanish() ? 'true' : 'false'"
+          @click="setLang('es')"
+          class="px-2 py-1 font-semibold text-xs rounded-md transition-colors"
+          x-class="isSpanish() ? 'bg-white text-gray-900 shadow-xs' : 'bg-transparent text-gray-600 hover:text-gray-900 shadow-none'"
+        >ES</button>
+      </div>
+      <div :if="!isAuthenticated()" class="flex gap-x-3 items-center">
+        <StxLink to="/login" x-to="auth.signInUrl('/login')" class="font-semibold text-gray-700 text-sm/6 whitespace-nowrap hover:text-blue-700 transition-colors"><span x-text="t('nav.log_in')">Log in</span></StxLink>
+        <StxLink to="/register" x-to="auth.signInUrl('/register')" class="inline-flex items-center px-3.5 py-2 font-semibold text-sm text-white whitespace-nowrap bg-blue-600 hover:bg-blue-700 rounded-lg shadow-blue-600/25 shadow-sm transition active:scale-[0.98]"><span x-text="t('nav.sign_up')">Sign up</span></StxLink>
       </div>
       <div :else class="flex gap-x-4 items-center">
         {{-- Admin shortcut. Visible only to users whose `roles` array
@@ -502,7 +633,16 @@
             class="inline-flex relative items-center justify-center h-9 w-9 text-gray-500 hover:text-blue-700 hover:bg-blue-50 rounded-full focus-visible:ring-2 focus-visible:ring-blue-400 focus:outline-none transition-colors"
             aria-label="Notifications"
           >
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <svg
+              viewBox="0 0 24 24"
+              width="20"
+              height="20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
               <path d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
             </svg>
             {{-- Unread badge. CSS-toggled via x-class hidden so the
@@ -524,12 +664,13 @@
             x-class="bellOpen() ? '' : 'hidden'"
           >
             <div class="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-              <p class="font-semibold text-gray-900 text-sm">Notifications</p>
+              <p class="font-semibold text-gray-900 text-sm" x-text="t('nav.notifications')">Notifications</p>
               <button
                 type="button"
                 @mousedown.prevent="handleMarkAllRead()"
                 class="font-medium text-gray-500 text-xs hover:text-gray-900 disabled:opacity-40 disabled:cursor-not-allowed"
                 x-disabled="!notifications.hasUnread"
+                x-text="t('nav.mark_all_read')"
               >Mark all read</button>
             </div>
             <div class="overflow-y-auto max-h-96">
@@ -538,8 +679,8 @@
                 class="px-4 py-10 text-center"
                 x-class="notifications.items().length === 0 ? '' : 'hidden'"
               >
-                <p class="font-medium text-gray-500 text-sm">No notifications yet</p>
-                <p class="mt-1 text-gray-400 text-xs">You're all caught up.</p>
+                <p class="font-medium text-gray-500 text-sm" x-text="t('nav.no_notifications')">No notifications yet</p>
+                <p class="mt-1 text-gray-400 text-xs" x-text="t('nav.all_caught_up')">You're all caught up.</p>
               </div>
               <ul x-class="notifications.items().length > 0 ? 'divide-gray-100 divide-y' : 'hidden'">
                 <li :for="n in notifications.items" class="hover:bg-gray-50">
@@ -560,7 +701,7 @@
               </ul>
             </div>
             <div class="px-4 py-2 text-center border-gray-100 border-t">
-              <StxLink to="/notifications" class="font-medium text-gray-600 text-xs hover:text-gray-900">View all</StxLink>
+              <StxLink to="/notifications" class="font-medium text-gray-600 text-xs hover:text-gray-900"><span x-text="t('nav.view_all')">View all</span></StxLink>
             </div>
           </div>
         </div>
@@ -583,7 +724,10 @@
             <svg
               class="hidden sm:block text-gray-400 transition-transform"
               x-class="userMenuOpen() ? 'rotate-180' : ''"
-              viewBox="0 0 20 20" width="14" height="14" fill="currentColor"
+              viewBox="0 0 20 20"
+              width="14"
+              height="14"
+              fill="currentColor"
             >
               <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.06l3.71-3.83a.75.75 0 111.08 1.04l-4.25 4.39a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z" clip-rule="evenodd" />
             </svg>
@@ -626,44 +770,80 @@
                 @mousedown="closeUserMenu()"
                 class="flex gap-3 items-center px-4 py-2 text-gray-700 text-sm hover:bg-gray-50"
               >
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
                   <path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
                   <circle cx="12" cy="7" r="4" />
                 </svg>
-                Profile
+                <span x-text="t('nav.profile')">Profile</span>
               </StxLink>
               <StxLink
                 to="/my-reviews"
                 @mousedown="closeUserMenu()"
                 class="flex gap-3 items-center px-4 py-2 text-gray-700 text-sm hover:bg-gray-50"
               >
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
                   <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
                   <path d="M14 2v6h6" />
                   <path d="M9 13h6M9 17h4" />
                 </svg>
-                My reviews
+                <span x-text="t('nav.my_reviews')">My reviews</span>
               </StxLink>
               <StxLink
                 to="/notifications"
                 @mousedown="closeUserMenu()"
                 class="flex gap-3 items-center px-4 py-2 text-gray-700 text-sm hover:bg-gray-50"
               >
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
                   <path d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
                 </svg>
-                Notifications
+                <span x-text="t('nav.notifications')">Notifications</span>
               </StxLink>
               <StxLink
                 to="/settings"
                 @mousedown="closeUserMenu()"
                 class="flex gap-3 items-center px-4 py-2 text-gray-700 text-sm hover:bg-gray-50"
               >
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
                   <circle cx="12" cy="12" r="3" />
                   <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" />
                 </svg>
-                Settings
+                <span x-text="t('nav.settings')">Settings</span>
               </StxLink>
             </div>
 
@@ -678,7 +858,16 @@
                 @mousedown="closeUserMenu()"
                 class="flex gap-3 items-center px-4 py-2 text-gray-700 text-sm hover:bg-gray-50"
               >
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
                   <path d="M12 2l9 4-9 4-9-4 9-4z" />
                   <path d="M21 10v6c0 1-4 3-9 3s-9-2-9-3v-6" />
                 </svg>
@@ -689,12 +878,26 @@
                 @mousedown="closeUserMenu()"
                 class="flex gap-3 items-center px-4 py-2 text-gray-700 text-sm hover:bg-gray-50"
               >
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
                   <circle cx="12" cy="12" r="10" />
                   <path d="M9.09 9a3 3 0 015.83 1c0 2-3 3-3 3" />
-                  <line x1="12" y1="17" x2="12.01" y2="17" />
+                  <line
+                    x1="12"
+                    y1="17"
+                    x2="12.01"
+                    y2="17"
+                  />
                 </svg>
-                Help &amp; FAQ
+                <span x-text="t('nav.help_faq')">Help &amp; FAQ</span>
               </StxLink>
             </div>
 
@@ -707,12 +910,26 @@
                 @mousedown.prevent="handleLogout()"
                 class="flex gap-3 items-center px-4 py-2 w-full text-red-600 text-sm hover:bg-red-50"
               >
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
                   <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4" />
                   <polyline points="16 17 21 12 16 7" />
-                  <line x1="21" y1="12" x2="9" y2="12" />
+                  <line
+                    x1="21"
+                    y1="12"
+                    x2="9"
+                    y2="12"
+                  />
                 </svg>
-                Sign out
+                <span x-text="t('nav.sign_out')">Sign out</span>
               </button>
             </div>
           </div>
@@ -738,18 +955,28 @@
 
     <div class="fixed inset-y-0 overflow-y-auto right-0 z-50 px-6 py-6 w-full sm:max-w-sm bg-white sm:ring-1 sm:ring-gray-900/10">
       <div class="flex items-center justify-between">
-        <StxLink to="/" class="-m-1.5 p-1.5">
+        <StxLink to="/" @click="closeMobileMenu()" class="-m-1.5 p-1.5">
           <span class="sr-only">Bench Review</span>
-          <img class="h-10 w-auto" src="/images/bench/logo.png" alt="Bench Review">
+          <img
+          class="h-10 w-auto"
+          width="73"
+          height="40"
+          src="/images/bench/logo.png"
+          alt="Bench Review"
+        >
         </StxLink>
-        <button type="button" @click="closeMobileMenu()" class="-m-2.5 p-2.5 text-gray-700 hover:bg-gray-50 rounded-md">
+        <button
+          type="button"
+          @click="closeMobileMenu()"
+          class="-m-2.5 p-2.5 text-gray-700 hover:bg-gray-50 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600"
+        >
           <span class="sr-only">Close menu</span>
           <Icon name="x" size="24" />
         </button>
       </div>
 
       <form class="mt-6" @submit.prevent="submitMobileSearch()">
-        <label for="mobile-search" class="sr-only">Search judges or courts</label>
+        <label for="mobile-search" class="sr-only" x-text="t('nav.search_placeholder')">Search judges or courts</label>
         <input
           id="mobile-search"
           type="text"
@@ -757,41 +984,96 @@
           @input="handleMobileSearchInput($event)"
           autocomplete="off"
           placeholder="Search judges or courts..."
+          x-placeholder="t('nav.search_placeholder')"
           class="block px-3 py-2 w-full text-gray-900 sm:text-sm placeholder:text-gray-400 bg-white border-0 ring-1 ring-gray-200 ring-inset rounded-lg focus:ring-2 focus:ring-blue-600 focus:ring-inset"
         >
       </form>
 
+      <div class="flex items-center justify-between mt-4 px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg">
+        <span class="font-medium text-gray-700 text-sm" x-text="t('lang.label')">Language</span>
+        <div role="group" aria-label="Language" class="inline-flex items-center p-0.5 bg-white border border-gray-200 rounded-md">
+          <button
+            type="button"
+            aria-pressed="true"
+            x-aria-pressed="isEnglish() ? 'true' : 'false'"
+            @click="setLang('en')"
+            class="px-2.5 py-1 font-semibold text-xs rounded transition-colors"
+            x-class="isEnglish() ? 'bg-blue-600 text-white' : 'text-gray-600 hover:text-gray-900'"
+          >English</button>
+          <button
+            type="button"
+            aria-pressed="false"
+            x-aria-pressed="isSpanish() ? 'true' : 'false'"
+            @click="setLang('es')"
+            class="px-2.5 py-1 font-semibold text-xs rounded transition-colors"
+            x-class="isSpanish() ? 'bg-blue-600 text-white' : 'text-gray-600 hover:text-gray-900'"
+          >Español</button>
+        </div>
+      </div>
+
       <div class="flow-root mt-6">
         <div class="-my-6 divide-gray-500/10 divide-y">
           <div class="py-6 space-y-2">
-            <StxLink to="/judges" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">Find Judges</StxLink>
-            <StxLink to="/court-houses" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">Court Houses</StxLink>
-            <StxLink to="/review" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">Write a Review</StxLink>
-            <StxLink to="/reviews" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">Reviews</StxLink>
-            <StxLink to="/judges/submit" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">Submit a Judge</StxLink>
+            <StxLink to="/judges" @click="closeMobileMenu()" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg"><span x-text="t('nav.find_judges')">Find Judges</span></StxLink>
+            <StxLink to="/court-houses" @click="closeMobileMenu()" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg"><span x-text="t('nav.court_houses')">Court Houses</span></StxLink>
+            <StxLink to="/review" @click="closeMobileMenu()" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg"><span x-text="t('nav.write_review')">Write a Review</span></StxLink>
+            <StxLink to="/reviews" @click="closeMobileMenu()" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg"><span x-text="t('nav.reviews')">Reviews</span></StxLink>
+            <StxLink to="/judges/submit" @click="closeMobileMenu()" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg"><span x-text="t('nav.submit_judge')">Submit a Judge</span></StxLink>
           </div>
 
           {{-- Signed-in links. `:show`, not `:if`, for the same reason as the
               panel itself, and because bindIf drops a branch that is false at
               first render and never brings it back when auth resolves. --}}
           <div :show="isAuthenticated()" style="display:none" class="py-6 space-y-2">
-            <StxLink to="/notifications" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">Notifications</StxLink>
-            <StxLink to="/profile" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">Profile</StxLink>
-            <StxLink to="/my-reviews" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">My reviews</StxLink>
-            <StxLink to="/settings" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">Settings</StxLink>
+            <div class="flex gap-3 items-center mb-3 pb-3 border-b border-gray-100">
+              <div class="flex flex-none items-center justify-center h-9 w-9 font-semibold text-blue-700 text-xs bg-blue-50 ring-1 ring-blue-100 rounded-full">{{ userInitials }}</div>
+              <div class="min-w-0">
+                <p class="font-semibold text-gray-900 text-sm truncate">{{ userName }}</p>
+                <p class="text-gray-500 text-xs truncate">{{ userEmail }}</p>
+              </div>
+            </div>
+            <StxLink
+              to="/admin"
+              :show="auth.isAdmin"
+              style="display:none"
+              @click="closeMobileMenu()"
+              class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-blue-700 hover:bg-blue-50 rounded-lg"
+            ><span x-text="t('nav.admin')">Admin</span></StxLink>
+            <StxLink to="/notifications" @click="closeMobileMenu()" class="flex items-center justify-between -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">
+              <span x-text="t('nav.notifications')">Notifications</span>
+              <span
+                :show="notifications.hasUnread"
+                style="display:none"
+                class="inline-flex items-center justify-center px-2 py-0.5 font-semibold text-white text-xs tabular-nums bg-blue-600 rounded-full"
+              >{{ notifications.unreadCount }}</span>
+            </StxLink>
+            <StxLink to="/profile" @click="closeMobileMenu()" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg"><span x-text="t('nav.profile')">Profile</span></StxLink>
+            <StxLink to="/my-reviews" @click="closeMobileMenu()" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg"><span x-text="t('nav.my_reviews')">My reviews</span></StxLink>
+            <StxLink to="/settings" @click="closeMobileMenu()" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg"><span x-text="t('nav.settings')">Settings</span></StxLink>
             {{-- A button, not a link to /logout: that route does not exist.
                 Signing out is a store action, the same one the desktop user
                 menu calls. --}}
             <button
               type="button"
               @click="handleMobileLogout()"
+              x-text="t('nav.sign_out')"
               class="block -mx-3 px-3 py-2 w-full font-semibold text-base/7 text-left text-red-600 hover:bg-red-50 rounded-lg"
             >Sign out</button>
           </div>
 
           <div :show="!isAuthenticated()" class="py-6">
-            <StxLink to="/register" class="block -mx-3 mb-2 px-3 py-2.5 font-semibold text-base/7 text-center text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-blue-600/25 shadow-sm transition active:scale-[0.98]">Sign up</StxLink>
-            <StxLink to="/login" class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg">Log in</StxLink>
+            <StxLink
+              to="/register"
+              x-to="auth.signInUrl('/register')"
+              @click="closeMobileMenu()"
+              class="block -mx-3 mb-2 px-3 py-2.5 font-semibold text-base/7 text-center text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-blue-600/25 shadow-sm transition active:scale-[0.98]"
+            ><span x-text="t('nav.sign_up')">Sign up</span></StxLink>
+            <StxLink
+              to="/login"
+              x-to="auth.signInUrl('/login')"
+              @click="closeMobileMenu()"
+              class="block -mx-3 px-3 py-2 font-semibold text-base/7 text-gray-900 hover:text-blue-700 hover:bg-blue-50 rounded-lg"
+            ><span x-text="t('nav.log_in')">Log in</span></StxLink>
           </div>
         </div>
       </div>

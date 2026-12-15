@@ -49,12 +49,12 @@ export default {
       meta: [
         { name: 'description', content: site.seo.description },
       ],
-      // ts-analytics, added like a Nuxt module — just an App ID (Fathom-style),
-      // set once in config/ts-analytics.ts. The endpoint is baked into the
-      // integration; override per-env via the TS_ANALYTICS_ENDPOINT env var.
-      script: [
-        ...tsAnalytics({ appId: TS_ANALYTICS_APP_ID }),
-      ],
+      // ts-analytics, added like a Nuxt module — only injected when an explicit
+      // TS_ANALYTICS_ENDPOINT is configured so local builds never fire dead
+      // requests at an unstarted localhost:2027 collector.
+      script: process.env.TS_ANALYTICS_ENDPOINT?.trim()
+        ? [...tsAnalytics({ appId: TS_ANALYTICS_APP_ID })]
+        : [],
       // Self-hosted Geist webfont (preload + @font-face + body override).
       // Static pages get the same tags spliced in by build.ts — the SSG
       // ignores app.head, this covers the dev server shell.

@@ -67,6 +67,16 @@ Every store calls the API with a **relative** path (`/api/auth`, `/api/me`,
 Without the proxy every API call resolves against the static origin and 404s,
 so the site renders its shells and then stays empty forever.
 
+The proxy must also write `X-Forwarded-For` and `X-Real-IP` itself, from the
+address the request came from, rather than pass on what the caller sent. The
+API believes those headers when the request reaches it from a loopback or
+private address, which is where the proxy sits, and keys its rate limits on
+the address they name, sign-in attempts included. A proxy that passes the
+caller's own header on lets every made-up address start a fresh budget. rpx
+writes them this way. On nginx that is `proxy_set_header X-Forwarded-For
+$remote_addr;` and the same for `X-Real-IP`. `preview.ts` does it too, and
+`tests/unit/preview-proxy.test.ts` checks it.
+
 `preview.ts` fakes both locally so the built artifact can be exercised
 end-to-end before shipping — that is a local convenience, not a substitute for
 configuring them at the host.

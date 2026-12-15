@@ -12,7 +12,13 @@
  *      `issueAdminLoginCode`. No token is issued. The response carries an
  *      opaque `challenge` and a masked destination.
  *   2. `AdminMfaVerifyAction` calls `verifyAdminLoginCode` with the challenge
- *      and the 6 digits from the email, and only then mints a session.
+ *      and the 6 digits from the email, and only then mints a session. It
+ *      records that session with `recordAdminSession`.
+ *
+ * The admin middleware asks `isAdminSession` on every admin request. Without
+ * that, the code guarded only this sign-in page: an admin who signed in at
+ * the public /login with the password alone still had the role, and the role
+ * was all the middleware checked.
  *
  * ── Why email and not TOTP ──────────────────────────────────────────────────
  * The framework already ships TOTP (`@stacksjs/auth`'s two-factor module) and
@@ -27,6 +33,7 @@
 import { randomBytes, randomInt } from 'node:crypto'
 import { config } from '@stacksjs/config'
 import { db } from '@stacksjs/database'
+import { getDatabaseDialect, mutationCount, sqlHelpers } from '@stacksjs/database/runtime'
 import { makeHash, verifyHash } from '@stacksjs/security'
 
 /** How long a code is good for. Long enough to find the email, short enough that a leaked inbox later is useless. */
@@ -141,22 +148,53 @@ export async function verifyAdminLoginCode(challenge: string, code: string): Pro
     return { ok: false, reason: 'expired' }
 
   const matches = await verifyHash(code, row.code_hash).catch(() => false)
+  const sql = sqlHelpers(getDatabaseDialect())
+  const nowIso = new Date().toISOString()
+
   if (!matches) {
-    // Count the attempt BEFORE returning, so a client that hangs up mid-request
-    // still paid for the guess.
-    await db.updateTable('admin_login_codes')
-      .set({ attempts: Number(row.attempts) + 1, updated_at: new Date().toISOString() } as any)
-      .where('id', '=', row.id)
-      .execute()
+    // Atomically increment attempts so concurrent wrong guesses cannot overwrite
+    // each other and bypass the 5-attempt lockout.
+    const updated = await db.transaction(async (rawTrx: any) => rawTrx.unsafe(`
+      UPDATE admin_login_codes
+      SET attempts = attempts + 1, updated_at = ${sql.param(1)}
+      WHERE id = ${sql.param(2)}
+        AND consumed_at IS NULL
+        AND attempts < ${sql.param(3)}
+    `, [nowIso, row.id, ADMIN_MFA_MAX_ATTEMPTS]))
+
+    if (mutationCount(updated) !== 1) {
+      const latest = await db.selectFrom('admin_login_codes')
+        .select(['consumed_at', 'attempts'])
+        .where('id', '=', row.id)
+        .executeTakeFirst() as { consumed_at: string | null, attempts: number } | undefined
+      if (latest?.consumed_at)
+        return { ok: false, reason: 'used' }
+      if (latest && Number(latest.attempts) >= ADMIN_MFA_MAX_ATTEMPTS)
+        return { ok: false, reason: 'locked' }
+    }
     return { ok: false, reason: 'wrong_code' }
   }
 
-  // Consume on success so a correct code cannot be replayed — e.g. from an
-  // email that is later forwarded, or a browser history entry.
-  await db.updateTable('admin_login_codes')
-    .set({ consumed_at: new Date().toISOString(), updated_at: new Date().toISOString() } as any)
-    .where('id', '=', row.id)
-    .execute()
+  // Consume atomically so two concurrent requests carrying the same valid code
+  // cannot both mint admin sessions, and a challenge locked mid-verify cannot
+  // still be consumed.
+  const claimed = await db.transaction(async (rawTrx: any) => rawTrx.unsafe(`
+    UPDATE admin_login_codes
+    SET consumed_at = ${sql.param(1)}, updated_at = ${sql.param(2)}
+    WHERE id = ${sql.param(3)}
+      AND consumed_at IS NULL
+      AND attempts < ${sql.param(4)}
+  `, [nowIso, nowIso, row.id, ADMIN_MFA_MAX_ATTEMPTS]))
+
+  if (mutationCount(claimed) !== 1) {
+    const latest = await db.selectFrom('admin_login_codes')
+      .select(['consumed_at', 'attempts'])
+      .where('id', '=', row.id)
+      .executeTakeFirst() as { consumed_at: string | null, attempts: number } | undefined
+    if (latest && Number(latest.attempts) >= ADMIN_MFA_MAX_ATTEMPTS)
+      return { ok: false, reason: 'locked' }
+    return { ok: false, reason: 'used' }
+  }
 
   return { ok: true, userId: Number(row.user_id) }
 }
@@ -174,4 +212,40 @@ export async function verifyAdminLoginCode(challenge: string, code: string): Pro
 export function mayLogCodeToConsole(): boolean {
   const env = String((config as any)?.app?.env ?? 'local').toLowerCase()
   return env === 'local' || env === 'development' || env === 'dev' || env === 'test' || env === 'testing'
+}
+
+/**
+ * The name the code step gives the token it issues, so an admin session can
+ * be told apart in a list of sessions. A label only: the framework's
+ * POST /auth/token lets any signed-in user mint a token with any name. What
+ * marks an admin session is its `admin_sessions` row.
+ */
+export const ADMIN_SESSION_TOKEN_NAME = 'admin-session'
+
+/**
+ * Record that a token was issued by the code step. Only
+ * `AdminMfaVerifyAction` calls this, after the code and the role have both
+ * been checked. Throws if the token row does not exist.
+ */
+export async function recordAdminSession(tokenId: number, userId: number): Promise<void> {
+  await db.insertInto('admin_sessions').values({
+    token_id: tokenId,
+    user_id: userId,
+    created_at: new Date().toISOString(),
+  } as any).execute()
+}
+
+/**
+ * True when the code step issued this token to this user. The admin
+ * middleware requires it on every admin request.
+ */
+export async function isAdminSession(tokenId: number, userId: number): Promise<boolean> {
+  if (!Number.isInteger(tokenId) || !Number.isInteger(userId))
+    return false
+  const row = await db.selectFrom('admin_sessions')
+    .select(['token_id'])
+    .where('token_id', '=', tokenId)
+    .where('user_id', '=', userId)
+    .executeTakeFirst()
+  return Boolean(row)
 }

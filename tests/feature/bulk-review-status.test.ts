@@ -106,7 +106,7 @@ async function bulk(payload: Record<string, unknown>): Promise<{ status: number,
 
 // Author mail is best-effort in the action; left real it reaches for SMTP
 // on 127.0.0.1:2525 and logs a stack per row. Not what these tests measure.
-;(email as any).mail.send = async () => ({ message: 'stubbed' })
+;(email as any).mail.send = async () => ({ success: true, message: 'stubbed', provider: 'stub' })
 
 describe('bulk review status', () => {
   beforeEach(() => { (Auth as any).user = async () => ({ id: ADMIN_ID }) })

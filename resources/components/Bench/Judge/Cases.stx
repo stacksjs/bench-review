@@ -66,9 +66,19 @@
     </p>
     <p class="mt-4 mx-auto max-w-md text-gray-500 text-xs">
       Federal dockets are public record. If you are looking for a specific case,
-      <a href="https://www.courtlistener.com/?type=r" class="font-medium text-blue-600 underline hover:text-blue-700" rel="noopener noreferrer" target="_blank">CourtListener</a>
+      <a
+        href="https://www.courtlistener.com/?type=r"
+        class="font-medium text-blue-600 underline hover:text-blue-700"
+        rel="noopener noreferrer"
+        target="_blank"
+      >CourtListener</a>
       and
-      <a href="https://pacer.uscourts.gov" class="font-medium text-blue-600 underline hover:text-blue-700" rel="noopener noreferrer" target="_blank">PACER</a>
+      <a
+        href="https://pacer.uscourts.gov"
+        class="font-medium text-blue-600 underline hover:text-blue-700"
+        rel="noopener noreferrer"
+        target="_blank"
+      >PACER</a>
       both carry them.
     </p>
   </div>

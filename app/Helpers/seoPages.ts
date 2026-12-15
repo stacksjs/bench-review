@@ -27,6 +27,10 @@ interface PageSeo {
 
 /** dist filename -> SEO. Static, indexable pages only. */
 export const SEO_PAGES: Record<string, PageSeo> = {
+  'index.html': {
+    path: '/',
+    description: 'Bench Review is a public directory of judges with first-hand reviews from attorneys, clerks, and court staff. Search judges by name and court.',
+  },
   'home.html': {
     path: '/',
     description: 'Bench Review is a public directory of judges with first-hand reviews from attorneys, clerks, and court staff. Search judges by name and court.',
@@ -92,6 +96,16 @@ export const SEO_PAGES: Record<string, PageSeo> = {
 export const NOINDEX_PAGES: string[] = [
   '404.html',
   'verify-email.html',
+  'admin/index.html',
+  'admin/login.html',
+  'admin/users.html',
+  'admin/reviews.html',
+  'admin/flags.html',
+  'admin/judges.html',
+  'admin/credentials.html',
+  'admin/comments.html',
+  'admin/judge-submissions.html',
+  'admin/moderation.html',
 ]
 
 /** Add `<meta name="robots" content="noindex">` unless the page has one. */

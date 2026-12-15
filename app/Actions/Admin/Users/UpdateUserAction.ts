@@ -1,7 +1,9 @@
 import { Action } from '@stacksjs/actions'
+import { Auth } from '@stacksjs/auth'
 import { db } from '@stacksjs/database'
 import { request, response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation'
+import { logModeration } from '../../../Helpers/auditLog'
 
 /**
  * PATCH /api/admin/users/{id} — update a user's name / email.
@@ -57,19 +59,47 @@ export default new Action({
     if (!target)
       return response.json({ error: 'User not found.' }, 404)
 
-    if (patch.email && patch.email !== target.email) {
+    const emailChanged = Boolean(patch.email && patch.email !== target.email)
+    if (emailChanged) {
       const dupe = await db.selectFrom('users')
         .select(['id'])
         .where('email', '=', patch.email)
         .executeTakeFirst()
       if (dupe)
         return response.json({ error: 'That email is already in use.' }, 422)
+      // Email changed — require re-verification of the new address.
+      patch.email_verified_at = null
     }
 
     await db.updateTable('users')
       .set({ ...patch, updated_at: new Date().toISOString() } as any)
       .where('id', '=', userId)
       .execute()
+
+    // Invalidate MFA codes and admin sessions when an account's email changes
+    // so pending codes sent to the old address cannot authenticate the account.
+    if (emailChanged) {
+      try {
+        await db.deleteFrom('admin_login_codes').where('user_id', '=', userId).execute()
+      }
+      catch {}
+      try {
+        await db.deleteFrom('admin_sessions').where('user_id', '=', userId).execute()
+      }
+      catch {}
+    }
+
+    const actor = await Auth.user().catch(() => null)
+    const actorId = Number((actor as any)?.id ?? 0)
+    if (actorId > 0) {
+      await logModeration({
+        actorUserId: actorId,
+        action: 'user.update',
+        targetType: 'user',
+        targetId: userId,
+        note: emailChanged ? 'Updated user profile and email' : 'Updated user profile',
+      })
+    }
 
     const updated = await db.selectFrom('users')
       .select(['id', 'email', 'name', 'created_at', 'updated_at'])

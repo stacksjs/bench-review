@@ -89,6 +89,12 @@ defineStore('adminReviews', () => {
       if (q) params.set('q', q)
       const res = await useStore('auth').authFetch(`/api/admin/reviews?${params.toString()}`)
       if (!res.ok) {
+        if (res.status === 401 || res.status === 403) {
+          reviews.set([])
+          total.set(0)
+          selectedIds.set([])
+          revealedAuthors.set({})
+        }
         actionError.set(`Failed to load reviews (${res.status})`)
         return
       }
@@ -348,6 +354,22 @@ defineStore('adminReviews', () => {
     }
   }
 
+  function reset(): void {
+    if (searchTimer) {
+      clearTimeout(searchTimer)
+      searchTimer = null
+    }
+    reviews.set([])
+    total.set(0)
+    loading.set(false)
+    query.set('')
+    page.set(1)
+    actionError.set('')
+    selectedIds.set([])
+    revealedAuthors.set({})
+    bulkRunning.set(false)
+  }
+
   return {
     reviews,
     total,
@@ -375,5 +397,6 @@ defineStore('adminReviews', () => {
     deleteReview,
     postResponse,
     deleteResponse,
+    reset,
   }
 })

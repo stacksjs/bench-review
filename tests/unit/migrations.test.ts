@@ -54,6 +54,9 @@ describe('committed migrations', () => {
       'users', 'judges', 'court_houses', 'judge_reviews', 'review_comments',
       'review_flags', 'review_drafts', 'judge_follows', 'judge_submissions',
       'subscribers', 'campaigns', 'moderation_logs', 'judge_search_queries',
+      // The framework's mailer queries it on every send. Without it the
+      // mailer only warns, sends anyway, and drops every suppression.
+      'email_suppressions',
     ])
       expect(names).toContain(table)
   })

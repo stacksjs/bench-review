@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions'
-import { Auth } from '@stacksjs/auth'
+import { Auth, isEmailVerified } from '@stacksjs/auth'
 import { request, response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation'
 import { notify } from '../../Helpers/notifications'
@@ -41,6 +41,9 @@ export default new Action({
     const userId = (authUser as any)?.id
     if (!userId)
       return response.json({ error: 'Not authenticated' }, 401)
+
+    if (!isEmailVerified(authUser as any))
+      return response.json({ error: 'Please verify your email address before marking reviews as helpful.' }, 403)
 
     const reviewId = Number(request.params?.id)
 

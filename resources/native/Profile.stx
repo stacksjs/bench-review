@@ -105,8 +105,18 @@ onMount(() => {
             <Text class="font-semibold text-[28px] text-white" :text="mark()" />
           </View>
           <Text class="mt-3 font-semibold text-[22px] text-black text-center dark:text-white" :text="name()" />
-          <Text :if="emailLine()" class="mt-1 text-center" :class="ui.subtitle" :text="emailLine()" />
-          <Text :if="countLine()" class="mt-0.5 text-center" :class="ui.caption" :text="countLine()" />
+          <Text
+            :if="emailLine()"
+            class="mt-1 text-center"
+            :class="ui.subtitle"
+            :text="emailLine()"
+          />
+          <Text
+            :if="countLine()"
+            class="mt-0.5 text-center"
+            :class="ui.caption"
+            :text="countLine()"
+          />
         </View>
 
         <Pressable

@@ -14,6 +14,14 @@
 @section('title', 'Review Details - Bench Review')
 
 @section('content')
+<script server>
+  definePageMeta({ middleware: ['auth'] })
+</script>
+<script client>
+  // Production serves this page from the static build, which cannot check
+  // the session: see requireSignIn in resources/stores/auth.ts.
+  useStore('auth').requireSignIn()
+</script>
 <div class="mt-16 mx-auto px-4 py-16 sm:px-6 lg:px-8 max-w-7xl">
   @include('Bench/ReviewForm')
 </div>

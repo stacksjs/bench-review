@@ -9,21 +9,29 @@
   // contested decision can still be looked at, and a moderator who gets one
   // wrong can put it back.
   const store = useStore('adminComments')
+  const adminStore = useStore('admin')
+  const confirmStore = useStore('confirm')
 
   let hasFetched = false
-  function bootstrap(): void {
+  async function bootstrap(): Promise<void> {
     if (hasFetched) return
     hasFetched = true
-    store.fetchComments()
+    if (!(await adminStore.ensureVerified())) return
+    void store.fetchComments()
   }
-  bootstrap()
-  onMount(() => { bootstrap() })
+  void bootstrap()
+  onMount(() => { void bootstrap() })
 
   async function remove(c: AdminCommentRow): Promise<void> {
-    if (typeof window === 'undefined') return
-    const note = window.prompt('Why is this comment being removed? (recorded in the audit log)')
+    const note = await confirmStore.prompt({
+      title: 'Remove comment',
+      message: 'Why is this comment being removed? Recorded in the moderation audit log.',
+      placeholder: 'Optional moderation reason…',
+      confirmLabel: 'Remove comment',
+      danger: true,
+    })
     if (note === null) return
-    await store.setStatus(c.id, 'rejected', note.trim())
+    await store.setStatus(c.id, 'rejected', note)
   }
 
   async function restore(c: AdminCommentRow): Promise<void> {
@@ -82,7 +90,12 @@
   const showError = derived<boolean>(() => !!store.actionError())
 </script>
 
-<div class="space-y-4">
+<div>
+<div
+  :show="adminStore.isAdmin"
+  style="display:none"
+  class="space-y-4"
+>
   <div>
     <h1 class="font-bold text-2xl text-gray-900">Comments</h1>
     <p class="mt-1 text-gray-600 text-sm">Replies under reviews. Removing one hides it from the public thread and adjusts the review's comment count; the row is kept and the decision is reversible.</p>
@@ -129,7 +142,12 @@
             <p class="mt-1 font-semibold text-gray-900 text-sm">{{ row.authorName }}</p>
             <p class="mt-1 text-gray-700 text-sm whitespace-pre-line">{{ row.body }}</p>
             <p :show="row.hasReview" style="display:none" class="mt-2 text-xs">
-              <a x-href="row.reviewHref" target="_blank" rel="noopener" class="text-blue-700 underline underline-offset-2 hover:text-blue-900">{{ row.reviewTitle }}</a>
+              <a
+                x-href="row.reviewHref"
+                target="_blank"
+                rel="noopener"
+                class="text-blue-700 underline underline-offset-2 hover:text-blue-900"
+              >{{ row.reviewTitle }}</a>
             </p>
           </div>
           <div class="flex flex-shrink-0 gap-x-2 items-start">
@@ -154,4 +172,5 @@
       </li>
     </ul>
   </div>
+</div>
 </div>

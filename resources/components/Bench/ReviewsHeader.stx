@@ -1,0 +1,11 @@
+<script client>
+  const i18nStore = useStore('i18n')
+  function t(key: string): string {
+    return i18nStore.t(key)
+  }
+</script>
+
+<div class="mb-8">
+  <h1 class="font-bold text-3xl text-gray-900 tracking-tight" x-text="t('reviews.title')">Latest Reviews</h1>
+  <p class="mt-1 text-gray-500 text-sm" x-text="t('reviews.subtitle')">Browse verified community reviews by practice area or recency.</p>
+</div>

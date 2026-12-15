@@ -11,6 +11,11 @@
   // loosen it to something vaguer than the job really sends.
 
   const subscribeStore = useStore('subscribe')
+  const i18nStore = useStore('i18n')
+
+  function t(key: string, params?: Record<string, string | number>): string {
+    return i18nStore.t(key, params)
+  }
 
   const email = state<string>('')
   const sending = state<boolean>(false)
@@ -18,17 +23,17 @@
   const errorText = state<string>('')
 
   function parseError(status: number, body: string): string {
-    if (status === 0) return 'Could not reach the server — please try again.'
+    if (status === 0) return t('footer.newsletter_network_error')
     // The subscribe action answers 422 for an address already on the list.
     // That is not an error worth alarming anyone about: the outcome they
     // wanted is already true.
     if (status === 422 && /already/i.test(body)) return ''
     try {
       const json = JSON.parse(body) as { errors?: Array<{ message?: string }>, message?: string }
-      return json?.errors?.[0]?.message || json?.message || 'Please try again.'
+      return json?.errors?.[0]?.message || json?.message || t('footer.newsletter_generic_error')
     }
     catch {
-      return 'Please try again.'
+      return t('footer.newsletter_generic_error')
     }
   }
 
@@ -57,13 +62,13 @@
   const showForm = derived<boolean>(() => !done())
   const showDone = derived<boolean>(() => done())
   const showError = derived<boolean>(() => !!errorText())
-  const buttonLabel = derived<string>(() => (sending() ? 'Signing up…' : 'Sign up'))
+  const buttonLabel = derived<string>(() => (sending() ? t('footer.newsletter_sending') : t('footer.newsletter_cta')))
 </script>
 
 <div class="flex flex-col gap-6 items-start justify-between lg:flex-row mt-12 pt-8 border-t border-white/10">
   <div class="max-w-md">
-    <h3 class="font-semibold text-sm text-white">Get the weekly digest</h3>
-    <p class="mt-2 leading-6 text-slate-400 text-sm">
+    <h2 class="font-semibold text-sm text-white" x-text="t('footer.newsletter_title')">Get the weekly digest</h2>
+    <p class="mt-2 leading-6 text-slate-400 text-sm" x-text="t('footer.newsletter_desc')">
       New reviews from the past week, every Tuesday. No more than one email a week, and you can unsubscribe from any of them.
     </p>
   </div>
@@ -75,7 +80,7 @@
         flash-out for a flash-in on content that should just be there
         (stx-standards 7.3; registered in gate check 19's STARTS_VISIBLE). --}}
     <form @submit.prevent="submit()" class="flex gap-x-3" x-class="showForm() ? '' : 'hidden'">
-      <label for="footer-newsletter-email" class="sr-only">Email address</label>
+      <label for="footer-newsletter-email" class="sr-only" x-text="t('footer.newsletter_email_label')">Email address</label>
       <input
         id="footer-newsletter-email"
         type="email"
@@ -83,8 +88,9 @@
         required
         autocomplete="email"
         placeholder="you@example.com"
+        x-placeholder="t('footer.newsletter_placeholder')"
         x-disabled="sending"
-        class="block flex-auto px-3 py-2 min-w-0 text-sm text-white placeholder:text-slate-500 bg-white/5 border border-white/10 rounded-md focus:border-white/20 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+        class="block flex-auto px-3 py-2 min-w-0 text-sm text-white placeholder:text-slate-400 bg-white/5 border border-white/10 rounded-md focus:border-white/20 focus:outline-none focus:ring-2 focus:ring-blue-500/40"
       >
       <button
         type="submit"
@@ -95,9 +101,20 @@
 
     {{-- Both of these start false, so they ship hidden rather than painting
         before anyone has done anything. --}}
-    <p :show="showDone" style="display:none" role="status" class="text-emerald-300 text-sm">
+    <p
+      :show="showDone"
+      style="display:none"
+      role="status"
+      x-text="t('footer.newsletter_done')"
+      class="text-emerald-300 text-sm"
+    >
       You are on the list — the next digest goes out Tuesday.
     </p>
-    <p :show="showError" style="display:none" role="alert" class="mt-2 text-red-300 text-sm">{{ errorText }}</p>
+    <p
+      :show="showError"
+      style="display:none"
+      role="alert"
+      class="mt-2 text-red-300 text-sm"
+    >{{ errorText }}</p>
   </div>
 </div>

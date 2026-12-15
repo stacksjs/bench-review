@@ -116,8 +116,11 @@ export interface UserProfile {
   name?: string
   email?: string
   avatar?: string
-  created_at?: string
-  createdAt?: string
+  created_at?: string | null
+  createdAt?: string | null
+  email_verified?: boolean
+  credential_type?: string | null
+  credential_state?: string | null
   // Role names from RBAC. Filled in by the auth store's `syncSession()`
   // (GET /api/auth/session) on every page load and after login. Drives
   // conditional UI like the "Admin" link in BenchHeader.

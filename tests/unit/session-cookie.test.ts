@@ -29,17 +29,19 @@ describe('session cookie', () => {
     expect(cookie).toContain('Path=/')
     // Lax, not Strict: a deep link back into /profile from an external
     // referrer still has to carry the session so the server-side page gate
-    // (resources/middleware/auth.ts) sees it. Lax is also what withholds the
-    // cookie on cross-site POST, which is what keeps `.skipCsrf()` defensible.
+    // (the framework's, on the dev server) sees it. Lax is also what withholds
+    // the cookie on cross-site POST, which is what keeps `.skipCsrf()`
+    // defensible.
     expect(cookie).toContain('SameSite=Lax')
     expect(cookie).toMatch(/Max-Age=\d+/)
   })
 
   test('uses the cookie name the rest of the app keys off', () => {
     // config/auth.ts sets defaultTokenName: 'auth-token' and declares no
-    // cookie block, so this must resolve to 'auth-token' — the same literal
-    // resources/middleware/auth.ts reads out of ctx.cookies. If this ever
-    // drifts, the page-level auth gate stops seeing sessions.
+    // cookie block, so this must resolve to 'auth-token', the name the store
+    // writes down as AUTH_COOKIE (resources/stores/auth.ts). Everything that
+    // reads the cookie goes through authCookieName(), so a drift would move
+    // them together and leave only that written-down name stale.
     expect(authCookieName()).toBe('auth-token')
     expect(authCookie(TOKEN).startsWith('auth-token=')).toBe(true)
   })

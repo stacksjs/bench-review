@@ -2,7 +2,17 @@
   import type { CourtHouse } from '~/resources/types'
 
   const judgesStore = useStore('judges')
+  const i18nStore = useStore('i18n')
+  function t(key: string, params?: Record<string, string | number>): string {
+    return i18nStore.t(key, params)
+  }
   const searchQuery = state<string>('')
+
+  const PAGE_SIZE = 12
+  const currentPage = state<number>(1)
+  function resetWindow(): void {
+    currentPage.set(1)
+  }
 
   // Filter state (bench-review#30). URL-driven so deep links + shares
   // preserve the filter context. Two axes for courthouses: state
@@ -22,13 +32,22 @@
   }
   const stateFilter = state<string>(readInitialState())
   const hasReviewsFilter = state<HasReviewsFilter>(readInitialHasReviews())
+  // Populate the 54-option state <select> lazily on first focus/interaction
+  // (or immediately if URL carries ?state=XX) so initial mobile hydration
+  // avoids cloning 54 <option> nodes synchronously.
+  const statesDropdownReady = state<boolean>(stateFilter() !== 'all')
+  function ensureStatesDropdown(): void {
+    if (!statesDropdownReady()) statesDropdownReady.set(true)
+  }
 
   function setStateFilter(next: string): void {
     stateFilter.set(next)
+    resetWindow()
     syncUrl()
   }
   function setHasReviewsFilter(next: HasReviewsFilter): void {
     hasReviewsFilter.set(next)
+    resetWindow()
     syncUrl()
   }
   function syncUrl(): void {
@@ -45,6 +64,7 @@
     stateFilter.set('all')
     hasReviewsFilter.set('all')
     searchQuery.set('')
+    resetWindow()
     syncUrl()
   }
 
@@ -53,19 +73,7 @@
       judgesStore.fetchCourtHouses()
   })
 
-  // Derive the list of available states from the loaded courthouses
-  // so the pill row only shows states that actually have a court.
-  // Sorted alphabetically; "all" pill always renders first.
-  const availableStates = derived<string[]>(() => {
-    const set = new Set<string>()
-    for (const c of judgesStore.courtHouses() as any[]) {
-      if (c.state) set.add(String(c.state).toUpperCase())
-    }
-    return Array.from(set).sort()
-  })
-
-  // Live counts per state + per has-reviews state. Drives the pill
-  // labels so the user sees "California (4)" rather than bare names.
+  // Single-pass counts + state options over the loaded courthouses.
   const courtCounts = derived(() => {
     const all = judgesStore.courtHouses() as any[]
     const byState: Record<string, number> = { all: all.length }
@@ -78,7 +86,11 @@
       if (tr > 0) withReviews++
       else withoutReviews++
     }
-    return { byState, withReviews, withoutReviews }
+    const stateOptions = Object.keys(byState)
+      .filter(k => k !== 'all' && k !== 'UNK')
+      .sort()
+      .map(s => ({ value: s, label: `${s} (${byState[s] || 0})` }))
+    return { byState, withReviews, withoutReviews, stateOptions }
   })
 
   const filteredCourtHouses = derived<CourtHouse[]>(() => {
@@ -105,61 +117,112 @@
     return rows
   })
 
-  // Local derived flags for the empty-state panel, computed in JS so the
-  // signal calls are unambiguous. Consumed via x-class (CSS toggle) — NOT
-  // :if — because bindIf drops the binding of an :if branch that was false
-  // at first render (data present on load, so "empty" is false), so
-  // filtering/searching down to an empty result never re-showed the panel
-  // (it stayed blank). x-class keeps the panel in the DOM with a live,
-  // reactive binding. Mirrors ReviewsFeed.stx's showFilteredEmpty/showGenuineEmpty.
-  // Gated on there being no load error -- see JudgeDirectory. An empty list
-  // during an outage is a failed request, not an empty directory.
-  const loadFailed = derived<boolean>(() => !judgesStore.loading() && !!judgesStore.loadError())
-  const showEmpty = derived<boolean>(() => filteredCourtHouses().length === 0 && !judgesStore.loading() && !judgesStore.loadError())
+  function lastPage(): number {
+    return Math.max(1, Math.ceil(filteredCourtHouses().length / PAGE_SIZE))
+  }
+  function isFirstPage(): boolean {
+    return currentPage() <= 1
+  }
+  function isLastPage(): boolean {
+    return currentPage() >= lastPage()
+  }
+  const pageCourtHouses = derived(() => {
+    const p = Math.max(1, Math.min(currentPage(), lastPage()))
+    const start = (p - 1) * PAGE_SIZE
+    return filteredCourtHouses().slice(start, start + PAGE_SIZE).map((c: any) => ({
+      ...c,
+      _cityState: c.city && c.state ? `${c.city}, ${c.state}` : (c.city || c.state || ''),
+    }))
+  })
+  // No inline-object type annotations — stx script type-stripping leaks
+  // the nested colons and breaks the compiled script. Keep types simple.
+  function buildPages(current: number, last: number) {
+    if (last <= 1) return []
+    const cur = Math.max(1, Math.min(current, last))
+    const out: any[] = []
+    const page = (n: number) => out.push({ n, label: String(n), gap: false, active: n === cur })
+    const gap = () => out.push({ n: 0, label: '…', gap: true, active: false })
+    const lo = Math.max(2, cur - 1)
+    const hi = Math.min(last - 1, cur + 1)
+    page(1)
+    if (lo > 2) gap()
+    for (let n = lo; n <= hi; n++) page(n)
+    if (hi < last - 1) gap()
+    page(last)
+    return out
+  }
+  interface CourtPageItem { n: number, label: string, gap: boolean, active: boolean, cls: string }
+  function pages(): CourtPageItem[] {
+    return buildPages(Math.min(currentPage(), lastPage()), lastPage()).map(it => ({
+      ...it,
+      cls: it.gap
+        ? 'text-gray-400 border-transparent pointer-events-none'
+        : (it.active ? 'bg-blue-600 text-white border-blue-600' : 'text-gray-700 border-gray-300 hover:bg-gray-50'),
+    }))
+  }
+  function goToPage(n: number): void {
+    if (n < 1 || n > lastPage() || n === currentPage()) return
+    currentPage.set(n)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function loadFailed(): boolean {
+    return !judgesStore.loading() && !!judgesStore.loadError()
+  }
+  function showEmpty(): boolean {
+    return filteredCourtHouses().length === 0 && !judgesStore.loading() && !judgesStore.loadError()
+  }
 
   function retryLoad(): void {
     void judgesStore.fetchCourtHouses()
   }
-  const hasActiveFilters = derived<boolean>(() => stateFilter() !== 'all' || hasReviewsFilter() !== 'all' || searchQuery() !== '')
+  interface CourtStateOption { value: string, label: string }
+  function visibleStateOptions(): CourtStateOption[] {
+    return statesDropdownReady() ? courtCounts().stateOptions : []
+  }
+  function hasActiveFilters(): boolean {
+    return stateFilter() !== 'all' || hasReviewsFilter() !== 'all' || searchQuery() !== ''
+  }
+  function allStatesLabel(): string {
+    return t('courts.all_states_count', { count: courtCounts().byState.all })
+  }
 </script>
 
 <div class="min-h-screen">
   <div class="mx-auto px-4 py-16 sm:px-6 sm:py-24 lg:px-8 max-w-7xl">
     {{-- Header Section --}}
     <div class="mb-16 text-center">
-      <h1 class="font-bold text-4xl text-gray-900 tracking-tight sm:text-5xl">Court Directory</h1>
-      <p class="mt-4 text-gray-600 text-lg">Find courthouses across the United States</p>
+      <h1 class="font-bold text-4xl text-gray-900 tracking-tight sm:text-5xl" x-text="t('courts.title')">Court Directory</h1>
+      <p class="mt-4 text-gray-600 text-lg" x-text="t('courts.subtitle')">Find courthouses across the United States</p>
     </div>
 
     {{-- State filter pills (bench-review#30). Auto-populated from
         the loaded courthouses so we only show states that actually
         have a court. URL-driven via ?state=CA. --}}
-    {{-- Toggle-button group (role=group + aria-pressed), not a tablist:
-        these filter the list, they do not switch panels. See the fuller
-        note in MyReviewsView.stx. --}}
-    <div class="flex flex-wrap gap-2 mb-4" role="group" aria-label="Filter by state">
+    {{-- State filter: compact select so 50+ states don't push courthouse
+        cards multiple screens down on mobile. --}}
+    <div class="flex flex-wrap gap-3 items-center mb-4">
+      <label for="court-state-filter" class="font-medium text-gray-700 text-sm" x-text="t('judges.state_label')">State</label>
+      <select
+        id="court-state-filter"
+        aria-label="Filter by state"
+        :value="stateFilter()"
+        @focus="ensureStatesDropdown()"
+        @pointerdown="ensureStatesDropdown()"
+        @change="setStateFilter($event.target.value)"
+        class="pl-3 pr-9 py-1.5 text-gray-900 text-sm bg-white border border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm"
+      >
+        <option value="all" x-text="allStatesLabel()">All states</option>
+        <option :for="opt in visibleStateOptions()" :value="opt.value" x-text="opt.label"></option>
+      </select>
       <button
         type="button"
-        aria-pressed="false"
-        x-aria-pressed="stateFilter === 'all' ? 'true' : 'false'"
+        :show="stateFilter() !== 'all'"
+        style="display:none"
         @click="setStateFilter('all')"
-        class="inline-flex gap-2 items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
-        x-class="stateFilter === 'all' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
-      >
-        All states
-        <span class="px-1.5 py-0.5 tabular-nums text-xs rounded" x-class="stateFilter === 'all' ? 'bg-white/15 text-white' : 'bg-gray-100 text-gray-600'">{{ courtCounts.byState.all }}</span>
-      </button>
-      <button :for="s in availableStates"
-        type="button"
-        aria-pressed="false"
-        x-aria-pressed="stateFilter === s ? 'true' : 'false'"
-        @click="setStateFilter(s)"
-        class="inline-flex gap-2 items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
-        x-class="stateFilter === s ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
-      >
-        <span>{{ s }}</span>
-        <span class="px-1.5 py-0.5 tabular-nums text-xs rounded" x-class="stateFilter === s ? 'bg-white/15 text-white' : 'bg-gray-100 text-gray-600'">{{ courtCounts.byState[s] || 0 }}</span>
-      </button>
+        x-text="t('judges.clear_state')"
+        class="font-medium text-blue-600 text-xs hover:text-blue-700 hover:underline"
+      >Clear state</button>
     </div>
 
     {{-- Has-reviews filter pills. Separate row so it composes with
@@ -170,6 +233,7 @@
         aria-pressed="false"
         x-aria-pressed="hasReviewsFilter === 'all' ? 'true' : 'false'"
         @click="setHasReviewsFilter('all')"
+        x-text="t('judges.any_activity')"
         class="inline-flex gap-2 items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
         x-class="hasReviewsFilter === 'all' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
       >Any activity</button>
@@ -181,8 +245,12 @@
         class="inline-flex gap-2 items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
         x-class="hasReviewsFilter === 'with' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
       >
-        With reviews
-        <span class="px-1.5 py-0.5 tabular-nums text-xs rounded" x-class="hasReviewsFilter === 'with' ? 'bg-white/15 text-white' : 'bg-emerald-50 text-emerald-700'">{{ courtCounts.withReviews }}</span>
+        <span x-text="t('judges.with_reviews')">With reviews</span>
+        <span
+          class="px-1.5 py-0.5 tabular-nums text-xs rounded"
+          x-class="hasReviewsFilter === 'with' ? 'bg-white/15 text-white' : 'bg-emerald-50 text-emerald-700'"
+          x-text="courtCounts.withReviews"
+        >0</span>
       </button>
       <button
         type="button"
@@ -192,8 +260,12 @@
         class="inline-flex gap-2 items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
         x-class="hasReviewsFilter === 'without' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
       >
-        Without reviews
-        <span class="px-1.5 py-0.5 tabular-nums text-xs rounded" x-class="hasReviewsFilter === 'without' ? 'bg-white/15 text-white' : 'bg-gray-100 text-gray-600'">{{ courtCounts.withoutReviews }}</span>
+        <span x-text="t('judges.without_reviews')">Without reviews</span>
+        <span
+          class="px-1.5 py-0.5 tabular-nums text-xs rounded"
+          x-class="hasReviewsFilter === 'without' ? 'bg-white/15 text-white' : 'bg-gray-100 text-gray-600'"
+          x-text="courtCounts.withoutReviews"
+        >0</span>
       </button>
     </div>
 
@@ -203,9 +275,11 @@
         <input
           type="text"
           x-model="searchQuery"
+          @input="resetWindow()"
           aria-label="Search courthouses by name, city, or state"
           placeholder="Search by name, city, or state..."
-          class="block pl-12 pr-4 py-3 w-full text-gray-900 sm:leading-6 sm:text-sm placeholder:text-gray-400 bg-gray-50 border-0 ring-1 ring-gray-200 ring-inset rounded-xl focus:ring-2 focus:ring-inset focus:ring-softBrown duration-200 transition-all"
+          x-placeholder="t('courts.search_placeholder')"
+          class="block pl-12 pr-4 py-3 w-full text-gray-900 sm:leading-6 sm:text-sm placeholder:text-gray-400 bg-gray-50 border-0 ring-1 ring-gray-200 ring-inset rounded-xl focus:ring-2 focus:ring-blue-600 focus:ring-inset duration-200 transition-all"
         >
         <div class="flex absolute inset-y-0 left-0 items-center pl-4">
           <Icon name="search" size="20" class="text-gray-400" />
@@ -216,13 +290,16 @@
     {{-- Court Houses Grid --}}
     <div class="grid gap-8 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
       <StxLink
-        :for="court in filteredCourtHouses"
+        :for="court in pageCourtHouses"
         x-to="`/court-houses/${court.id}/profile`"
-        class="overflow-hidden relative bg-white border border-gray-100 rounded-2xl hover:border-softBrown shadow-sm hover:shadow-lg duration-300 transition-all group"
+        class="overflow-hidden relative bg-white border border-gray-100 rounded-2xl hover:border-blue-200 shadow-sm hover:shadow-lg duration-300 transition-all group"
       >
           {{-- Main Image Container --}}
           <div class="relative h-48 w-full">
-            <img src="/images/placeholders/court.svg"
+            <img
+              src="/images/placeholders/court.svg"
+              loading="lazy"
+              decoding="async"
               x-src="court.image || '/images/placeholders/court.svg'"
               x-alt="`${court.name} courthouse`"
               class="object-cover h-full w-full"
@@ -236,12 +313,49 @@
           {{-- Content Container --}}
           <div class="p-6">
             <div class="text-center">
-              <h3 class="font-semibold text-gray-900 text-xl group-hover:text-deep-brown duration-200 transition-colors">{{ court.name }}</h3>
-              <p class="mt-2 text-gray-500 text-sm">{{ [court.city, court.state].filter(Boolean).join(", ") }}</p>
+              <h2 class="font-semibold text-gray-900 text-xl group-hover:text-blue-700 duration-200 transition-colors">{{ court.name }}</h2>
+              <p class="mt-2 text-gray-500 text-sm">{{ court._cityState }}</p>
               <p class="mt-1 text-gray-500 text-sm">{{ court.address }}</p>
             </div>
           </div>
       </StxLink>
+    </div>
+
+    {{-- Numbered pagination (client-side over the filtered courthouses) --}}
+    <div
+      class="flex flex-col gap-3 items-center mt-12"
+      :show="lastPage() > 1"
+      style="display:none"
+    >
+      <nav class="flex flex-wrap gap-1.5 items-center justify-center" aria-label="Pagination">
+        <button
+          type="button"
+          x-disabled="isFirstPage()"
+          @click="goToPage(currentPage() - 1)"
+          x-text="t('common.previous')"
+          class="inline-flex items-center px-3 py-2 font-medium text-sm border rounded-md transition-colors"
+          x-class="currentPage() <= 1 ? 'text-gray-400 border-gray-200 cursor-not-allowed' : 'text-gray-700 border-gray-300 hover:bg-gray-50'"
+          aria-label="Previous page"
+        >Previous</button>
+        <button
+          :for="item in pages()"
+          type="button"
+          x-disabled="item.gap"
+          @click="goToPage(item.n)"
+          class="inline-flex items-center justify-center px-3 py-2 min-w-[2.5rem] font-medium tabular-nums text-sm border rounded-md transition-colors"
+          x-class="item.cls"
+        >{{ item.label }}</button>
+        <button
+          type="button"
+          x-disabled="isLastPage()"
+          @click="goToPage(currentPage() + 1)"
+          x-text="t('common.next')"
+          class="inline-flex items-center px-3 py-2 font-medium text-sm border rounded-md transition-colors"
+          x-class="currentPage() >= lastPage() ? 'text-gray-400 border-gray-200 cursor-not-allowed' : 'text-gray-700 border-gray-300 hover:bg-gray-50'"
+          aria-label="Next page"
+        >Next</button>
+      </nav>
+      <p class="text-gray-500 text-xs">{{ t('common.pagination_courts', { page: Math.min(currentPage(), lastPage()), last: lastPage(), total: filteredCourtHouses().length }) }}</p>
     </div>
 
     {{-- Empty state. Gated on !loading so it doesn't flash during the
@@ -259,26 +373,39 @@
   {{-- Load failure. A different claim from "nothing here yet", so it does not
       borrow the empty state's styling, and it offers the only action that
       helps. --}}
-  <div :show="loadFailed" style="display:none" role="alert" class="mt-2 p-12 text-center bg-white border border-gray-200 rounded-2xl">
+  <div
+    :show="loadFailed()"
+    style="display:none"
+    role="alert"
+    class="mt-2 p-12 text-center bg-white border border-gray-200 rounded-2xl"
+  >
     <p class="font-medium text-gray-900">{{ judgesStore.loadError() }}</p>
-    <p class="mt-1 text-gray-500 text-sm">This is a problem on our side, not with your connection to the rest of the site.</p>
+    <p class="mt-1 text-gray-500 text-sm" x-text="t('common.server_issue')">This is a problem on our side, not with your connection to the rest of the site.</p>
     <button
       type="button"
       @click="retryLoad()"
+      x-text="t('common.try_again')"
       class="inline-flex items-center mt-5 px-4 py-2 font-medium text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"
     >Try again</button>
   </div>
 
-    <div :show="showEmpty" style="display:none" class="mt-2 p-12 text-center bg-gray-50 border border-dashed border-gray-200 rounded-2xl">
-      <svg class="mx-auto h-12 w-12 text-gray-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+    <div :show="showEmpty()" style="display:none" class="mt-2 p-12 text-center bg-gray-50 border border-dashed border-gray-200 rounded-2xl">
+      <svg
+        class="mx-auto h-12 w-12 text-gray-300"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+      >
         <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6H15m-1.5 3H15m-1.5 3H15M9 21v-3.375c0-.621.504-1.125 1.125-1.125h3.75c.621 0 1.125.504 1.125 1.125V21" />
       </svg>
-      <p class="mt-4 font-medium text-gray-900">{{ (stateFilter() !== 'all' || hasReviewsFilter() !== 'all' || searchQuery() !== '') ? 'No courthouses match these filters' : 'No courthouses yet' }}</p>
-      <p x-class="hasActiveFilters() ? '' : 'hidden'" class="mt-1 text-gray-500 text-sm">Try a different state, or clear the filters to see all courthouses.</p>
+      <p class="mt-4 font-medium text-gray-900">{{ (stateFilter() !== 'all' || hasReviewsFilter() !== 'all' || searchQuery() !== '') ? t('courts.empty_filtered') : t('courts.empty_none') }}</p>
+      <p x-class="hasActiveFilters() ? '' : 'hidden'" x-text="t('courts.empty_filtered_hint')" class="mt-1 text-gray-500 text-sm">Try a different state, or clear the filters to see all courthouses.</p>
       <button
         x-class="hasActiveFilters() ? '' : 'hidden'"
         type="button"
         @click="clearFilters()"
+        x-text="t('common.clear_filters')"
         class="inline-flex items-center mt-5 px-4 py-2 font-medium text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"
       >Clear filters</button>
     </div>

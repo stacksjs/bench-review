@@ -3,6 +3,7 @@ import { db } from '@stacksjs/database'
 import { HttpError } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging'
 import { Middleware } from '@stacksjs/router'
+import { assertSameOriginCookieMutation } from '../Support/sameOriginGuard'
 import { sessionTokenOf } from '../Support/sessionCookie'
 
 /**
@@ -44,14 +45,17 @@ export default new Middleware({
   priority: 1,
   async handle(request) {
     // The token this request carries: an `Authorization: Bearer` header (API
-    // clients, and the browser tab that has just signed in), else the HttpOnly
-    // session cookie that LoginAction and RegisterAction set. After a page
-    // load the browser holds no token in script, so the cookie is all it
-    // sends. This used to read the header only, so every page load after
-    // signing in answered 401 and the site signed the visitor straight out.
+    // clients and the iOS app), else the HttpOnly session cookie the sign-in
+    // actions set. The page keeps no copy of the token, so the cookie is all
+    // a browser sends. This used to read the header only, so every page load
+    // after signing in answered 401 and the site signed the visitor straight
+    // out.
     const session = sessionTokenOf(request)
 
     if (session) {
+      if (session.via === 'cookie')
+        assertSameOriginCookieMutation(request)
+
       log.debug(`[middleware:auth] Validating ${session.via} token`)
       const isValid = await Auth.validateToken(session.token)
       if (!isValid)
@@ -66,6 +70,7 @@ export default new Middleware({
     const sessionId = request.cookie('session_id')
 
     if (sessionId) {
+      assertSameOriginCookieMutation(request)
       log.debug(`[middleware:auth] Validating session`)
       const { sessionCheck } = await import('@stacksjs/auth')
       const isValid = await sessionCheck(sessionId)

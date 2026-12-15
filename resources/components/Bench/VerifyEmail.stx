@@ -21,6 +21,10 @@
   const hasLink = state(false)
   const resending = state(false)
   const resendNote = state('')
+  const isSignedIn = authStore.isAuthenticated
+  const verifiedNextCopy = derived<string>(() => isSignedIn()
+    ? 'You\'re all set — taking you to your profile…'
+    : 'You\'re all set — sign in to continue to your profile…')
 
   function parseLink() {
     if (typeof window === 'undefined')
@@ -43,16 +47,19 @@
       return
     }
     phase.set('verified')
+    // Refresh session state when signed in so `email_verified` flips immediately
+    // across Profile, Settings, and ReviewForm without waiting for a reload.
+    const status = await authStore.sessionChecked()
+    if (status === 'signed-in')
+      await authStore.syncSession()
+    const destination = authStore.isAuthenticated() ? '/profile' : '/login?next=%2Fprofile'
     // Hold the success state long enough to read, then move on. Tracked and
-    // cancelled: an uncancelled redirect timer survives the component in any
-    // environment that swaps the page without discarding the document — the
-    // dev server navigates client-side — and would yank someone out of
-    // whatever they opened in the meantime. stx-standards 6.7.
-    redirectTimer = setTimeout(() => { navigate('/profile', true) }, 1800)
+    // cancelled on destroy. stx-standards 6.7.
+    redirectTimer = setTimeout(() => { navigate(destination, true) }, 1800)
   }
 
   async function resend(): Promise<void> {
-    if (resending())
+    if (resending() || !isSignedIn())
       return
     resending.set(true)
     resendNote.set('')
@@ -77,55 +84,60 @@
   })
 </script>
 
-<div class="flex items-center justify-center px-4 min-h-[60vh]">
+<div class="flex items-center justify-center px-4 min-h-[60dvh]">
   <div class="p-8 max-w-md w-full text-center bg-white border border-gray-200 rounded-2xl shadow-sm">
-    {{-- Verifying.
-
-        All four blocks below toggle with `:show`, not an x-class 'hidden'
-        branch. x-class is evaluated in the browser only, so the
-        pre-rendered page shipped every one of them without 'hidden' and
-        painted all four states at once — 'Verifying your email…',
-        'Email verified', 'Verification failed' and 'Check your inbox'
-        stacked in one card — until the runtime booted and picked one.
-        They are mutually exclusive by construction, so that was never a
-        state a user should see. `:show` is cloaked at build time, which
-        is the half x-class cannot do. stx-standards 7.3. --}}
+    {{-- All four blocks below toggle with `:show`, not an x-class 'hidden'
+        branch, so static HTML never paints mutually exclusive states at once.
+        stx-standards 7.3. --}}
     <div :show="phase() === 'verifying'" style="display:none">
-      <h1 class="font-bold font-serif text-2xl text-gray-900">Verifying your email…</h1>
+      <h1 class="font-bold text-2xl text-gray-900 tracking-tight">Verifying your email…</h1>
       <p class="mt-2 text-gray-500 text-sm">One moment while we confirm your link.</p>
     </div>
 
     {{-- Verified --}}
     <div :show="phase() === 'verified'" style="display:none">
-      <h1 class="font-bold font-serif text-2xl text-emerald-700">Email verified ✓</h1>
-      <p class="mt-2 text-gray-600 text-sm">You're all set — taking you to your profile…</p>
+      <div class="flex items-center justify-center mx-auto mb-4 h-12 w-12 bg-emerald-50 rounded-full">
+        <Icon name="check" size="24" class="text-emerald-600" />
+      </div>
+      <h1 class="font-bold text-2xl text-gray-900 tracking-tight">Email verified</h1>
+      <p class="mt-2 text-gray-600 text-sm" :text="verifiedNextCopy()"></p>
     </div>
 
     {{-- Error (bad/expired link) --}}
     <div :show="phase() === 'error'" style="display:none">
-      <h1 class="font-bold font-serif text-2xl text-gray-900">Verification failed</h1>
+      <h1 class="font-bold text-2xl text-gray-900 tracking-tight">Verification failed</h1>
       <p class="mt-2 text-gray-600 text-sm" :text="message()"></p>
-      <button
-        type="button"
-        @click="resend()"
-        x-disabled="resending"
-        class="inline-flex items-center mt-5 px-4 py-2 font-semibold text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-md disabled:opacity-50"
-        :text="resending() ? 'Sending…' : 'Resend verification email'"
-      >Resend verification email</button>
+      <div :show="isSignedIn" style="display:none">
+        <button
+          type="button"
+          @click="resend()"
+          x-disabled="resending"
+          class="inline-flex items-center mt-5 px-4 py-2 font-semibold text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2 disabled:opacity-50"
+          :text="resending() ? 'Sending…' : 'Resend verification email'"
+        >Resend verification email</button>
+      </div>
+      <div :show="!isSignedIn()" style="display:none">
+        <StxLink to="/login?next=%2Fverify-email" class="inline-flex items-center mt-5 px-4 py-2 font-semibold text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2">Sign in to resend</StxLink>
+      </div>
       <p class="mt-3 text-gray-500 text-xs" :text="resendNote()"></p>
     </div>
 
     {{-- Landing (arrived at /verify-email with no token) --}}
     <div :show="!hasLink()" style="display:none">
-      <h1 class="font-bold font-serif text-2xl text-gray-900">Check your inbox</h1>
+      <h1 class="font-bold text-2xl text-gray-900 tracking-tight">Check your inbox</h1>
       <p class="mt-2 text-gray-600 text-sm">We've sent a verification link to your email address. Click it to verify your account — you'll need a verified email to post reviews.</p>
-      <button
-        type="button"
-        @click="resend()"
-        x-disabled="resending"
-        class="inline-flex items-center mt-5 px-4 py-2 font-semibold text-gray-800 text-sm bg-white hover:bg-gray-50 border border-gray-300 rounded-md disabled:opacity-50"
-        :text="resending() ? 'Sending…' : 'Resend verification email'"
-      >Resend verification email</button>
+      <div :show="isSignedIn" style="display:none">
+        <button
+          type="button"
+          @click="resend()"
+          x-disabled="resending"
+          class="inline-flex items-center mt-5 px-4 py-2 font-semibold text-gray-800 text-sm bg-white hover:bg-gray-50 border border-gray-300 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2 disabled:opacity-50"
+          :text="resending() ? 'Sending…' : 'Resend verification email'"
+        >Resend verification email</button>
+      </div>
+      <div :show="!isSignedIn()" style="display:none">
+        <StxLink to="/login?next=%2Fverify-email" class="inline-flex items-center mt-5 px-4 py-2 font-semibold text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2">Sign in to resend</StxLink>
+      </div>
       <p class="mt-3 text-gray-500 text-xs" :text="resendNote()"></p>
     </div>
   </div>

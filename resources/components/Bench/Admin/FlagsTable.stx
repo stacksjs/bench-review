@@ -2,12 +2,14 @@
   import type { AdminFlagRow, FlagStatusFilter } from '~/resources/stores/adminFlags'
 
   const store = useStore('adminFlags')
+  const adminStore = useStore('admin')
   const toast = useStore('toast')
 
   let hasFetched = false
-  function bootstrap(): void {
+  async function bootstrap(): Promise<void> {
     if (hasFetched) return
     hasFetched = true
+    if (!(await adminStore.ensureVerified())) return
     // The dashboard "Flag queue" widget links here with ?status=open;
     // honour a status query-param if present, else default to open.
     if (typeof window !== 'undefined') {
@@ -15,10 +17,10 @@
       if (fromUrl === 'open' || fromUrl === 'resolved' || fromUrl === 'dismissed' || fromUrl === 'all')
         store.statusFilter.set(fromUrl as FlagStatusFilter)
     }
-    store.fetchFlags()
+    void store.fetchFlags()
   }
-  bootstrap()
-  onMount(() => { bootstrap() })
+  void bootstrap()
+  onMount(() => { void bootstrap() })
 
   // Re-entry guard for the per-row dismiss/resolve mutations. Signal
   // call-syntax inside the :for (x-disabled/:text) is the forbidden
@@ -89,7 +91,12 @@
   ]
 </script>
 
-<div class="space-y-4">
+<div>
+<div
+  :show="adminStore.isAdmin"
+  style="display:none"
+  class="space-y-4"
+>
   <div>
     <h1 class="font-bold text-2xl text-gray-900">Flag queue</h1>
     <p class="mt-1 text-gray-600 text-sm">Community reports on reviews. Dismiss the ones that aren't actionable; resolve the ones you act on (take the review down from the Reviews tab).</p>
@@ -140,11 +147,11 @@
             <p :if="flag.review" class="mt-1.5 text-gray-700 text-sm">
               On review:
               <StxLink x-to="`/article/${flag.review.id}`" class="font-semibold text-gray-900 hover:underline">{{ flag.review.title }}</StxLink>
-              <span class="text-gray-400"> · {{ flag.review.status }}</span>
+              <span class="text-gray-600"> · {{ flag.review.status }}</span>
             </p>
-            <p :if="!flag.review" class="mt-1.5 text-gray-400 text-sm">The flagged review no longer exists.</p>
+            <p :if="!flag.review" class="mt-1.5 text-gray-600 text-sm">The flagged review no longer exists.</p>
             <p :if="flag.details" class="mt-1 text-gray-600 text-sm">{{ flag.details }}</p>
-            <p class="mt-1 text-gray-400 text-xs">{{ flag.user_id ? 'Reported by user #' + flag.user_id : 'Reported anonymously' }}</p>
+            <p class="mt-1 text-gray-600 text-xs">{{ flag.user_id ? 'Reported by user #' + flag.user_id : 'Reported anonymously' }}</p>
             <p :if="flag.moderator_note" class="mt-1 italic text-gray-500 text-xs">Moderator note: {{ flag.moderator_note }}</p>
           </div>
           <div class="flex flex-shrink-0 gap-x-2 items-start" x-class="flag.status === 'open' ? '' : 'hidden'">
@@ -163,4 +170,5 @@
       </li>
     </ul>
   </div>
+</div>
 </div>

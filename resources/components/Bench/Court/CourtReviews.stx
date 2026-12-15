@@ -2,20 +2,21 @@
   import type { JudgeReviewRow } from '~/resources/stores/reviews'
 
   const reviewsStore = useStore('reviews')
-  const stars: number[] = [1, 2, 3, 4, 5]
 
-  // Latest-reviews strip. Until `/api/court-houses/:id/reviews` exists,
-  // this surfaces the cross-judge feed unfiltered — the courthouse
-  // detail page treats it as "recent activity from any judge", which
-  // is still useful while the section is empty.
   onMount(() => {
     if (reviewsStore.latest().length === 0)
-      reviewsStore.fetchLatest(5)
+      void reviewsStore.fetchLatest(5)
   })
 
-  const courtReviews = derived<JudgeReviewRow[]>(() => reviewsStore.latest().slice(0, 5))
-  const isLoading = derived<boolean>(() => reviewsStore.loadingLatest())
-  const isEmpty = derived<boolean>(() => !isLoading() && courtReviews().length === 0)
+  function courtReviews(): JudgeReviewRow[] {
+    return reviewsStore.latest().slice(0, 5)
+  }
+  function isLoading(): boolean {
+    return reviewsStore.loadingLatest()
+  }
+  function isEmpty(): boolean {
+    return !isLoading() && courtReviews().length === 0
+  }
 
   function formatDate(dateStr: string | null | undefined): string {
     if (!dateStr) return ''
@@ -23,24 +24,30 @@
     if (Number.isNaN(d.getTime())) return ''
     return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
   }
+
+  function snippet(html: string | null | undefined, max = 220): string {
+    if (!html) return ''
+    const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+    return text.length > max ? `${text.slice(0, max - 1)}…` : text
+  }
 </script>
 
-<div class="lg:col-span-2 lg:row-end-2 lg:row-span-2 -mx-4 px-4 py-8 sm:mx-0 sm:pb-14 sm:px-8 xl:pb-20 xl:pt-16 xl:px-16 bg-white ring-1 ring-gray-900/5 sm:rounded-lg shadow-sm">
+<div class="lg:col-span-2 lg:row-end-2 lg:row-span-2 min-h-[720px] -mx-4 px-4 py-8 sm:mx-0 sm:pb-14 sm:px-8 xl:pb-20 xl:pt-16 xl:px-16 bg-white ring-1 ring-gray-900/5 sm:rounded-lg shadow-sm">
   <div class="flex items-center justify-between">
     <div :if="!isEmpty()">
       <h2 class="font-semibold text-2xl text-gray-900">Recent reviews</h2>
-      <p class="mt-1 text-gray-500 text-sm">Latest community reviews of judges at this court.</p>
+      <p class="mt-1 text-gray-600 text-sm">Latest community reviews of judges at this court.</p>
     </div>
     <div :if="isEmpty()">
       <h2 class="font-semibold text-2xl text-gray-900">No reviews yet</h2>
-      <p class="mt-1 text-gray-500 text-sm">Be the first to share your experience at this courthouse.</p>
+      <p class="mt-1 text-gray-600 text-sm">Be the first to share your experience at this courthouse.</p>
     </div>
     <StxLink to="/review" class="px-3 py-2 font-semibold text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2 shadow-sm">
       Write a Review
     </StxLink>
   </div>
 
-  <div :if="isLoading()" class="mt-8 text-center text-gray-500 text-sm">Loading reviews…</div>
+  <div :if="isLoading()" class="mt-8 text-center text-gray-600 text-sm">Loading reviews…</div>
 
   <div :if="isEmpty()" class="mt-8 p-8 text-center bg-gray-50 border border-dashed border-gray-200 rounded-lg">
     <p class="text-gray-600 text-sm">No published reviews for this courthouse yet.</p>
@@ -54,20 +61,30 @@
       <div :for="review in courtReviews()" class="pb-8 border-b border-gray-200">
           <div class="flex items-center justify-between">
             <div class="flex items-center">
-              <div class="flex items-center justify-center h-10 w-10 font-semibold text-gray-500 text-sm bg-gray-100 rounded-full">{{ (review.title || 'A').slice(0, 1).toUpperCase() }}</div>
+              <div class="flex items-center justify-center h-10 w-10 font-semibold text-gray-600 text-sm bg-gray-100 rounded-full">{{ (review.title || 'A').slice(0, 1).toUpperCase() }}</div>
               <div class="ml-4">
-                <h4 class="font-semibold text-gray-900 text-sm">{{ review.title }}</h4>
-                <div class="flex items-center">
-                  <div class="flex items-center">
-                    <Icon :for="star in stars" name="heroicons:star-solid" size="16" x-class="star <= review.rating ? 'text-amber-400' : 'text-gray-300'" />
-                  </div>
-                  <span class="ml-2 text-gray-500 text-sm">{{ formatDate(review.created_at) }}</span>
+                <h3 class="font-semibold text-gray-900 text-sm">{{ review.title }}</h3>
+                <div class="flex gap-2 items-center mt-0.5">
+                  <span class="inline-flex gap-1 items-center font-medium tabular-nums text-gray-700 text-xs">
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 24"
+                      width="14"
+                      height="14"
+                      fill="currentColor"
+                      class="text-amber-500"
+                    >
+                      <path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z" />
+                    </svg>
+                    {{ `${review.rating}/5` }}
+                  </span>
+                  <span class="text-gray-600 text-xs">{{ formatDate(review.created_at) }}</span>
                 </div>
               </div>
             </div>
             <span :if="review.type" class="inline-flex items-center px-2 py-1 font-medium text-gray-700 text-xs bg-gray-100 ring-1 ring-gray-200 ring-inset rounded-full">{{ review.type }}</span>
           </div>
-          <p class="mt-3 leading-relaxed line-clamp-3 text-gray-700 text-sm">{{ review.content }}</p>
+          <p class="mt-3 leading-relaxed line-clamp-3 text-gray-700 text-sm">{{ snippet(review.content) }}</p>
           <div class="flex items-center justify-between mt-4">
             <StxLink x-to="`/judges/${review.judge_id}/profile`" class="text-gray-600 text-sm hover:underline">
               View judge →

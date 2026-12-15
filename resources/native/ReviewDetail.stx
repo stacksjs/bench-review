@@ -258,13 +258,28 @@ onMount(() => {
     <ScrollView class="flex-1" @refresh="refresh()" :refreshing="loading() && !!review()">
       {{-- The review itself. Painted from the handoff in the first frame, so
            the title and stars are right before anything is fetched. --}}
-      <View :if="!failed()" class="mt-4" :class="ui.card" testID="review-detail">
+      <View
+        :if="!failed()"
+        class="mt-4"
+        :class="ui.card"
+        testID="review-detail"
+      >
         <View class="flex-row gap-2 items-center">
           <Text class="text-[#f59e0b] text-[17px]" :text="stars()" />
-          <Text :numberOfLines="1" class="flex-1" :class="ui.caption" :text="byline()" />
+          <Text
+            :numberOfLines="1"
+            class="flex-1"
+            :class="ui.caption"
+            :text="byline()"
+          />
         </View>
         <Text class="mt-2 font-semibold text-[22px] text-black dark:text-white" :text="title()" />
-        <Text :if="body()" class="mt-2 text-[#3c3c43] text-[17px] dark:text-[#d1d1d6]" :text="body()" testID="review-detail-body" />
+        <Text
+          :if="body()"
+          class="mt-2 text-[#3c3c43] text-[17px] dark:text-[#d1d1d6]"
+          :text="body()"
+          testID="review-detail-body"
+        />
       </View>
 
       {{-- Who it is about. Its own row, because opening the judge is a
@@ -279,13 +294,23 @@ onMount(() => {
         :accessibilityLabel="'About ' + judgeName() + '. Opens their page.'"
         testID="review-detail-judge"
       >
-        <Image :if="judgePhoto()" :source="{ uri: judgePhoto() }" resizeMode="cover" class="h-11 w-11 rounded-full" />
+        <Image
+          :if="judgePhoto()"
+          :source="{ uri: judgePhoto() }"
+          resizeMode="cover"
+          class="h-11 w-11 rounded-full"
+        />
         <View :if="!judgePhoto()" :class="ui.avatar">
           <Text :class="ui.avatarText" :text="judgeMark()" />
         </View>
         <View class="flex-1">
           <Text :numberOfLines="1" :class="ui.title" :text="judgeName()" />
-          <Text :if="judgeWhere()" :numberOfLines="1" :class="ui.caption" :text="judgeWhere()" />
+          <Text
+            :if="judgeWhere()"
+            :numberOfLines="1"
+            :class="ui.caption"
+            :text="judgeWhere()"
+          />
         </View>
         <Icon name="chevron-right" :class="ui.chevron" />
       </Pressable>
@@ -367,7 +392,12 @@ onMount(() => {
         <Text class="mt-0.5 text-[15px]" :class="ui.tint" text="Be the first to comment" />
       </Pressable>
 
-      <View :if="loading() && !review()" class="mt-4" :class="ui.card" testID="review-detail-loading">
+      <View
+        :if="loading() && !review()"
+        class="mt-4"
+        :class="ui.card"
+        testID="review-detail-loading"
+      >
         <View class="gap-2">
           <View class="h-3.5 w-1/3" :class="ui.skeleton" />
           <View class="h-3 w-2/3" :class="ui.skeleton" />
@@ -375,10 +405,22 @@ onMount(() => {
         </View>
       </View>
 
-      <View :if="failed()" class="items-center mt-7 py-6" :class="ui.card" accessibilityRole="alert" testID="review-detail-empty">
+      <View
+        :if="failed()"
+        class="items-center mt-7 py-6"
+        :class="ui.card"
+        accessibilityRole="alert"
+        testID="review-detail-empty"
+      >
         <Icon :name="offline() ? 'wifi-off' : 'message-square'" class="h-7 w-7 text-[#c7c7cc] dark:text-[#48484a]" />
         <Text class="mt-3 text-center" :class="ui.subtitle" :text="reason()" />
-        <Pressable id="review-detail-retry" @press="refresh()" class="justify-center mt-2 min-h-[44px]" accessibilityRole="button" testID="review-detail-retry">
+        <Pressable
+          id="review-detail-retry"
+          @press="refresh()"
+          class="justify-center mt-2 min-h-[44px]"
+          accessibilityRole="button"
+          testID="review-detail-retry"
+        >
           <Text class="text-[17px]" :class="ui.tint" text="Try again" />
         </Pressable>
       </View>

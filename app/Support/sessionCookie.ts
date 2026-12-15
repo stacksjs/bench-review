@@ -1,4 +1,4 @@
-import { authCookie, authCookieToken, clearAuthCookie } from '@stacksjs/auth'
+import { authCookie, authCookieForBrowserSession, authCookieToken, clearAuthCookie } from '@stacksjs/auth'
 import { parseBearerToken } from '@stacksjs/router'
 
 /**
@@ -42,9 +42,10 @@ import { parseBearerToken } from '@stacksjs/router'
  *     this cookie.
  *
  * `config/auth.ts` sets `defaultTokenName: 'auth-token'` and declares no
- * `cookie` block, so the resolved name is `auth-token` — which is already what
- * `resources/stores/auth.ts` and `resources/middleware/auth.ts` key off. The
- * three stay in lock-step for free.
+ * `cookie` block, so the resolved name is `auth-token`. That is the name
+ * `resources/stores/auth.ts` writes down as AUTH_COOKIE, and the dev server's
+ * page gates read it through `authCookieName()` too, so they all stay in
+ * lock-step for free.
  *
  * ## Consequences worth knowing
  *
@@ -70,10 +71,9 @@ export interface SessionToken {
 /**
  * The session token a request carries, for the `auth` middleware.
  *
- * The `Authorization: Bearer` header wins: API clients send it, and so does
- * the browser tab that has just signed in, which still holds the token in
- * memory. Otherwise the HttpOnly cookie, which is all a browser sends after a
- * page load.
+ * The `Authorization: Bearer` header wins: API clients and the iOS app send
+ * it. Otherwise the HttpOnly cookie, which is all a browser sends: the page
+ * keeps no copy of the token (resources/stores/auth.ts).
  *
  * The header is parsed with `parseBearerToken`, the parser the CSRF check
  * uses, so the two cannot disagree about whether a request carried a bearer
@@ -93,13 +93,20 @@ export function sessionTokenOf(request: Request): SessionToken | null {
   return null
 }
 
-/** JSON response that also installs the HttpOnly session cookie. */
-export function withSessionCookie(body: unknown, token: string, status = 200): Response {
+/**
+ * JSON response that also installs the HttpOnly session cookie.
+ *
+ * `expiresIn` is the issued token's lifetime in seconds, as `loginUsingId`
+ * returns it, and the cookie then lasts exactly that long. Without it the
+ * cookie lasts `config.auth.tokenExpiry`, which is what a token issued with no
+ * lifetime of its own gets as well.
+ */
+export function withSessionCookie(body: unknown, token: string, status = 200, expiresIn?: number): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       'Content-Type': 'application/json',
-      'Set-Cookie': authCookie(token),
+      'Set-Cookie': expiresIn === undefined ? authCookie(token) : authCookieForBrowserSession(token, expiresIn),
       // A cached auth response would hand one visitor another's session.
       'Cache-Control': 'no-store',
     },

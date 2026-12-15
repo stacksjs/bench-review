@@ -50,6 +50,7 @@ defineStore('adminJudgeSubmissions', () => {
     try {
       const res = await useStore('auth').authFetch(`/api/admin/judge-submissions?status=${encodeURIComponent(statusFilter())}`)
       if (!res.ok) {
+        if (res.status === 401 || res.status === 403) submissions.set([])
         actionError.set(`Could not load the queue (${res.status})`)
         return
       }
@@ -104,5 +105,12 @@ defineStore('adminJudgeSubmissions', () => {
     }
   }
 
-  return { submissions, loading, actionError, statusFilter, acting, fetchSubmissions, setStatusFilter, review }
+  function reset(): void {
+    submissions.set([])
+    loading.set(false)
+    actionError.set('')
+    acting.set({})
+  }
+
+  return { submissions, loading, actionError, statusFilter, acting, fetchSubmissions, setStatusFilter, review, reset }
 })

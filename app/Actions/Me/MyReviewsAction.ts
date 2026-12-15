@@ -24,11 +24,15 @@ export default new Action({
     if (!userId)
       return response.json({ error: 'Not authenticated' }, 401)
 
-    const rows = await JudgeReview.where('user_id', userId)
+    const allRows = await JudgeReview.where('user_id', userId)
       .orderBy('created_at', 'desc')
       .get() as Array<Record<string, any>>
 
-    if (!rows || rows.length === 0)
+    // Taken-down (`status = 'removed'`) reviews are gone for everyone including
+    // the author (matching ViewableReview and UpdateMyReviewAction).
+    const rows = (allRows ?? []).filter(r => r.status !== 'removed')
+
+    if (rows.length === 0)
       return response.json([])
 
     // Hydrate `likes` so the profile's "total reactions received"

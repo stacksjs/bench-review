@@ -2,7 +2,7 @@ import type { EnhancedRequest } from '@stacksjs/bun-router'
 import type { RequestInstance } from '@stacksjs/types'
 import type { SignedInUser } from '../../Support/signedInUser'
 import { Action } from '@stacksjs/actions'
-import { Auth } from '@stacksjs/auth'
+import { Auth, findToken } from '@stacksjs/auth'
 import { HttpError } from '@stacksjs/error-handling'
 import authGate from '../../Middleware/Auth'
 import { sessionTokenOf, withClearedSessionCookie } from '../../Support/sessionCookie'
@@ -73,7 +73,21 @@ export default new Action({
     if (!user)
       return answer(null)
 
-    return answer(await signedInUserOf(user))
+    let expiresAt: number | undefined
+    try {
+      const tokenRow = await findToken(session.token) as { expiresAt?: Date | string | null, expires_at?: Date | string | null } | null
+      const rawExp = tokenRow?.expiresAt ?? tokenRow?.expires_at
+      if (rawExp) {
+        const ms = rawExp instanceof Date ? rawExp.getTime() : new Date(rawExp).getTime()
+        if (Number.isFinite(ms) && ms > Date.now())
+          expiresAt = ms
+      }
+    }
+    catch {
+      // Optional expiry hint for the UI mirror cookie; never fail the check.
+    }
+
+    return answer(await signedInUserOf(user), expiresAt)
   },
 })
 
@@ -82,8 +96,9 @@ function isRefusal(error: unknown): boolean {
   return error instanceof HttpError && (error.status === 401 || error.status === 403)
 }
 
-function answer(user: SignedInUser | null): Response {
-  return new Response(JSON.stringify({ user }), {
+function answer(user: SignedInUser | null, expiresAt?: number): Response {
+  const payload = expiresAt !== undefined ? { user, expires_at: expiresAt } : { user }
+  return new Response(JSON.stringify(payload), {
     headers: {
       'Content-Type': 'application/json',
       // The answer depends on the visitor's cookie. A cached copy would tell

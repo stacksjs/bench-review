@@ -16,31 +16,43 @@
   ]
 
   const judgesStore = useStore('judges')
+  const i18nStore = useStore('i18n')
+  function t(key: string): string {
+    return i18nStore.t(key)
+  }
 
-  // Fetch on hydration if the store is empty. judgesStore.fetchJudges
-  // is a no-op if a request is already in flight.
+  // Fetch lightweight aggregate counts on hydration instead of pulling
+  // the entire 2,740-row judge directory. Falls back to counting from
+  // judges() if the directory was already loaded on an earlier SPA route.
   let hasFetched = false
   function fetchOnce(): void {
     if (hasFetched) return
     hasFetched = true
-    if (judgesStore.judges().length === 0)
-      judgesStore.fetchJudges()
+    if (Object.keys(judgesStore.categoryCounts()).length === 0 && judgesStore.judges().length === 0)
+      judgesStore.fetchCategoryCounts()
   }
   fetchOnce()
   onMount(() => fetchOnce())
 
-  // Counts per practice area, derived from the live judges list.
-  // Tiles with count=0 are kept (rather than filtered out) so the
-  // sidebar reads as a complete set of categories — "0 Bankruptcy"
-  // is more useful than the category quietly disappearing.
+  // Counts per practice area. Tiles with count=0 are kept (rather than
+  // filtered out) so the sidebar reads as a complete set of categories —
+  // "0 Bankruptcy" is more useful than the category quietly disappearing.
   const categories = derived(() => {
+    const serverCounts = judgesStore.categoryCounts()
+    const hasServerCounts = Object.keys(serverCounts).length > 0
     const counts: Record<string, number> = Object.create(null)
-    for (const j of judgesStore.judges()) {
-      const area = (j as Judge).practice_area
-      if (!area) continue
-      counts[area] = (counts[area] || 0) + 1
+    if (hasServerCounts) {
+      for (const key of Object.keys(serverCounts))
+        counts[key] = Number(serverCounts[key]) || 0
     }
-    return ORDER.map(({ key, label }) => ({ key, label, count: counts[key] || 0 }))
+    else {
+      for (const j of judgesStore.judges()) {
+        const area = (j as Judge).practice_area
+        if (!area) continue
+        counts[area] = (counts[area] || 0) + 1
+      }
+    }
+    return ORDER.map(({ key }) => ({ key, label: i18nStore.formatPracticeArea(key), count: counts[key] || 0 }))
   })
 
   // Active category + toggle action live on the judges store so a
@@ -62,18 +74,19 @@
   }
 </script>
 
-<div class="top-4 p-4 bg-off-gray border rounded-md">
-  <h2 class="font-semibold text-base text-gray-900">Explore Categories</h2>
-  <nav class="mt-4 space-y-1">
-    <a
+<div class="p-4 bg-white border border-gray-200 rounded-xl shadow-sm">
+  <h2 class="font-semibold text-base text-gray-900" x-text="t('reviews.explore_categories')">Explore Categories</h2>
+  <nav class="flex lg:flex-col gap-2 lg:gap-1 overflow-x-auto mt-3 lg:mt-4 pb-1 lg:pb-0" aria-label="Practice area filters">
+    <button
       :for="category in categories"
-      @click.prevent="setActiveCategory(category.key)"
-      href="#"
-      class="flex items-center px-3 py-2 font-medium text-sm rounded-md group"
-      x-class="activeCategory === category.key ? 'bg-blue-50 text-blue-700' : 'text-gray-600 hover:bg-blue-50 hover:text-blue-700'"
+      type="button"
+      @click="setActiveCategory(category.key)"
+      x-aria-pressed="activeCategory === category.key ? 'true' : 'false'"
+      class="flex flex-none lg:flex-auto gap-2 items-center px-3 py-2 lg:w-full font-medium text-left text-sm whitespace-nowrap rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 focus-visible:outline-offset-2 transition-colors"
+      x-class="activeCategory === category.key ? 'bg-blue-50 text-blue-700' : 'text-gray-600 hover:bg-blue-50/70 hover:text-blue-700'"
     >
       <span>{{ category.label }}</span>
-      <span class="inline-block ml-auto px-2 py-0.5 font-medium text-gray-600 text-xs bg-gray-100 rounded-full">{{ category.count }}</span>
-    </a>
+      <span class="inline-block lg:ml-auto px-2 py-0.5 font-medium text-gray-600 text-xs tabular-nums bg-gray-100 rounded-full">{{ category.count }}</span>
+    </button>
   </nav>
 </div>

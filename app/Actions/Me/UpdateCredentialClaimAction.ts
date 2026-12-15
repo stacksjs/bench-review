@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions'
-import { Auth } from '@stacksjs/auth'
+import { Auth, isEmailVerified } from '@stacksjs/auth'
 import { db } from '@stacksjs/database'
 import { request, response } from '@stacksjs/router'
 import { normalizeEvidence, normalizeEvidenceUrl } from '../../Helpers/credentialEvidence'
@@ -57,6 +57,9 @@ export default new Action({
     if (!userId)
       return response.json({ error: 'Not authenticated' }, 401)
 
+    if (!isEmailVerified(authUser as any))
+      return response.json({ error: 'Please verify your email address before submitting a credential claim — check your inbox for the verification link.' }, 403)
+
     const type = String(request.get?.('credential_type') ?? '').trim().toLowerCase()
     const stateRaw = String(request.get?.('credential_state') ?? '').trim().toUpperCase()
 
@@ -74,6 +77,7 @@ export default new Action({
     const now = new Date().toISOString()
     await db.updateTable('users')
       .set({
+        claimed_judge_id: null,
         credential_type: type,
         credential_state: stateRaw,
         credential_evidence: evidence || null,

@@ -15,7 +15,9 @@ import { reportError } from './reportError'
  * said nothing while the clock said everything.
  *
  * This detaches the send and routes failures to `reportError`, so the request
- * returns immediately and a delivery failure is still discoverable.
+ * returns immediately and a delivery failure is still discoverable. It calls
+ * `mail.sendOrFail()`: `mail.send()` does not throw when a delivery fails, it
+ * resolves `{ success: false }`, and the catch below never saw those.
  *
  * ── What must NOT use this ──────────────────────────────────────────────────
  * Mail the user is actively waiting on, where not-delivered has to fail the
@@ -33,7 +35,7 @@ export function sendMailDetached(context: string, message: Record<string, unknow
   void (async () => {
     try {
       const { mail } = await import('@stacksjs/email')
-      await (mail as any).send(message)
+      await (mail as any).sendOrFail(message)
     }
     catch (err) {
       reportError(context, err, {

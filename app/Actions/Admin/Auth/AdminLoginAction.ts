@@ -1,8 +1,9 @@
 import { Action } from '@stacksjs/actions'
 import { Auth, hasAnyRole } from '@stacksjs/auth'
+import { db } from '@stacksjs/database'
 import { request, response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation'
-import { ADMIN_MFA_TTL_SECONDS, issueAdminLoginCode, mayLogCodeToConsole, maskEmail } from '../../../Helpers/adminMfa'
+import { ADMIN_MFA_TTL_SECONDS, issueAdminLoginCode, maskEmail, mayLogCodeToConsole } from '../../../Helpers/adminMfa'
 import { bootRbac } from '../../../Helpers/rbac'
 
 /**
@@ -19,17 +20,14 @@ import { bootRbac } from '../../../Helpers/rbac'
  * leaves a trace. The password is still necessary — it is just no longer
  * sufficient.
  *
+ * Uses `Auth.withVerifiedCredentials()` (same as `LoginAction`) so no
+ * throwaway token is ever minted or left behind if revocation fails, and
+ * suspended accounts (`users.banned_at`) are refused with 403 before any
+ * MFA code is issued.
+ *
  * The role gate still runs AFTER the credential check, so a non-admin who
  * knows their password gets a 403 and never learns whether a second factor
  * would have been asked for.
- *
- * Why we issue-then-revoke rather than gate-then-issue:
- *   `Auth.login()` is the single integration point that actually verifies the
- *   password (via the framework's hash provider). We reuse it rather than
- *   duplicating the comparison. The freshly-issued token is then revoked in
- *   BOTH exit paths — the 403 and the MFA handoff — because neither is
- *   supposed to leave a usable credential behind. (Not `revokeAllTokens`:
- *   that would nuke the user's sessions on other surfaces.)
  */
 export default new Action({
   name: 'Admin Login',
@@ -41,8 +39,8 @@ export default new Action({
       message: 'Email must be a valid email address.',
     },
     password: {
-      rule: schema.string().min(6).max(255),
-      message: 'Password must be between 6 and 255 characters.',
+      rule: schema.string().min(1).max(255),
+      message: 'Password is required.',
     },
   },
 
@@ -52,23 +50,37 @@ export default new Action({
     const email = String(request.get?.('email') ?? '')
     const password = String(request.get?.('password') ?? '')
 
-    const result = await Auth.login({ email, password })
-    if (!result)
+    const decision = await Auth.withVerifiedCredentials({ email, password }, async (authedUser) => {
+      const adminId = Number(authedUser.id)
+      const suspension = await db.selectFrom('users')
+        .select(['banned_at'])
+        .where('id', '=', adminId)
+        .executeTakeFirst() as { banned_at: string | null } | undefined
+      if (suspension?.banned_at)
+        return { kind: 'suspended' as const }
+
+      const isAdmin = await hasAnyRole(authedUser, ['admin'])
+      if (!isAdmin)
+        return { kind: 'not_admin' as const }
+
+      return {
+        kind: 'ok' as const,
+        id: adminId,
+        email: String(authedUser.email ?? ''),
+      }
+    })
+
+    if (!decision)
       return response.json({ error: 'Incorrect email or password' }, 401)
 
-    const isAdmin = await hasAnyRole(result.user, ['admin'])
-    if (!isAdmin) {
-      await Auth.revokeToken(result.token as any).catch(() => {})
+    if (decision.kind === 'suspended')
+      return response.json({ error: 'This account has been suspended. Contact support if you believe this is a mistake.' }, 403)
+
+    if (decision.kind === 'not_admin')
       return response.json({ error: 'This account does not have admin access.' }, 403)
-    }
 
-    // The password checked out, so this request is done issuing credentials —
-    // the token minted by `Auth.login()` above must not reach the client. It
-    // goes the same way the non-admin one does.
-    await Auth.revokeToken(result.token as any).catch(() => {})
-
-    const adminId = Number(result.user?.id)
-    const adminEmail = String(result.user?.email ?? '')
+    const adminId = decision.id
+    const adminEmail = decision.email
     if (!adminId || !adminEmail) {
       // An admin row with no id or no address cannot be sent a code, and
       // falling back to "let them in" would make the factor optional in
@@ -81,7 +93,11 @@ export default new Action({
 
     try {
       const { mail } = await import('@stacksjs/email')
-      await mail.send({
+      // `sendOrFail`, not `send`: `send()` does not throw when the delivery
+      // fails, it resolves `{ success: false }`, and with it the catch below
+      // never ran. A dead mail server answered "code sent" and printed
+      // nothing, even in development.
+      await mail.sendOrFail({
         to: adminEmail,
         subject: `Your Bench Review admin code: ${issued.code}`,
         // The code is in the subject as well as the body so it is readable

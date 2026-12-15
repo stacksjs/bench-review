@@ -134,7 +134,14 @@
         class="inline-flex gap-1 items-center mt-3 font-medium text-gray-700 text-xs underline-offset-2 hover:text-gray-900 hover:underline"
       >
         Read the opinion
-        <svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.5">
+        <svg
+          viewBox="0 0 16 16"
+          width="11"
+          height="11"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+        >
           <path d="M6 3h7v7M13 3 3.5 12.5"/>
         </svg>
       </a>

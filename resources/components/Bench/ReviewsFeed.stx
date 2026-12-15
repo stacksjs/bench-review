@@ -15,6 +15,11 @@
   const reviewsStore = useStore('reviews')
   const judgesStore = useStore('judges')
   const authStore = useStore('auth')
+  const i18nStore = useStore('i18n')
+
+  function t(key: string, params?: Record<string, string | number>): string {
+    return i18nStore.t(key, params)
+  }
 
   // Per-card like state lives on each row (see the `liked` field in
   // the `reviews` derived map below). Hoisting it OUT of a single
@@ -81,16 +86,20 @@
   const flagSubmitting = state<boolean>(false)
   const flagError = state<string>('')
   const flagSubmitted = state<boolean>(false)
-  const flagReasonOptions = [
-    { value: 'off_topic', label: 'Off-topic — not actually about this judge' },
-    { value: 'harassment', label: 'Harassment or personal attack' },
-    { value: 'threat', label: 'Threat of violence' },
-    { value: 'spam', label: 'Spam or promotional content' },
-    { value: 'privacy', label: 'Reveals private information' },
-    { value: 'inaccurate', label: 'Factually inaccurate' },
-    { value: 'copyright', label: 'Copyright infringement' },
-    { value: 'other', label: 'Other — see details' },
-  ]
+  interface FeedFlagOption { value: string, label: string }
+  function flagReasonOptions(): FeedFlagOption[] {
+    if (!flagOpen()) return []
+    return [
+      { value: 'off_topic', label: t('reviews.flag_off_topic') },
+      { value: 'harassment', label: t('reviews.flag_harassment') },
+      { value: 'threat', label: t('reviews.flag_threat') },
+      { value: 'spam', label: t('reviews.flag_spam') },
+      { value: 'privacy', label: t('reviews.flag_privacy') },
+      { value: 'inaccurate', label: t('reviews.flag_inaccurate') },
+      { value: 'copyright', label: t('reviews.flag_copyright') },
+      { value: 'other', label: t('reviews.flag_other') },
+    ]
+  }
 
   function openFlag(reviewId: number): void {
     flagTargetId.set(reviewId)
@@ -103,6 +112,11 @@
   function closeFlag(): void {
     flagOpen.set(false)
   }
+
+  useEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && flagOpen())
+      closeFlag()
+  })
   async function submitFlagFeed(): Promise<void> {
     if (flagSubmitting()) return
     const id = flagTargetId()
@@ -143,19 +157,16 @@
     hasFetched = true
     // Paginated feed (load-more). Reads its OWN `feed` slice — NOT the
     // shared `latest` slice the home/court strips render — so paging
-    // here never bleeds into those capped views.
+    // here never bleeds into those capped views. LatestReviewsAction
+    // already hydrates `judge` on every row, so we never need to pull
+    // the full 2,740-row `/api/judges` directory here.
     reviewsStore.fetchFeed()
-    if (judgesStore.judges().length === 0)
-      judgesStore.fetchJudges()
   }
   fetchOnce()
   onMount(() => fetchOnce())
 
   function formatDate(dateStr: string | null | undefined): string {
-    if (!dateStr) return ''
-    const d = new Date(dateStr)
-    if (Number.isNaN(d.getTime())) return ''
-    return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+    return i18nStore.formatDate(dateStr)
   }
 
   // Fallback only. Rows whose author can't be resolved server-side (seeded
@@ -171,7 +182,7 @@
   const PLACEHOLDER_AUTHOR = {
     id: 0,
     name: 'Reviewer',
-    imageUrl: 'https://www.gravatar.com/avatar/?d=mp&s=80',
+    imageUrl: '/images/avatars/default-user.svg',
   }
 
   function authorFor(r: any): { id: number, name: string, imageUrl: string } {
@@ -223,8 +234,18 @@
           date: formatDate(r.created_at),
           author: authorFor(r),
           judge: j
-            ? { id: j.id, name: j.name, imageUrl: (j as any).image_url }
-            : { id: r.judge_id, name: 'Judge', imageUrl: '' },
+            ? {
+                id: j.id,
+                name: j.name,
+                imageUrl: (j as any).image_url,
+                context_line: (j as any).context_line || (r as any).judge?.context_line || '',
+              }
+            : {
+                id: r.judge_id,
+                name: (r as any).judge?.name || 'Judge',
+                imageUrl: '',
+                context_line: (r as any).judge?.context_line || '',
+              },
         }
       })
   })
@@ -242,49 +263,34 @@
   // first to write one." A visitor arriving during an outage was told
   // something untrue about the content, on a site whose whole product is the
   // content. `loadFailed` takes priority and offers a retry instead.
-  const loadFailed = derived<boolean>(() => !reviewsStore.loadingFeed() && !!reviewsStore.loadError())
-  const showFilteredEmpty = derived<boolean>(() =>
-    !reviewsStore.loadingFeed() && !reviewsStore.loadError() && reviews().length === 0 && !!judgesStore.activeCategory())
-  const showGenuineEmpty = derived<boolean>(() =>
-    !reviewsStore.loadingFeed() && !reviewsStore.loadError() && reviews().length === 0 && !judgesStore.activeCategory())
+  function loadFailed(): boolean {
+    return !reviewsStore.loadingFeed() && !!reviewsStore.loadError()
+  }
+  function showFilteredEmpty(): boolean {
+    return !reviewsStore.loadingFeed() && !reviewsStore.loadError() && reviews().length === 0 && !!judgesStore.activeCategory()
+  }
+  function showGenuineEmpty(): boolean {
+    return !reviewsStore.loadingFeed() && !reviewsStore.loadError() && reviews().length === 0 && !judgesStore.activeCategory()
+  }
 
   function retryFeed(): void {
     void reviewsStore.goToFeedPage(reviewsStore.feedPage(), 20)
   }
 
-  // ── Sort order (bench-review#57) ─────────────────────────────────
-  //
-  // The likes pivot has been the source of truth for "helpful" since the
-  // reactions work landed, but nothing ever read it for ordering: both
-  // list endpoints hardcoded created_at desc, so the most useful review
-  // about a judge sank out of sight within a week of being written. That
-  // is the wrong default for a reference site, where the best answer is
-  // usually not the newest one.
-  //
-  // Sorting is SERVER-side (?sort=), like the category filter — ranking
-  // only the rows on screen would leave the site's most-marked review off
-  // page 1 unless it also happened to be recent.
-  //
-  // Routed through local deriveds rather than reading the store signal
-  // inside x-class, per the scope-binding rule.
-  const sortIsRecent = derived<boolean>(() => reviewsStore.feedSort() === 'recent')
-  const sortIsHelpful = derived<boolean>(() => reviewsStore.feedSort() === 'helpful')
-  // Hidden until there is a list to sort. These buttons are inert without
-  // JS, so `:show` (which ships them hidden and reveals on hydration) is
-  // honest here rather than a flash of controls that do not work yet.
-  const showSortBar = derived<boolean>(() => reviews().length > 0)
+  function sortIsRecent(): boolean {
+    return reviewsStore.feedSort() === 'recent'
+  }
+  function sortIsHelpful(): boolean {
+    return reviewsStore.feedSort() === 'helpful'
+  }
+  function showSortBar(): boolean {
+    return reviews().length > 0
+  }
   function setSort(next: string): void {
     void reviewsStore.setFeedSort(next)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  // Numbered pagination. buildPages returns plain objects (no signal
-  // calls / no template ternary in the :for — footgun) describing each
-  // page button; the pages() derived adds the variant class. goToPage
-  // fetches a server page and replaces the feed. NOTE: no inline-object
-  // type annotations here — stx's script type-stripping leaks the nested
-  // colons from a return/var annotation like Array<{ n: number }>, which
-  // breaks the compiled script at doFragSwap. Keep types simple/inferred.
   function buildPages(current: number, last: number) {
     if (last <= 1) return []
     const cur = Math.max(1, Math.min(current, last))
@@ -300,12 +306,21 @@
     page(last)
     return out
   }
-  const pages = derived(() => buildPages(reviewsStore.feedPage(), reviewsStore.feedLastPage()).map(it => ({
-    ...it,
-    cls: it.gap
-      ? 'text-gray-400 border-transparent pointer-events-none'
-      : (it.active ? 'bg-blue-600 text-white border-blue-600' : 'text-gray-700 border-gray-300 hover:bg-gray-50'),
-  })))
+  function isFirstFeedPage(): boolean {
+    return reviewsStore.feedPage() <= 1
+  }
+  function isLastFeedPage(): boolean {
+    return reviewsStore.feedPage() >= reviewsStore.feedLastPage()
+  }
+  interface FeedPageItem { n: number, label: string, gap: boolean, active: boolean, cls: string }
+  function pages(): FeedPageItem[] {
+    return buildPages(reviewsStore.feedPage(), reviewsStore.feedLastPage()).map(it => ({
+      ...it,
+      cls: it.gap
+        ? 'text-gray-400 border-transparent pointer-events-none'
+        : (it.active ? 'bg-blue-600 text-white border-blue-600' : 'text-gray-700 border-gray-300 hover:bg-gray-50'),
+    }))
+  }
   function goToPage(n: number): void {
     if (n < 1 || n > reviewsStore.feedLastPage() || n === reviewsStore.feedPage()) return
     reviewsStore.goToFeedPage(n)
@@ -318,7 +333,7 @@
     element on initial render (because the condition is false), the
     scope vanishes and the sibling :if branches never get their
     bindings — so the page sticks on whatever state happened to be
-    active at SSR. Keep this <div> here even if it is otherwise
+    active at SSR. Keep this <div class="min-h-[960px]"> here even if it is otherwise
     unstyled. Three mutually-exclusive states follow:
       1. loading (loadingLatest && empty)
       2. empty   (!loadingLatest && empty)
@@ -327,7 +342,7 @@
     comment text into the merged setup function and a stray backtick
     flips the JS parser into template-literal mode, breaking every
     following script.) --}}
-<div>
+<div class="min-h-[960px]">
   {{-- Plain style tag (not @push) so the rule survives SPA nav — the
       router swaps only main, and @push hoists to head where it is
       not re-injected. Underlines the title while hovering anywhere
@@ -353,8 +368,8 @@
     :show="likeAuthPrompt"
     style="display:none"
   >
-    <StxLink to="/login" class="font-semibold underline underline-offset-2">Sign in</StxLink>
-    to mark reviews as helpful.
+    <StxLink to="/login" x-to="authStore.signInUrl('/login')" class="font-semibold underline underline-offset-2"><span x-text="t('common.sign_in')">Sign in</span></StxLink>
+    <span x-text="t('common.sign_in_to_mark_helpful')">to mark reviews as helpful.</span>
   </div>
   <div
     role="alert"
@@ -371,28 +386,30 @@
       (stx-standards 7.3, gate check 19). The class list carries `flex`
       so bindShow reveals it by clearing the inline property. --}}
   <div
-    :show="showSortBar"
+    :show="showSortBar()"
     style="display:none"
     class="flex flex-wrap gap-2 items-center mb-4"
     role="group"
     aria-label="Sort reviews"
   >
-    <span class="mr-1 text-gray-500 text-sm">Sort by</span>
+    <span class="mr-1 text-gray-500 text-sm" x-text="t('common.sort_by')">Sort by</span>
     <button
       type="button"
       aria-pressed="false"
-      x-aria-pressed="sortIsRecent ? 'true' : 'false'"
+      x-aria-pressed="sortIsRecent() ? 'true' : 'false'"
       @click="setSort('recent')"
+      x-text="t('common.sort_recent')"
       class="inline-flex gap-2 items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
-      x-class="sortIsRecent ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
+      x-class="sortIsRecent() ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
     >Most recent</button>
     <button
       type="button"
       aria-pressed="false"
-      x-aria-pressed="sortIsHelpful ? 'true' : 'false'"
+      x-aria-pressed="sortIsHelpful() ? 'true' : 'false'"
       @click="setSort('helpful')"
+      x-text="t('common.sort_helpful')"
       class="inline-flex gap-2 items-center px-3 py-1.5 font-medium text-sm border rounded-full transition-colors"
-      x-class="sortIsHelpful ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
+      x-class="sortIsHelpful() ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-200 hover:border-gray-300'"
     >Most helpful</button>
   </div>
   {{-- Loading skeleton (bench-review#35). Renders three placeholder
@@ -429,31 +446,49 @@
   {{-- Load failure. Deliberately NOT styled as an empty state: it is a
       different claim about the world, and it offers the one action that can
       help. --}}
-  <div :show="loadFailed" style="display:none" role="alert" class="mt-2 p-10 text-center bg-white border border-gray-200 rounded-xl">
+  <div
+    :show="loadFailed()"
+    style="display:none"
+    role="alert"
+    class="mt-2 p-10 text-center bg-white border border-gray-200 rounded-xl"
+  >
     <p class="font-medium text-gray-900 text-sm">{{ reviewsStore.loadError() }}</p>
-    <p class="mt-1 text-gray-500 text-sm">This is a problem on our side, not with your connection to the rest of the site.</p>
+    <p class="mt-1 text-gray-500 text-sm" x-text="t('common.server_issue')">This is a problem on our side, not with your connection to the rest of the site.</p>
     <button
       type="button"
       @click="retryFeed()"
+      x-text="t('common.try_again')"
       class="inline-flex items-center mt-5 px-4 py-2 font-medium text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"
     >Try again</button>
   </div>
 
-  <div :show="showFilteredEmpty" style="display:none" class="mt-2 p-10 text-center bg-gray-50 border border-dashed border-gray-200 rounded-xl">
-    <svg class="mx-auto h-10 w-10 text-gray-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+  <div :show="showFilteredEmpty()" style="display:none" class="mt-2 p-10 text-center bg-gray-50 border border-dashed border-gray-200 rounded-xl">
+    <svg
+      class="mx-auto h-10 w-10 text-gray-300"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.5"
+    >
       <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z"/>
     </svg>
-    <p class="mt-3 font-medium text-gray-900 text-sm">No reviews in this category yet</p>
-    <p class="mt-1 text-gray-500 text-sm">Be the first to share your courtroom experience here.</p>
-    <StxLink to="/review" class="inline-flex items-center mt-5 px-4 py-2 font-medium text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors">Write a review</StxLink>
+    <p class="mt-3 font-medium text-gray-900 text-sm" x-text="t('reviews.empty_category_title')">No reviews in this category yet</p>
+    <p class="mt-1 text-gray-500 text-sm" x-text="t('reviews.empty_category_desc')">Be the first to share your courtroom experience here.</p>
+    <StxLink to="/review" class="inline-flex items-center mt-5 px-4 py-2 font-medium text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"><span x-text="t('common.write_review')">Write a review</span></StxLink>
   </div>
-  <div :show="showGenuineEmpty" style="display:none" class="mt-2 p-10 text-center bg-gray-50 border border-dashed border-gray-200 rounded-xl">
-    <svg class="mx-auto h-10 w-10 text-gray-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+  <div :show="showGenuineEmpty()" style="display:none" class="mt-2 p-10 text-center bg-gray-50 border border-dashed border-gray-200 rounded-xl">
+    <svg
+      class="mx-auto h-10 w-10 text-gray-300"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.5"
+    >
       <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z"/>
     </svg>
-    <p class="mt-3 font-medium text-gray-900 text-sm">No reviews yet</p>
-    <p class="mt-1 text-gray-500 text-sm">Be the first to write one.</p>
-    <StxLink to="/review" class="inline-flex items-center mt-5 px-4 py-2 font-medium text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors">Write a review</StxLink>
+    <p class="mt-3 font-medium text-gray-900 text-sm" x-text="t('common.no_reviews_yet')">No reviews yet</p>
+    <p class="mt-1 text-gray-500 text-sm" x-text="t('reviews.empty_all_desc')">Be the first to write one.</p>
+    <StxLink to="/review" class="inline-flex items-center mt-5 px-4 py-2 font-medium text-sm text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"><span x-text="t('common.write_review')">Write a review</span></StxLink>
   </div>
   <div :if="reviews.length > 0" class="space-y-6">
     {{-- Whole card is clickable via a stretched link: the Read more
@@ -471,17 +506,29 @@
       <div class="flex items-center justify-between">
         <div class="flex items-center">
           <div :if="review.author.id === 0" class="flex-shrink-0">
-            <img alt="Reviewer" src="/images/avatars/default-user.svg" class="h-8 w-8 rounded-full grayscale filter" x-src="review.author.imageUrl || '/images/avatars/default-user.svg'" x-alt="review.author.name || 'Reviewer'" />
+            <img
+              alt="Reviewer"
+              src="/images/avatars/default-user.svg"
+              class="h-8 w-8 rounded-full grayscale filter"
+              x-src="review.author.imageUrl || '/images/avatars/default-user.svg'"
+              x-alt="review.author.name || 'Reviewer'"
+            />
           </div>
           <StxLink :if="review.author.id !== 0" x-to="`/user/${review.author.id}`" class="relative z-10 flex-shrink-0">
-            <img alt="Reviewer" src="/images/avatars/default-user.svg" class="h-8 w-8 rounded-full grayscale filter" x-src="review.author.imageUrl || '/images/avatars/default-user.svg'" x-alt="review.author.name || 'Reviewer'" />
+            <img
+              alt="Reviewer"
+              src="/images/avatars/default-user.svg"
+              class="h-8 w-8 rounded-full grayscale filter"
+              x-src="review.author.imageUrl || '/images/avatars/default-user.svg'"
+              x-alt="review.author.name || 'Reviewer'"
+            />
           </StxLink>
           <div class="ml-2">
             <p class="font-medium text-gray-900 text-sm">
               <span :if="review.author.id === 0">{{ review.author.name }}</span>
               <StxLink :if="review.author.id !== 0" x-to="`/user/${review.author.id}`" class="relative z-10 hover:underline">{{ review.author.name }}</StxLink>
             </p>
-            <p class="text-gray-500 text-xs">reviewed</p>
+            <p class="text-gray-500 text-xs" x-text="t('reviews.reviewed')">reviewed</p>
           </div>
         </div>
         <span class="text-gray-600 text-sm">{{ review.date }}</span>
@@ -498,7 +545,12 @@
         <div class="flex flex-wrap items-center space-x-3">
           <StxLink x-to="`/judges/${review.judge.id}/profile`" class="relative z-10 font-semibold text-base text-gray-900 hover:underline">{{ review.judge.name }}</StxLink>
           <div class="flex items-center">
-            <Icon :for="star in stars" name="heroicons:star-solid" size="16" x-class="star <= review.rating ? 'text-amber-400' : 'text-gray-300'" />
+            <Icon
+              :for="star in stars"
+              name="heroicons:star-solid"
+              size="16"
+              x-class="star <= review.rating ? 'text-amber-400' : 'text-gray-300'"
+            />
           </div>
           {{-- Which judge of that name. The directory holds 22 rows across 10
               names, so the feed is where a review is least attributable to the
@@ -513,15 +565,26 @@
             type="button"
             @click="toggleLike(review.id)"
             class="inline-flex relative z-10 items-center text-sm duration-150 ease-in-out transition"
-            x-class="review.liked ? 'text-blue-600' : 'text-gray-500 hover:text-gray-600'"
-            aria-label="Mark helpful"
+            x-class="review.liked ? 'text-blue-600' : 'text-gray-600 hover:text-gray-800'"
           >
             {{-- Heart matches the article-page button so the helpful
                 metaphor is consistent across the feed → detail flow.
                 Bookmark was the old shared-state placeholder. --}}
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="mr-1.5 transition-colors">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="mr-1.5 transition-colors"
+            >
               <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
+            <span class="sr-only" x-text="t('common.mark_helpful')">Mark helpful: </span>
             <span class="tabular-nums">{{ review.likes }}</span>
           </button>
           {{-- Author: read-only count. Still shows the reaction
@@ -530,17 +593,28 @@
               jump between own/other cards. --}}
           <span
             :if="review.isOwn"
-            class="inline-flex items-center text-gray-400 text-sm"
+            class="inline-flex items-center text-gray-600 text-sm"
             aria-label="Reader reactions to your review"
           >
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="mr-1.5">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.75"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              class="mr-1.5"
+            >
               <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
             </svg>
             <span class="tabular-nums">{{ review.likes }}</span>
           </span>
-          <StxLink x-to="`/article/${review.id}`" class="text-gray-600 text-sm hover:text-gray-500 hover:underline">
+          <StxLink x-to="`/article/${review.id}`" class="text-gray-600 text-sm hover:text-gray-800 hover:underline">
             <span class="absolute inset-0" aria-hidden="true"></span>
-            Read more
+            <span x-text="t('common.read_full_review')">Read full review</span>
           </StxLink>
           {{-- Report. relative z-10 to sit above the card-cover link overlay.
               Hidden on the reader's own reviews (reporting your own is moot). --}}
@@ -548,7 +622,8 @@
             :if="!review.isOwn"
             type="button"
             @click="openFlag(review.id)"
-            class="relative z-10 text-gray-400 text-sm underline-offset-2 hover:text-red-600 hover:underline transition-colors"
+            x-text="t('common.report')"
+            class="relative z-10 text-gray-600 text-sm underline-offset-2 hover:text-red-600 hover:underline transition-colors"
           >Report</button>
         </div>
       </div>
@@ -572,27 +647,32 @@
     <nav class="flex flex-wrap gap-1.5 items-center justify-center" aria-label="Pagination">
       <button
         type="button"
+        x-disabled="isFirstFeedPage()"
         @click="goToPage(reviewsStore.feedPage() - 1)"
+        x-text="t('common.previous')"
         class="inline-flex items-center px-3 py-2 font-medium text-sm border rounded-md transition-colors"
-        x-class="reviewsStore.feedPage() <= 1 ? 'text-gray-300 border-gray-200 pointer-events-none' : 'text-gray-700 border-gray-300 hover:bg-gray-50'"
+        x-class="reviewsStore.feedPage() <= 1 ? 'text-gray-400 border-gray-200 cursor-not-allowed' : 'text-gray-700 border-gray-300 hover:bg-gray-50'"
         aria-label="Previous page"
-      >Prev</button>
+      >Previous</button>
       <button
         :for="item in pages()"
         type="button"
+        x-disabled="item.gap"
         @click="goToPage(item.n)"
         class="inline-flex items-center justify-center px-3 py-2 min-w-[2.5rem] font-medium tabular-nums text-sm border rounded-md transition-colors"
         x-class="item.cls"
       >{{ item.label }}</button>
       <button
         type="button"
+        x-disabled="isLastFeedPage()"
         @click="goToPage(reviewsStore.feedPage() + 1)"
+        x-text="t('common.next')"
         class="inline-flex items-center px-3 py-2 font-medium text-sm border rounded-md transition-colors"
-        x-class="reviewsStore.feedPage() >= reviewsStore.feedLastPage() ? 'text-gray-300 border-gray-200 pointer-events-none' : 'text-gray-700 border-gray-300 hover:bg-gray-50'"
+        x-class="reviewsStore.feedPage() >= reviewsStore.feedLastPage() ? 'text-gray-400 border-gray-200 cursor-not-allowed' : 'text-gray-700 border-gray-300 hover:bg-gray-50'"
         aria-label="Next page"
       >Next</button>
     </nav>
-    <p class="text-gray-500 text-xs">{{ 'Page ' + reviewsStore.feedPage() + ' of ' + reviewsStore.feedLastPage() + ' · ' + reviewsStore.feedTotal() + ' reviews' }}</p>
+    <p class="text-gray-500 text-xs">{{ t('common.pagination_reviews', { page: reviewsStore.feedPage(), last: reviewsStore.feedLastPage(), total: reviewsStore.feedTotal() }) }}</p>
   </div>
 
   {{-- Shared report dialog for the feed. `:show` (not :if) so the inner
@@ -606,42 +686,67 @@
       full 'Report this review' dialog, scrim and all, covered the page
       on every load until the runtime booted. stx-standards 7.3. --}}
   <div
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="feed-report-dialog-title"
     class="flex fixed inset-0 z-50 items-center justify-center p-4 bg-gray-900/40"
     :show="flagOpen"
     style="display:none"
     @click.self="closeFlag()"
   >
-    <div class="p-6 max-w-md w-full bg-white rounded-lg shadow-xl">
-      <h3 class="font-semibold text-base text-gray-900">Report this review</h3>
-      <p class="mt-1 text-gray-500 text-xs">A moderator will look at flagged reviews and decide what to do. Reporters stay anonymous to the author either way.</p>
+    <div class="p-6 max-w-md w-full bg-white rounded-xl shadow-xl">
+      <h3 id="feed-report-dialog-title" class="font-semibold text-base text-gray-900" x-text="t('reviews.report_title')">Report this review</h3>
+      <p class="mt-1 text-gray-500 text-xs" x-text="t('reviews.report_desc')">A moderator will look at flagged reviews and decide what to do. Reporters stay anonymous to the author either way.</p>
 
       <div class="mt-4">
-        <label class="block font-medium text-gray-900 text-xs">What's wrong with it?</label>
+        <label class="block font-medium text-gray-900 text-xs" x-text="t('reviews.report_reason_label')">What's wrong with it?</label>
         <div class="mt-2 space-y-1.5">
-          <label :for="opt in flagReasonOptions" class="flex gap-2 items-center px-3 py-2 text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-200 rounded-md transition-colors cursor-pointer">
-            <input type="radio" name="feed_flag_reason" x-model="flagReason" :value="opt.value">
+          <label :for="opt in flagReasonOptions()" class="flex gap-2 items-center px-3 py-2 text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-200 rounded-md transition-colors cursor-pointer">
+            <input
+              type="radio"
+              name="feed_flag_reason"
+              x-model="flagReason"
+              :value="opt.value"
+            >
             <span>{{ opt.label }}</span>
           </label>
         </div>
       </div>
 
       <div class="mt-4">
-        <label for="feed-flag-details" class="block font-medium text-gray-900 text-xs">Optional details</label>
+        <label for="feed-flag-details" class="block font-medium text-gray-900 text-xs" x-text="t('reviews.report_details_label')">Additional details (optional)</label>
         <textarea
           id="feed-flag-details"
           x-model="flagDetails"
           rows="3"
-          placeholder="Give us more context — only the moderator sees this."
+          placeholder="Anything that would help a moderator review this..."
+          x-placeholder="t('reviews.report_details_placeholder')"
           class="block mt-1 px-3 py-2 w-full text-gray-900 sm:leading-6 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
         ></textarea>
       </div>
 
       <div role="alert" class="mt-3 px-3 py-2 text-red-800 text-xs bg-red-50 border border-red-200 rounded-md" x-class="flagError() ? '' : 'hidden'">{{ flagError() }}</div>
-      <div role="status" class="mt-3 px-3 py-2 text-emerald-800 text-xs bg-emerald-50 border border-emerald-200 rounded-md" :show="flagSubmitted" style="display:none">Thanks — a moderator will take a look.</div>
+      <div
+        role="status"
+        class="mt-3 px-3 py-2 text-emerald-800 text-xs bg-emerald-50 border border-emerald-200 rounded-md"
+        :show="flagSubmitted"
+        style="display:none"
+        x-text="t('reviews.report_thanks')"
+      >Thanks — your report was sent to our moderation team.</div>
 
       <div class="flex gap-x-2 justify-end mt-5">
-        <button type="button" @click="closeFlag()" class="px-3 py-1.5 font-medium text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-300 rounded-md">Cancel</button>
-        <button type="button" @click="submitFlagFeed()" x-disabled="flagSubmitting" class="px-3 py-1.5 font-medium text-sm text-white bg-red-600 hover:bg-red-700 rounded-md disabled:opacity-50">{{ flagSubmitting() ? 'Sending…' : 'Send report' }}</button>
+        <button
+          type="button"
+          @click="closeFlag()"
+          x-text="t('reviews.report_cancel')"
+          class="px-3 py-1.5 font-medium text-gray-700 text-sm bg-white hover:bg-gray-50 border border-gray-300 rounded-md"
+        >Cancel</button>
+        <button
+          type="button"
+          @click="submitFlagFeed()"
+          x-disabled="flagSubmitting"
+          class="px-3 py-1.5 font-medium text-sm text-white bg-red-600 hover:bg-red-700 rounded-md disabled:opacity-50"
+        >{{ flagSubmitting() ? t('reviews.report_submitting') : t('reviews.report_submit') }}</button>
       </div>
     </div>
   </div>

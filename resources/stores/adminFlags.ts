@@ -35,6 +35,7 @@ defineStore('adminFlags', () => {
     try {
       const res = await useStore('auth').authFetch(`/api/admin/flags?status=${statusFilter()}`)
       if (!res.ok) {
+        if (res.status === 401 || res.status === 403) flags.set([])
         actionError.set(`Failed to load flags (${res.status})`)
         return
       }
@@ -85,5 +86,11 @@ defineStore('adminFlags', () => {
     }
   }
 
-  return { flags, loading, statusFilter, actionError, openCount, fetchFlags, setStatusFilter, resolveFlag }
+  function reset(): void {
+    flags.set([])
+    loading.set(false)
+    actionError.set('')
+  }
+
+  return { flags, loading, statusFilter, actionError, openCount, fetchFlags, setStatusFilter, resolveFlag, reset }
 })

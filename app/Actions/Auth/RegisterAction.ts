@@ -48,8 +48,8 @@ export default new Action({
       message: 'Email must be a valid email address.',
     },
     password: {
-      rule: schema.string().min(6).max(255),
-      message: 'Password must be between 6 and 255 characters.',
+      rule: schema.string().min(8).max(255),
+      message: 'Password must be between 8 and 255 characters.',
     },
     name: {
       rule: schema.string().min(2).max(255),
@@ -174,14 +174,21 @@ export default new Action({
         })
       }
 
+      const expiresIn = typeof (result as any).expiresIn === 'number' ? (result as any).expiresIn : undefined
+      const refreshToken = (result as any).refreshToken
+
       return withSessionCookie({
+        access_token: result.token,
+        ...(refreshToken ? { refresh_token: refreshToken } : {}),
+        token_type: 'Bearer',
+        ...(expiresIn !== undefined ? { expires_in: expiresIn } : {}),
         token: result.token,
         user: {
           id: user?.id,
           email: user?.email,
           name: user?.name,
         },
-      }, result.token)
+      }, result.token, 200, expiresIn)
     }
 
     return response.error('Registration failed')

@@ -31,7 +31,10 @@ export async function sendSubscriptionConfirmation(options: SubscriptionConfirma
     subject: `Welcome to ${appName}!`,
   })
 
-  await mail.send({
+  // `sendOrFail`, so a confirmation that was not delivered rejects and the
+  // subscribe action's catch logs it. `send()` resolves `{ success: false }`
+  // instead of throwing, and those were logged as queued.
+  await mail.sendOrFail({
     to: [to],
     from: {
       name: config.email.from?.name || appName,

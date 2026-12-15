@@ -9,25 +9,35 @@
   // that is visibly broken, because the person who filled it in believes
   // they helped.
   const store = useStore('adminJudgeSubmissions')
+  const adminStore = useStore('admin')
+  const confirmStore = useStore('confirm')
 
   let hasFetched = false
-  function bootstrap(): void {
+  async function bootstrap(): Promise<void> {
     if (hasFetched) return
     hasFetched = true
-    store.fetchSubmissions()
+    if (!(await adminStore.ensureVerified())) return
+    void store.fetchSubmissions()
   }
-  bootstrap()
-  onMount(() => { bootstrap() })
+  void bootstrap()
+  onMount(() => { void bootstrap() })
 
   async function approve(s: JudgeSubmission): Promise<void> {
     await store.review(s.id, 'approve')
   }
 
   async function reject(s: JudgeSubmission): Promise<void> {
-    if (typeof window === 'undefined') return
-    const note = window.prompt('Why is this being rejected? (recorded on the submission)')
-    if (!note || !note.trim()) return
-    await store.review(s.id, 'reject', note.trim())
+    const note = await confirmStore.prompt({
+      title: 'Reject judge submission',
+      message: 'Why is this submission being rejected? Recorded on the submission.',
+      placeholder: 'Reason for rejection…',
+      confirmLabel: 'Reject submission',
+      required: true,
+      requiredMessage: 'A rejection reason is required.',
+      danger: true,
+    })
+    if (!note) return
+    await store.review(s.id, 'reject', note)
   }
 
   function formatDate(value: string | null | undefined): string {
@@ -117,7 +127,12 @@
   const showError = derived<boolean>(() => !!store.actionError())
 </script>
 
-<div class="space-y-4">
+<div>
+<div
+  :show="adminStore.isAdmin"
+  style="display:none"
+  class="space-y-4"
+>
   <div>
     <h1 class="font-bold text-2xl text-gray-900">Judge submissions</h1>
     <p class="mt-1 text-gray-600 text-sm">Judges suggested by the public. Approving creates a bare directory entry from the name — enrich the profile afterwards. Rejecting records a reason on the submission.</p>
@@ -180,7 +195,12 @@
             >View the profile this is about →</a>
             <p :show="row.hasSubmitter" style="display:none" class="mt-2 text-gray-500 text-xs">Submitted by {{ row.submitter }}</p>
             <p :show="row.hasSafeSource" style="display:none" class="mt-1 text-xs">
-              <a x-href="row.sourceUrl" target="_blank" rel="noopener noreferrer nofollow" class="text-blue-700 underline underline-offset-2 hover:text-blue-900">Source</a>
+              <a
+                x-href="row.sourceUrl"
+                target="_blank"
+                rel="noopener noreferrer nofollow"
+                class="text-blue-700 underline underline-offset-2 hover:text-blue-900"
+              >Source</a>
             </p>
             {{-- Not a link: the submitter typed something that is not an
                 http(s) URL, so it is shown verbatim for a human to judge
@@ -206,4 +226,5 @@
       </li>
     </ul>
   </div>
+</div>
 </div>

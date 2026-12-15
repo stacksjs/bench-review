@@ -18,7 +18,10 @@ export default new Action({
     const appName = config.app.name || 'our app'
     const url = config.app.url || 'https://localhost:5173'
 
-    await mail.send({
+    // `sendOrFail`: `send()` resolves `{ success: false }` when the delivery
+    // fails, and this answered "sent" for those. A throw here reaches the
+    // event emitter, which logs it; sign-up does not wait on this listener.
+    await mail.sendOrFail({
       to,
       subject: `Welcome to ${appName}!`,
       text: `
