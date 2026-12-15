@@ -71,5 +71,11 @@ export default {
     'ts/no-top-level-await': 'off',
     'stx/max-attributes-per-line': 'warn',
     'stx/no-inline-dom-access': ['warn', { browserGlobs: ['resources/stores/**/*.ts'] }],
+    // pickier 0.2.7 STX rules: `require-for-key` is not yet adopted across
+    // legacy templates, and `no-duplicate-attributes` / `no-unclosed-tags`
+    // currently scan inside `{{-- ... --}}` Blade comments.
+    'stx/require-for-key': 'warn',
+    'stx/no-duplicate-attributes': 'warn',
+    'stx/no-unclosed-tags': 'warn',
   },
 }
