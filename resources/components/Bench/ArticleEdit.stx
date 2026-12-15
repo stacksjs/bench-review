@@ -38,6 +38,7 @@
   }
 
   const reviewId = resolveReviewId()
+  const backToReviewHref = state<string>(reviewId > 0 ? `/article/${reviewId}` : '/my-reviews')
 
   // Form state. Initialised empty; seeded from the fetched row in
   // the mount handler once reviewsStore.current() resolves. Keeping
@@ -213,9 +214,14 @@
       set by enforceOwnership(). --}}
   <div class="mx-auto pb-32 pt-12 px-4 sm:pt-16 sm:px-6 max-w-3xl">
     <div class="mb-8">
-      <StxLink x-to="`/article/${reviewId}`" class="inline-flex gap-1.5 items-center text-gray-500 text-sm underline-offset-2 hover:text-gray-900 hover:underline">
+      <a
+        href="/my-reviews"
+        x-href="backToReviewHref()"
+        data-stx-link
+        class="inline-flex gap-1.5 items-center text-gray-500 text-sm underline-offset-2 hover:text-gray-900 hover:underline"
+      >
         ← Back to review
-      </StxLink>
+      </a>
       <h1 class="mt-4 font-bold font-serif text-3xl text-gray-900 tracking-tight">Edit your review</h1>
       <p class="mt-2 text-gray-500 text-sm">
         Saving resubmits the review for moderation. It returns to the pending queue regardless of its current status.

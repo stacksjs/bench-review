@@ -4,6 +4,7 @@ import { batch, defineStore, derived, state, useStore } from '@stacksjs/stx'
 defineStore('judges', () => {
   const judges = state<Judge[]>([])
   const judgesById = state<Record<number, Judge>>({})
+  const notFoundById = state<Record<number, boolean>>({})
   const directoryPage = state<Judge[]>([])
   const directoryTotal = state<number>(0)
   const directoryPageNum = state<number>(1)
@@ -185,11 +186,20 @@ defineStore('judges', () => {
     inFlightJudgeById[id] = (async () => {
       try {
         const res = await useStore('auth').authFetch(`/api/judges/${id}`)
+        if (res.status === 404) {
+          notFoundById.set({ ...notFoundById(), [id]: true })
+          return null
+        }
         if (!res.ok)
           return null
         const data = await res.json() as Judge
         if (data && Number(data.id) === id) {
           judgesById.set({ ...judgesById(), [id]: data })
+          if (notFoundById()[id]) {
+            const next = { ...notFoundById() }
+            delete next[id]
+            notFoundById.set(next)
+          }
           return data
         }
         return null
@@ -388,9 +398,15 @@ defineStore('judges', () => {
     }
   }
 
+  function isJudgeNotFound(id: number): boolean {
+    return Boolean(notFoundById()[id])
+  }
+
   return {
     judges,
     judgesById,
+    notFoundById,
+    isJudgeNotFound,
     directoryPage,
     directoryTotal,
     directoryPageNum,
