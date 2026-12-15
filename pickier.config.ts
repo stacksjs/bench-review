@@ -63,7 +63,13 @@ export default {
     '**/dist-offline/**',
   ],
 
+  format: {
+    maxAttributesPerLine: 3,
+  },
+
   pluginRules: {
     'ts/no-top-level-await': 'off',
+    'stx/max-attributes-per-line': 'warn',
+    'stx/no-inline-dom-access': ['warn', { browserGlobs: ['resources/stores/**/*.ts'] }],
   },
 }
