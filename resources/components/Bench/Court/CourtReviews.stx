@@ -1,21 +1,43 @@
 <script client>
   import type { JudgeReviewRow } from '~/resources/stores/reviews'
 
-  const reviewsStore = useStore('reviews')
+  function resolveCourtId(): number {
+    if (typeof window === 'undefined') return 0
+    const fromRoute = Number(useRoute().params.id)
+    if (Number.isFinite(fromRoute) && fromRoute > 0) return fromRoute
+    const m = window.location.pathname.match(/^\/court-houses\/(\d+)/)
+    return m ? Number(m[1]) : 0
+  }
 
+  const reviewsStore = useStore('reviews')
+  const courtId = state<number>(resolveCourtId())
+  const hasFetchedCourt = state<boolean>(false)
+
+  function loadCourtReviews(): void {
+    const id = resolveCourtId()
+    courtId.set(id)
+    if (id > 0) {
+      hasFetchedCourt.set(true)
+      void reviewsStore.fetchByCourtHouse(id, 10)
+    }
+  }
+
+  loadCourtReviews()
   onMount(() => {
-    if (reviewsStore.latest().length === 0)
-      void reviewsStore.fetchLatest(5)
+    loadCourtReviews()
   })
 
   function courtReviews(): JudgeReviewRow[] {
-    return reviewsStore.latest().slice(0, 5)
+    const id = courtId()
+    if (!id) return []
+    return reviewsStore.reviewsForCourt(id)
   }
   function isLoading(): boolean {
-    return reviewsStore.loadingLatest()
+    const id = courtId()
+    return id > 0 ? reviewsStore.isLoadingCourt(id) : false
   }
   function isEmpty(): boolean {
-    return !isLoading() && courtReviews().length === 0
+    return hasFetchedCourt() && !isLoading() && courtReviews().length === 0
   }
 
   function formatDate(dateStr: string | null | undefined): string {
@@ -63,7 +85,14 @@
             <div class="flex items-center">
               <div class="flex items-center justify-center h-10 w-10 font-semibold text-gray-600 text-sm bg-gray-100 rounded-full">{{ (review.title || 'A').slice(0, 1).toUpperCase() }}</div>
               <div class="ml-4">
-                <h3 class="font-semibold text-gray-900 text-sm">{{ review.title }}</h3>
+                <h3 class="font-semibold text-gray-900 text-sm">
+                  <a
+                    href="/reviews"
+                    x-href="`/article/${review.id}`"
+                    data-stx-link
+                    class="hover:underline"
+                  >{{ review.title }}</a>
+                </h3>
                 <div class="flex gap-2 items-center mt-0.5">
                   <span class="inline-flex gap-1 items-center font-medium tabular-nums text-gray-700 text-xs">
                     <svg
@@ -86,9 +115,22 @@
           </div>
           <p class="mt-3 leading-relaxed line-clamp-3 text-gray-700 text-sm">{{ snippet(review.content) }}</p>
           <div class="flex items-center justify-between mt-4">
-            <StxLink x-to="`/judges/${review.judge_id}/profile`" class="text-gray-600 text-sm hover:underline">
+            <a
+              href="/reviews"
+              x-href="`/article/${review.id}`"
+              data-stx-link
+              class="font-medium text-blue-600 text-sm hover:underline"
+            >
+              Read full review →
+            </a>
+            <a
+              href="/judges"
+              x-href="`/judges/${review.judge_id}/profile`"
+              data-stx-link
+              class="text-gray-600 text-sm hover:underline"
+            >
               View judge →
-            </StxLink>
+            </a>
           </div>
       </div>
     </div>

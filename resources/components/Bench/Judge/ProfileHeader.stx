@@ -314,8 +314,8 @@
       style="display:none"
       class="mt-6 text-gray-500 text-sm"
     >
-      Are you {{ judgeName }}?
-      <StxLink to="/judges/signup" class="font-medium text-blue-700 underline underline-offset-2 hover:text-blue-900">Claim this profile</StxLink>
+      <span x-text="`Are you ${judgeName()}?`">Are you this judge?</span>
+      <StxLink to="/judges/signup" class="ml-1 font-medium text-blue-700 underline underline-offset-2 hover:text-blue-900">Claim this profile</StxLink>
       to respond to reviews.
     </p>
 

@@ -68,6 +68,10 @@ export default new Action({
     // Shared by both response shapes below.
     const sort = resolveReviewSort()
 
+    // Optional courthouse scope (used by /court-houses/:id/reviews).
+    const rawCourtId = Number(request.query?.court_house_id ?? request.get?.('court_house_id') ?? 0)
+    const courtHouseId = Number.isInteger(rawCourtId) && rawCourtId > 0 ? rawCourtId : 0
+
     // The canonical paginator is the DEFAULT response. Only the explicit
     // ?limit form returns the legacy raw array (home/court strips). This
     // way hitting /api/reviews with no params still yields a sensible
@@ -77,22 +81,20 @@ export default new Action({
     if (!hasLimit) {
       const { perPage, page, offset } = resolvePaginatorArgs({ defaultPerPage: 20 })
 
-      // Optional server-side practice-area filter (the /reviews sidebar).
-      // Reviews don't carry practice_area — it lives on the judge — so we
-      // resolve the matching judge ids first, then scope reviews by
-      // judge_id. Doing this server-side keeps page sizes consistent;
-      // a client-side filter on top of a server page would produce
-      // variable/empty pages under numbered pagination.
+      // Optional server-side practice-area and/or courthouse filter.
+      // Reviews don't carry practice_area or court_house_id — both live on
+      // the judge — so resolve matching judge ids first, then scope reviews.
       const category = String(request.query?.category ?? request.get?.('category') ?? '').trim()
       let judgeIds: number[] | null = null
-      if (category) {
-        const jrows = await (db.selectFrom('judges') as any)
-          .select(['id'])
-          .where('practice_area', '=', category)
-          .execute() as Array<{ id: number | string }>
+      if (category || courtHouseId) {
+        let jq = (db.selectFrom('judges') as any).select(['id'])
+        if (category)
+          jq = jq.where('practice_area', '=', category)
+        if (courtHouseId)
+          jq = jq.where('court_house_id', '=', courtHouseId)
+        const jrows = await jq.execute() as Array<{ id: number | string }>
         judgeIds = jrows.map(r => Number(r.id))
-        // No judges in this category → empty page (skip the IN () query,
-        // which some drivers reject for an empty list).
+        // No matching judges → empty page (skip IN () query).
         if (judgeIds.length === 0)
           return response.json(buildPaginatorMeta([], 0, page, perPage))
       }
@@ -156,16 +158,39 @@ export default new Action({
       ? Math.min(parsed, MAX_LIMIT)
       : DEFAULT_LIMIT
 
+    // Optional courthouse filter on the capped-array path too.
+    let courtJudgeIds: number[] | null = null
+    if (courtHouseId) {
+      const jrows = await (db.selectFrom('judges') as any)
+        .select(['id'])
+        .where('court_house_id', '=', courtHouseId)
+        .execute() as Array<{ id: number | string }>
+      courtJudgeIds = jrows.map(r => Number(r.id))
+      if (courtJudgeIds.length === 0)
+        return response.json([])
+    }
+
     // The strips honour ?sort= too: a param that silently does nothing on
     // one response shape is worse than no param at all.
     let rows: Array<Record<string, any>>
     if (sort === 'helpful') {
-      const candidates = await (db.selectFrom('judge_reviews') as any)
+      let candidateQ = (db.selectFrom('judge_reviews') as any)
         .select(['id', 'created_at'])
         .where('status', '=', 'published')
-        .execute() as Array<{ id: number, created_at?: string | null }>
+      if (courtJudgeIds)
+        candidateQ = candidateQ.where('judge_id', 'in', courtJudgeIds)
+      const candidates = await candidateQ.execute() as Array<{ id: number, created_at?: string | null }>
       const ranked = await rankByHelpful(candidates)
       rows = await fetchReviewsByIds(ranked.slice(0, limit))
+    }
+    else if (courtJudgeIds) {
+      rows = await (db.selectFrom('judge_reviews') as any)
+        .selectAll()
+        .where('status', '=', 'published')
+        .where('judge_id', 'in', courtJudgeIds)
+        .orderBy('created_at', 'desc')
+        .limit(limit)
+        .execute() as Array<Record<string, any>>
     }
     else {
       rows = await JudgeReview.where('status', 'published')

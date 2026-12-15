@@ -88,8 +88,10 @@ export interface SubmitResult {
 defineStore('reviews', () => {
   const latest = state<JudgeReviewRow[]>([])
   const byJudge = state<Record<number, JudgeReviewRow[]>>({})
+  const byCourt = state<Record<number, JudgeReviewRow[]>>({})
   const loadingLatest = state<boolean>(false)
   const loadingByJudge = state<Record<number, boolean>>({})
+  const loadingByCourt = state<Record<number, boolean>>({})
   const submitting = state<boolean>(false)
 
   // Single-review slice. The article page fetches one row at a time
@@ -169,6 +171,31 @@ defineStore('reviews', () => {
     finally {
       loadingLatest.set(false)
     }
+  }
+
+  async function fetchByCourtHouse(courtHouseId: number, limit = 10): Promise<void> {
+    if (!Number.isInteger(courtHouseId) || courtHouseId <= 0) return
+    loadingByCourt.set({ ...loadingByCourt(), [courtHouseId]: true })
+    try {
+      const res = await useStore('auth').authFetch(`/api/reviews?court_house_id=${courtHouseId}&limit=${limit}`)
+      if (!res.ok) return
+      const data = await res.json() as JudgeReviewRow[]
+      byCourt.set({ ...byCourt(), [courtHouseId]: Array.isArray(data) ? data : [] })
+    }
+    catch (err) {
+      console.error('[reviews] fetchByCourtHouse failed:', err)
+    }
+    finally {
+      loadingByCourt.set({ ...loadingByCourt(), [courtHouseId]: false })
+    }
+  }
+
+  function reviewsForCourt(courtHouseId: number): JudgeReviewRow[] {
+    return byCourt()[courtHouseId] ?? []
+  }
+
+  function isLoadingCourt(courtHouseId: number): boolean {
+    return Boolean(loadingByCourt()[courtHouseId])
   }
 
   // Feed: fetch ONE page and REPLACE the slice (true numbered
@@ -658,6 +685,9 @@ defineStore('reviews', () => {
     setFeedSort,
     goToFeedPage,
     fetchLatest,
+    fetchByCourtHouse,
+    reviewsForCourt,
+    isLoadingCourt,
     fetchByJudge,
     judgeSort,
     setJudgeSort,

@@ -90,7 +90,7 @@
               type="text"
               required
               placeholder="Hon. Sarah Johnson"
-              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2"
+              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm"
             >
           </div>
 
@@ -102,7 +102,7 @@
               type="text"
               required
               placeholder="Superior Court"
-              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2"
+              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm"
             >
           </div>
 
@@ -113,14 +113,14 @@
               x-model="form.department"
               type="text"
               placeholder="Department 15"
-              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2"
+              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm"
             >
           </div>
 
           <div class="sm:col-span-4">
             <label for="city" class="block font-medium text-gray-700 text-sm">City</label>
             <input id="city" x-model="form.city" type="text"
-              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2">
+              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm">
           </div>
 
           <div class="sm:col-span-2">
@@ -130,7 +130,7 @@
               x-model="form.state"
               type="text"
               placeholder="CA"
-              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2"
+              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm"
             >
           </div>
 
@@ -142,7 +142,7 @@
               type="number"
               min="1900"
               max="2100"
-              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2"
+              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm"
             >
           </div>
 
@@ -153,7 +153,7 @@
               x-model="form.caseTypes"
               type="text"
               placeholder="Criminal, Civil"
-              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2"
+              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm"
             >
           </div>
 
@@ -164,7 +164,7 @@
               x-model="form.bio"
               rows="4"
               placeholder="Education, prior practice, notable cases..."
-              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2"
+              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm"
             ></textarea>
           </div>
 
@@ -175,7 +175,7 @@
               x-model="form.sourceUrl"
               type="url"
               placeholder="https://courts.ca.gov/..."
-              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2"
+              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm"
             >
             <p class="mt-1 text-gray-500 text-xs">A link to a court bio, bar profile, or judicial directory entry helps us verify quickly.</p>
           </div>
@@ -191,7 +191,7 @@
           <div class="sm:col-span-3">
             <label for="submitterRole" class="block font-medium text-gray-700 text-sm">Your role</label>
             <select id="submitterRole" x-model="form.submitterRole"
-              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2">
+              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm">
               <option value="attorney">Attorney</option>
               <option value="clerk">Clerk</option>
               <option value="court-staff">Court staff</option>
@@ -208,7 +208,7 @@
               x-model="form.submitterEmail"
               type="email"
               required
-              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-md focus:outline focus:outline-2 focus:outline-gray-600 -outline-offset-1 focus:-outline-offset-2"
+              class="block mt-2 px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-md focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm"
             >
           </div>
         </div>
