@@ -148,6 +148,7 @@ describe('Role security hardening — Batch B (anonymity, takedown, judge/unveri
     expect(suspend).toContain('admin_sessions')
     expect(suspend).toContain('admin_login_codes')
     expect(deleteMe).toContain('You are the last admin')
-    expect(authMw).toMatch(/if \(sessionId\)\s*\{\s*assertSameOriginCookieMutation\(request\)/)
+    expect(authMw).toContain('assertSameOriginCookieMutation(request)')
+    expect(authMw).not.toContain('session_id')
   })
 })

@@ -63,7 +63,7 @@ export default class CourtHouseSeeder extends Seeder {
     const rows = [
       {
         name: 'Supreme Court of the United States',
-        image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/8a/Supreme_Court_Front_Dusk.jpg/1280px-Supreme_Court_Front_Dusk.jpg',
+        image: '/images/placeholders/court.svg',
         address: '1 First Street NE',
         city: 'Washington',
         state: 'DC',
@@ -73,7 +73,7 @@ export default class CourtHouseSeeder extends Seeder {
       },
       {
         name: 'US Court of Appeals for the Ninth Circuit',
-        image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c4/James_R._Browning_United_States_Courthouse.jpg/1280px-James_R._Browning_United_States_Courthouse.jpg',
+        image: '/images/placeholders/court.svg',
         address: '95 Seventh Street',
         city: 'San Francisco',
         state: 'CA',
@@ -83,7 +83,7 @@ export default class CourtHouseSeeder extends Seeder {
       },
       {
         name: 'Stanley Mosk Courthouse',
-        image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/e/e9/Stanley_Mosk_Courthouse.jpg/1280px-Stanley_Mosk_Courthouse.jpg',
+        image: '/images/placeholders/court.svg',
         address: '111 North Hill Street',
         city: 'Los Angeles',
         state: 'CA',
@@ -93,7 +93,7 @@ export default class CourtHouseSeeder extends Seeder {
       },
       {
         name: 'New York County Supreme Court',
-        image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/4/4b/NY_Supreme_Court_60_Centre_Street.jpg/1280px-NY_Supreme_Court_60_Centre_Street.jpg',
+        image: '/images/placeholders/court.svg',
         address: '60 Centre Street',
         city: 'New York',
         state: 'NY',
@@ -103,7 +103,7 @@ export default class CourtHouseSeeder extends Seeder {
       },
       {
         name: 'Daniel Patrick Moynihan US Courthouse',
-        image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/0/04/Daniel_Patrick_Moynihan_United_States_Courthouse.jpg/1280px-Daniel_Patrick_Moynihan_United_States_Courthouse.jpg',
+        image: '/images/placeholders/court.svg',
         address: '500 Pearl Street',
         city: 'New York',
         state: 'NY',
@@ -113,7 +113,7 @@ export default class CourtHouseSeeder extends Seeder {
       },
       {
         name: 'E. Barrett Prettyman United States Courthouse',
-        image: 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/5e/E._Barrett_Prettyman_Federal_Courthouse.jpg/1280px-E._Barrett_Prettyman_Federal_Courthouse.jpg',
+        image: '/images/placeholders/court.svg',
         address: '333 Constitution Avenue NW',
         city: 'Washington',
         state: 'DC',

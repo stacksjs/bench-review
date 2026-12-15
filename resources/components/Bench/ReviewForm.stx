@@ -74,13 +74,23 @@
   }
 
   const preloadJudgeId = resolveReviewPathJudgeId()
+  // One-shot gate so URL preloading runs at most once per mount and never
+  // subscribes the preload effect to `judge()` (which would immediately
+  // re-apply the preloaded judge the instant the user clicks "Change judge").
+  let preloadPending = preloadJudgeId > 0
+
+  function clearPreloadedJudge(): void {
+    preloadPending = false
+    if (typeof window !== 'undefined' && window.history)
+      window.history.replaceState({}, '', '/review')
+  }
 
   function applyPreloadedJudge(): void {
-    if (!preloadJudgeId) return
-    if (judge()) return // already set
+    if (!preloadPending) return
     const cached = judgesStore.judgesById()[preloadJudgeId]
       || judgesStore.judges().find((j: any) => Number(j.id) === preloadJudgeId)
     if (!cached) return
+    preloadPending = false
     judge.set({
       id: String((cached as any).id),
       name: (cached as any).name,
@@ -611,7 +621,7 @@
       </div>
       <button
         type="button"
-        @click="judge.set(null)"
+        @click="judge.set(null); clearPreloadedJudge()"
         class="inline-flex items-center self-start sm:self-auto px-3 py-1.5 font-medium text-gray-600 text-sm hover:bg-gray-50 border border-gray-200 rounded-md hover:border-gray-300 transition-colors"
       >
         Change judge

@@ -181,13 +181,13 @@
     return i18nStore.formatDate(iso, { month: 'short', day: 'numeric' })
   }
 
-  // Poll while someone is signed in. The store guards re-starts so
-  // the effect can fire on every nav without spinning up duplicates.
-  // With nobody signed in, after a sign-out or once a session has ended,
-  // the store drops the list it held and stops.
+  // Poll only after the server session check confirms the visitor is signed in,
+  // so a stale `auth-user` mirror cookie never races `/api/auth/session` with a
+  // phantom 401 on `/api/me/notifications`.
   effect(() => {
-    if (auth.isAuthenticated()) notifications.startPolling()
-    else notifications.clear()
+    const status = auth.sessionStatus()
+    if (status === 'signed-in' && auth.isAuthenticated()) notifications.startPolling()
+    else if (status === 'signed-out' || !auth.isAuthenticated()) notifications.clear()
   })
 
   // A tab coming back into view re-syncs the session first (catching sign-outs

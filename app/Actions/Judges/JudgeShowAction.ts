@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { request, response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation'
+import { safeCourtImageUrl, safeJudgeImageUrl } from '../../Helpers/safeImageUrl'
 
 /**
  * GET /api/judges/{id} — one judge, hydrated with their courthouse.
@@ -62,7 +63,7 @@ export default new Action({
       id: row.id,
       uuid: row.uuid,
       name: row.name,
-      photo: row.image_url,
+      photo: safeJudgeImageUrl(row.image_url, row.name),
       practice_area: row.practice_area ?? null,
       bio: row.bio ?? null,
       jurisdiction: row.jurisdiction ?? null,
@@ -70,7 +71,7 @@ export default new Action({
       // carry a state and no city (bench-review#56).
       location: [row.court_city, row.court_state].filter(Boolean).join(', '),
       court: row.court_id != null
-        ? { id: row.court_id, name: row.court_name, image: row.court_image }
+        ? { id: row.court_id, name: row.court_name, image: safeCourtImageUrl(row.court_image) }
         : { id: null, name: 'Unknown court', image: null },
     })
   },

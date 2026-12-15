@@ -5,6 +5,7 @@ import { db } from '@stacksjs/database'
 import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation'
 import { withSessionCookie } from '../../Support/sessionCookie'
+import { signedInUserOf } from '../../Support/signedInUser'
 
 /**
  * Login — app-local override of `storage/framework/defaults/app/Actions/Auth/LoginAction.ts`.
@@ -135,6 +136,17 @@ export default new Action({
       return response.unauthorized('Incorrect email or password')
 
     const user = result.user
+    const profile = user?.id
+      ? await signedInUserOf({ id: Number(user.id), email: user.email, name: user.name }).catch(() => ({
+          id: user.id,
+          email: user.email,
+          name: user.name,
+        }))
+      : {
+          id: user?.id,
+          email: user?.email,
+          name: user?.name,
+        }
 
     return withSessionCookie({
       access_token: result.token,
@@ -142,11 +154,8 @@ export default new Action({
       token_type: 'Bearer',
       expires_in: result.expiresIn,
       token: result.token,
-      user: {
-        id: user?.id,
-        email: user?.email,
-        name: user?.name,
-      },
+      admin_verified: false,
+      user: profile,
     }, result.token, 200, result.expiresIn)
   },
 })
