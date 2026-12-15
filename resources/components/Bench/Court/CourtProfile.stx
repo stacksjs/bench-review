@@ -55,7 +55,9 @@
     const dx = Math.round((xFloat - xCenter) * 256)
     const dy = Math.round((yFloat - yCenter) * 256)
     const tiles: MapTile[] = []
-    for (let ox = -1; ox <= 1; ox++) {
+    // 5x3 grid (1280x768) ensures tiles span the full width of desktop
+    // containers without leaving empty left/right gutters.
+    for (let ox = -2; ox <= 2; ox++) {
       for (let oy = -1; oy <= 1; oy++) {
         const tx = ((xCenter + ox) % n + n) % n
         const ty = yCenter + oy

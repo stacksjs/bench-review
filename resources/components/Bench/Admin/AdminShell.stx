@@ -112,14 +112,14 @@
   style="display:none"
   class="bg-white border-b border-gray-200"
 >
-  <div class="mx-auto px-4 sm:px-6 lg:px-8 max-w-6xl">
-    <div class="flex justify-between h-16">
-      <div class="flex items-center">
-        <StxLink to="/admin" class="flex gap-x-2 items-center">
-          <span class="font-bold text-gray-900 text-lg">Bench Review</span>
+  <div class="mx-auto px-4 sm:px-6 lg:px-8 max-w-7xl">
+    <div class="flex gap-x-4 justify-between h-16">
+      <div class="flex items-center min-w-0">
+        <StxLink to="/admin" class="flex flex-shrink-0 gap-x-2 items-center whitespace-nowrap">
+          <span class="font-bold text-gray-900 text-lg whitespace-nowrap">Bench Review</span>
           <span class="px-2 py-0.5 font-semibold text-gray-700 text-xs tracking-wide uppercase bg-gray-100 rounded">Admin</span>
         </StxLink>
-        <nav class="hidden md:flex md:gap-x-1 ml-6 lg:ml-10">
+        <nav class="hidden md:flex md:gap-x-1 ml-5 lg:ml-8 whitespace-nowrap">
           <StxLink
             to="/admin"
             class="inline-flex items-center px-2.5 py-2 font-medium text-sm rounded-md"
@@ -167,13 +167,13 @@
           >Audit</StxLink>
         </nav>
       </div>
-      <div class="flex gap-x-3 sm:gap-x-4 items-center">
-        <span class="hidden lg:inline text-gray-600 text-sm" :text="adminName"></span>
-        <StxLink to="/" class="hidden sm:inline text-gray-500 text-sm hover:text-gray-900">View site</StxLink>
+      <div class="flex flex-shrink-0 gap-x-3 sm:gap-x-4 items-center whitespace-nowrap">
+        <span class="hidden xl:inline max-w-[180px] text-gray-600 text-sm truncate" :text="adminName"></span>
+        <StxLink to="/" class="hidden sm:inline text-gray-500 text-sm hover:text-gray-900 whitespace-nowrap">View site</StxLink>
         <button
           type="button"
           @click="handleSignOut()"
-          class="hidden sm:inline font-semibold text-gray-500 text-sm hover:text-red-600 transition-colors"
+          class="hidden sm:inline font-semibold text-gray-500 text-sm hover:text-red-600 transition-colors whitespace-nowrap"
         >Sign out</button>
         <button
           type="button"

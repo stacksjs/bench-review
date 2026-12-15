@@ -326,6 +326,7 @@
     readMinutes: number
     judgeName: string
     judgeId: number | null
+    judgeUrl: string
     judgeCourt: string
     judgeImage: string
     judgeInitials: string
@@ -337,6 +338,7 @@
     hasJudgeResponse: boolean
     canRespondAsJudge: boolean
     reviewerId: number | null
+    reviewerUrl: string
     reviewerName: string
     hasReviewerLink: boolean
     hasReviewerName: boolean
@@ -429,6 +431,7 @@
       readMinutes: estimateReadTime(cur?.content),
       judgeName,
       judgeId: j?.id ?? null,
+      judgeUrl: j?.id ? `/judges/${j.id}/profile` : '/judges',
       judgeCourt: j?.context_line || j?.court || '',
       judgeImage: j?.image_url ?? '',
       judgeInitials,
@@ -440,6 +443,7 @@
       hasJudgeResponse: judgeResponseBody.length > 0,
       canRespondAsJudge: !!cur?.can_respond_as_judge,
       reviewerId,
+      reviewerUrl: reviewerId !== null ? `/user/${reviewerId}` : '/reviews',
       reviewerName,
       hasReviewerLink: reviewerId !== null && reviewerName.length > 0,
       hasReviewerName: reviewerName.length > 0,
@@ -589,7 +593,7 @@
     <p class="font-medium text-blue-600 text-xs tracking-widest uppercase">404 — not found</p>
     <h1 class="mt-4 font-bold font-serif text-4xl text-gray-900 tracking-tight">Review not found</h1>
     <p class="mt-4 text-base text-gray-500">The review you're looking for either doesn't exist or hasn't been published yet.</p>
-    <StxLink x-to="`/reviews`" class="inline-block mt-8 font-semibold text-gray-900 text-sm underline-offset-4 hover:underline">
+    <StxLink to="/reviews" class="inline-block mt-8 font-semibold text-gray-900 text-sm underline-offset-4 hover:underline">
       ← Back to all reviews
     </StxLink>
   </div>
@@ -746,7 +750,12 @@
       <span :if="vm().hasReviewerName" class="hidden sm:inline text-gray-300">·</span>
       <span :if="vm().hasReviewerLink" class="text-gray-500">
         by
-        <StxLink x-to="`/user/${vm().reviewerId}`" class="ml-1 text-gray-700 underline-offset-2 hover:underline">{{ vm().reviewerName }}</StxLink>
+        <a
+          href="/reviews"
+          x-href="vm().reviewerUrl"
+          data-stx-link
+          class="ml-1 text-gray-700 underline-offset-2 hover:underline"
+        >{{ vm().reviewerName }}</a>
       </span>
       <span :if="vm().hasReviewerName && !vm().hasReviewerLink" class="text-gray-500">{{ `by ${vm().reviewerName}` }}</span>
     </div>
@@ -770,18 +779,26 @@
       <div class="flex-1 min-w-0">
         <p class="font-semibold text-gray-900 text-sm">
           <span class="font-normal text-gray-600">Review of</span>
-          <StxLink :if="vm().judgeId" x-to="`/judges/${vm().judgeId}/profile`" class="ml-1 text-gray-900 underline-offset-2 hover:underline">{{ vm().judgeName }}</StxLink>
+          <a
+            :if="vm().judgeId"
+            href="/judges"
+            x-href="vm().judgeUrl"
+            data-stx-link
+            class="ml-1 text-gray-900 underline-offset-2 hover:underline"
+          >{{ vm().judgeName }}</a>
           <span :if="!vm().judgeId">{{ vm().judgeName }}</span>
         </p>
         <p :if="vm().judgeCourt" class="mt-0.5 text-gray-500 text-xs">{{ vm().judgeCourt }}</p>
       </div>
-      <StxLink
+      <a
         :if="vm().judgeId"
-        x-to="`/judges/${vm().judgeId}/profile`"
+        href="/judges"
+        x-href="vm().judgeUrl"
+        data-stx-link
         class="hidden sm:inline-flex flex-shrink-0 items-center px-3 py-1.5 font-medium text-gray-700 text-xs hover:bg-gray-50 border border-gray-200 rounded-full hover:border-gray-300 transition-colors"
       >
         View judge →
-      </StxLink>
+      </a>
     </div>
 
     {{-- Opinion, not fact (bench-review#54). Directly under the byline, above
@@ -925,7 +942,7 @@
         <span
           class="hidden sm:inline-flex items-center px-2.5 py-1 capitalize font-medium text-xs ring-1 rounded-full"
           x-class="vm().isMine ? vm().statusBadgeClasses : 'hidden'">{{ vm().statusLabel }}</span>
-        <StxLink x-to="`/reviews`" class="text-gray-600 underline-offset-2 hover:text-gray-900 hover:underline">
+        <StxLink to="/reviews" class="text-gray-600 underline-offset-2 hover:text-gray-900 hover:underline">
           ← All reviews
         </StxLink>
         <button

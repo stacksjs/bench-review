@@ -108,8 +108,8 @@
                   ref="nameField"
                   required
                   @focus="submitAttempted.set(false)"
-                  class="block px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 rounded-lg focus:outline focus:outline-2 focus:outline-gray-900 -outline-offset-1 focus:-outline-offset-2"
-                  x-class="submitAttempted() && !contactName().trim() ? 'outline-red-500 ring-1 ring-red-300' : 'outline-gray-300'"
+                  class="block px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border rounded-lg focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm"
+                  x-class="submitAttempted() && !contactName().trim() ? 'border-red-500 ring-1 ring-red-300' : 'border-gray-300'"
                 >
               </div>
             </div>
@@ -124,8 +124,8 @@
                   ref="emailField"
                   required
                   @focus="submitAttempted.set(false)"
-                  class="block px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 rounded-lg focus:outline focus:outline-2 focus:outline-gray-900 -outline-offset-1 focus:-outline-offset-2"
-                  x-class="submitAttempted() && !contactEmail().trim() ? 'outline-red-500 ring-1 ring-red-300' : 'outline-gray-300'"
+                  class="block px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border rounded-lg focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm"
+                  x-class="submitAttempted() && !contactEmail().trim() ? 'border-red-500 ring-1 ring-red-300' : 'border-gray-300'"
                 >
               </div>
             </div>
@@ -136,7 +136,7 @@
                 <select
                   x-model="topic"
                   id="topic"
-                  class="block px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 outline-gray-300 rounded-lg focus:outline focus:outline-2 focus:outline-gray-900 -outline-offset-1 focus:-outline-offset-2"
+                  class="block px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm"
                 >
                   <option value="general">General question</option>
                   <option value="report">Report a review</option>
@@ -158,8 +158,8 @@
                   rows="5"
                   required
                   @focus="submitAttempted.set(false)"
-                  class="block px-3 py-2 w-full text-gray-900 sm:text-sm bg-white outline outline-1 rounded-lg focus:outline focus:outline-2 focus:outline-gray-900 -outline-offset-1 focus:-outline-offset-2"
-                  x-class="submitAttempted() && !contactMessage().trim() ? 'outline-red-500 ring-1 ring-red-300' : 'outline-gray-300'"
+                  class="block px-3 py-2 w-full text-gray-900 sm:text-sm bg-white border rounded-lg focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 shadow-sm"
+                  x-class="submitAttempted() && !contactMessage().trim() ? 'border-red-500 ring-1 ring-red-300' : 'border-gray-300'"
                 ></textarea>
               </div>
             </div>
