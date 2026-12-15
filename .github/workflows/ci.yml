@@ -81,6 +81,9 @@ jobs:
         run: bun install
 
       - name: Unit Test
+        env:
+          DB_CONNECTION: sqlite
+          DB_DATABASE: database/stacks_testing.sqlite
         run: bun test
 
   publish-commit:
