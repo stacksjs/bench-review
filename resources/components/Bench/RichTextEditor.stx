@@ -1,10 +1,13 @@
 <script client>
   import 'ts-wysiwyg/css/wysiwyg.css'
-  import type { CustomToolbarButton } from 'ts-wysiwyg/wysiwyg'
+  import { createStatusBarExtension } from 'ts-wysiwyg/extensions'
+  import type { CustomToolbarButton, WysiwygLabels } from 'ts-wysiwyg/wysiwyg'
   import { mountWysiwyg } from 'ts-wysiwyg/stx'
 
   // Crisp stroke SVG icons + shortcut tooltips until ts-wysiwyg ships built-in SVG icons.
   const TOOLBAR_ICONS: Record<string, string> = {
+    undo: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>',
+    redo: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>',
     bold: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5h6.5a3.5 3.5 0 0 1 0 7H7z"/><path d="M7 12h7.5a3.5 3.5 0 0 1 0 7H7z"/></svg>',
     italic: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="4" x2="10" y2="4"/><line x1="14" y1="20" x2="5" y2="20"/><line x1="15" y1="4" x2="9" y2="20"/></svg>',
     link: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
@@ -24,6 +27,43 @@
     const key = `editor.${action}`
     const translated = i18nStore.t(key)
     return translated === key ? '' : translated
+  }
+
+  function buildEditorLabels(): WysiwygLabels {
+    return {
+      toolbar: i18nStore.t('editor.toolbar'),
+      buttons: {
+        undo: toolbarTitleFor('undo') || 'Undo (⌘Z)',
+        redo: toolbarTitleFor('redo') || 'Redo (⇧⌘Z)',
+        bold: toolbarTitleFor('bold') || 'Bold (⌘B)',
+        italic: toolbarTitleFor('italic') || 'Italic (⌘I)',
+        link: toolbarTitleFor('link') || 'Link (⌘K)',
+        h2: toolbarTitleFor('h2') || 'Heading 2',
+        h3: toolbarTitleFor('h3') || 'Heading 3',
+        blockquote: toolbarTitleFor('blockquote') || 'Quote',
+        bulletList: toolbarTitleFor('bulletList') || 'Bullet list',
+        orderedList: toolbarTitleFor('orderedList') || 'Numbered list',
+      },
+      linkPopover: {
+        urlLabel: i18nStore.t('editor.link_url_label'),
+        placeholder: i18nStore.t('editor.link_placeholder'),
+        apply: i18nStore.t('editor.link_apply'),
+        unlink: i18nStore.t('editor.link_unlink'),
+        close: i18nStore.t('editor.link_close'),
+      },
+      slashMenu: {
+        label: i18nStore.t('editor.slash_menu_label'),
+        commands: {
+          h2: toolbarTitleFor('h2') || 'Heading 2',
+          h3: toolbarTitleFor('h3') || 'Heading 3',
+          p: i18nStore.t('editor.slash_p'),
+          bulletList: toolbarTitleFor('bulletList') || 'Bullet list',
+          orderedList: toolbarTitleFor('orderedList') || 'Numbered list',
+          blockquote: toolbarTitleFor('blockquote') || 'Quote',
+          hr: i18nStore.t('editor.slash_hr'),
+        },
+      },
+    }
   }
 
   // Individual alignment buttons until ts-wysiwyg exposes alignLeft/alignCenter/alignRight items.
@@ -94,11 +134,13 @@
       saveDebounceMs: 500,
       changeEvent: 'richtext-change',
       placeholder: placeholderText,
+      labels: buildEditorLabels(),
       slashCommands: true,
       markdownShortcuts: true,
       anchorPreview: true,
       spellcheck: true,
-      toolbar: ['bold', 'italic', 'link', 'h2', 'h3', 'blockquote', 'bulletList', 'orderedList', ...alignButtons],
+      extensions: [createStatusBarExtension({ showBlock: false })],
+      toolbar: ['undo', 'redo', '|', 'bold', 'italic', 'link', 'h2', 'h3', 'blockquote', 'bulletList', 'orderedList', '|', ...alignButtons],
     })
 
     const { editor } = mounted
