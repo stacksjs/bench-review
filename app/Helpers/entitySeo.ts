@@ -12,6 +12,7 @@
  * `articleAuthor` and the status filter in `loadEntitySeo`.
  */
 import { db } from '@stacksjs/database'
+import { safeJudgeImageUrl } from './safeImageUrl'
 import { escapeAttr, escapeJsonLd } from './seoPages'
 
 export interface EntitySeo {
@@ -134,7 +135,7 @@ export async function loadEntitySeo(base: string): Promise<Map<string, EntitySeo
       'jobTitle': 'Judge',
       'url': `${base}/judges/${j.id}`,
     }
-    if (j.image_url) person.image = j.image_url
+    if (j.image_url) person.image = safeJudgeImageUrl(j.image_url, name)
     if (courtName) person.affiliation = { '@type': 'Organization', 'name': courtName }
     if (j.practice_area) person.knowsAbout = j.practice_area
     if (rated.length) {

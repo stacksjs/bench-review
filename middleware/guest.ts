@@ -36,7 +36,7 @@ export default defineMiddleware(async (ctx) => {
   // access throughout: absent means "not signed in", which is the right
   // answer for a page being pre-rendered. The guest version is exactly what
   // /login and /register should ship as.
-  const session = ctx?.cookies?.get?.('session')
+  const session = ctx?.cookies?.get?.('auth-token')
   if (session) {
     // Signed-in users land on their profile, the canonical "you are signed
     // in" page, rather than the public root.

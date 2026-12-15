@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { request, response } from '@stacksjs/router'
+import { safeCourtImageUrl, safeJudgeImageUrl } from '../../Helpers/safeImageUrl'
 
 /**
  * GET /api/judges — list judges with their courthouse hydrated.
@@ -88,7 +89,7 @@ export default new Action({
       // Shape matches `~/resources/types.Judge` — `photo`, `location`,
       // `court.{id,name,image}` — so existing components can drop the
       // static `sample.ts` import and consume this without other changes.
-      photo: r.image_url,
+      photo: safeJudgeImageUrl(r.image_url, r.name),
       // Joined with ', ' only when BOTH halves exist. The previous expression
       // concatenated unconditionally, so a courthouse with a state and no
       // city — which is most of the federal appellate courts in the import —
@@ -99,7 +100,7 @@ export default new Action({
       // only for non-null values.
       practice_area: r.practice_area ?? null,
       court: r.court_id != null
-        ? { id: r.court_id, name: r.court_name, image: r.court_image }
+        ? { id: r.court_id, name: r.court_name, image: safeCourtImageUrl(r.court_image) }
         : { id: null, name: 'Unknown court', image: null },
     }))
 

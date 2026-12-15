@@ -1,4 +1,5 @@
 import { db } from '@stacksjs/database'
+import { safeJudgeImageUrl } from './safeImageUrl'
 
 /**
  * The judge a review is about, with enough context to identify WHICH judge
@@ -81,7 +82,7 @@ export async function attachJudgeContext<T extends Record<string, any>>(rows: T[
       court,
       jurisdiction: j.jurisdiction ?? null,
       state: j.state ?? null,
-      image_url: j.image_url ?? null,
+      image_url: safeJudgeImageUrl(j.image_url, j.name),
       practice_area: j.practice_area ?? null,
       context_line: lineFor(court, j.jurisdiction ?? null, j.state ?? null),
     })

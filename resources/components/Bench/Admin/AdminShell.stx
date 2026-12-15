@@ -42,6 +42,10 @@
         return
       }
       if (useRoute().path.startsWith('/admin') && useRoute().path !== '/admin/login') {
+        if (status === 'signed-in' && !authStore.isAdminVerified()) {
+          redirectToAdminLogin()
+          return
+        }
         const ok = await adminStore.fetchMe()
         if (!ok) redirectToAdminLogin()
       }

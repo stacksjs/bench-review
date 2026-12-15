@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { request, response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation'
+import { safeJudgeImageUrl } from '../../Helpers/safeImageUrl'
 
 /**
  * GET /api/court-houses/{id}/judges — the judges who sit at one courthouse.
@@ -70,7 +71,7 @@ export default new Action({
         uuid: row.uuid,
         name: row.name,
         // `photo`, as every other judge-shaped response calls it.
-        photo: row.image_url,
+        photo: safeJudgeImageUrl(row.image_url, row.name),
         practice_area: row.practice_area ?? null,
         jurisdiction: row.jurisdiction ?? null,
       })),

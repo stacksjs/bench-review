@@ -26,19 +26,19 @@ export const FIXTURE_JUDGES: FixtureJudge[] = [
   // Supreme Court of the United States — appellate court
   {
     name: 'Hon. John G. Roberts Jr.',
-    image_url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/52/Official_roberts_CJ.jpg/800px-Official_roberts_CJ.jpg',
+    image_url: avatar('John G. Roberts'),
     courtHouse: 'Supreme Court of the United States',
     practice_area: 'appellate',
   },
   {
     name: 'Hon. Sonia Sotomayor',
-    image_url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/4/4d/Sonia_Sotomayor_in_SCOTUS_robe.jpg/800px-Sonia_Sotomayor_in_SCOTUS_robe.jpg',
+    image_url: avatar('Sonia Sotomayor'),
     courtHouse: 'Supreme Court of the United States',
     practice_area: 'appellate',
   },
   {
     name: 'Hon. Elena Kagan',
-    image_url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/cb/Elena_Kagan_Official_SCOTUS_Portrait.jpg/800px-Elena_Kagan_Official_SCOTUS_Portrait.jpg',
+    image_url: avatar('Elena Kagan'),
     courtHouse: 'Supreme Court of the United States',
     practice_area: 'appellate',
   },
@@ -46,7 +46,7 @@ export const FIXTURE_JUDGES: FixtureJudge[] = [
   // US Court of Appeals for the Ninth Circuit — appellate
   {
     name: 'Hon. Mary M. Schroeder',
-    image_url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/33/Mary_M._Schroeder.jpg/800px-Mary_M._Schroeder.jpg',
+    image_url: avatar('Mary M. Schroeder'),
     courtHouse: 'US Court of Appeals for the Ninth Circuit',
     practice_area: 'appellate',
   },
@@ -62,7 +62,7 @@ export const FIXTURE_JUDGES: FixtureJudge[] = [
   // NY County Supreme — famously handled the Trump civil fraud case
   {
     name: 'Hon. Arthur F. Engoron',
-    image_url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/35/Arthur_Engoron.jpg/800px-Arthur_Engoron.jpg',
+    image_url: avatar('Arthur F. Engoron'),
     courtHouse: 'New York County Supreme Court',
     practice_area: 'civil',
   },
@@ -70,7 +70,7 @@ export const FIXTURE_JUDGES: FixtureJudge[] = [
   // SDNY — complex commercial trial work
   {
     name: 'Hon. Lewis A. Kaplan',
-    image_url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c8/Judge_Lewis_A._Kaplan.jpg/800px-Judge_Lewis_A._Kaplan.jpg',
+    image_url: avatar('Lewis A. Kaplan'),
     courtHouse: 'Daniel Patrick Moynihan US Courthouse',
     practice_area: 'civil',
   },
@@ -78,7 +78,7 @@ export const FIXTURE_JUDGES: FixtureJudge[] = [
   // DDC — federal criminal docket
   {
     name: 'Hon. Tanya S. Chutkan',
-    image_url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/4/4e/Judge_Tanya_Chutkan_2014.jpg/800px-Judge_Tanya_Chutkan_2014.jpg',
+    image_url: avatar('Tanya S. Chutkan'),
     courtHouse: 'E. Barrett Prettyman United States Courthouse',
     practice_area: 'criminal',
   },

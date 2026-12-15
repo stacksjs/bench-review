@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { response } from '@stacksjs/router'
 import { raw } from 'bun-query-builder'
+import { safeJudgeImageUrl } from '../Helpers/safeImageUrl'
 
 /**
  * The public-safe judge shape both judge slices serialize to. Named so
@@ -120,7 +121,7 @@ export default new Action({
     const shapeJudgeRow = (r: any): HighlightJudge => ({
       id: Number(r.judge_id),
       name: String(r.judge_name ?? ''),
-      image_url: r.judge_image ?? null,
+      image_url: safeJudgeImageUrl(r.judge_image, r.judge_name),
       court_name: r.court_name ?? null,
       review_count: Number(r.review_count ?? 0),
       avg_rating: r.avg_rating == null ? null : Math.round(Number(r.avg_rating) * 10) / 10,

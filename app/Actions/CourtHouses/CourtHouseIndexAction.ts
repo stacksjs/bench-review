@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { response } from '@stacksjs/router'
 import { raw } from 'bun-query-builder'
+import { safeCourtImageUrl } from '../../Helpers/safeImageUrl'
 
 /**
  * GET /api/court-houses — list all courthouses with hydrated stats.
@@ -89,6 +90,7 @@ export default new Action({
       const stats = reviewStatsByCourt.get(id)
       return {
         ...row,
+        image: safeCourtImageUrl(row.image),
         active_judges: judgesByCourt.get(id) ?? 0,
         total_reviews: stats?.total ?? 0,
         avg_rating: stats?.avg ?? null,

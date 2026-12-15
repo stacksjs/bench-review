@@ -6,6 +6,7 @@ import { ADMIN_SESSION_TOKEN_NAME, recordAdminSession, verifyAdminLoginCode } fr
 import { logModeration } from '../../../Helpers/auditLog'
 import { bootRbac } from '../../../Helpers/rbac'
 import { withSessionCookie } from '../../../Support/sessionCookie'
+import { signedInUserOf } from '../../../Support/signedInUser'
 
 /**
  * POST /api/admin/auth/mfa — step TWO of admin login (bench-review#56).
@@ -119,17 +120,26 @@ export default new Action({
       note: 'Password plus emailed code.',
     })
 
+    const profile = result.user?.id
+      ? await signedInUserOf({ id: Number(result.user.id), email: result.user.email, name: result.user.name }).catch(() => ({
+          id: result.user?.id,
+          email: result.user?.email,
+          name: result.user?.name,
+        }))
+      : {
+          id: result.user?.id,
+          email: result.user?.email,
+          name: result.user?.name,
+        }
+
     return withSessionCookie({
       access_token: result.token,
       refresh_token: result.refreshToken,
       token_type: 'Bearer',
       expires_in: result.expiresIn,
       token: result.token,
-      user: {
-        id: result.user?.id,
-        email: result.user?.email,
-        name: result.user?.name,
-      },
+      admin_verified: true,
+      user: profile,
     }, String(result.token), 200, result.expiresIn)
   },
 })

@@ -1,6 +1,8 @@
+import type { RequestInstance } from '@stacksjs/types'
 import { Action } from '@stacksjs/actions'
 import { Auth } from '@stacksjs/auth'
 import { response } from '@stacksjs/router'
+import { getRequestAuth } from '../../Support/authContext'
 import { signedInUserOf } from '../../Support/signedInUser'
 
 /**
@@ -22,8 +24,8 @@ export default new Action({
   name: 'Me',
   description: 'Current authenticated user identity + role names',
   method: 'GET',
-  async handle() {
-    const user = await Auth.user()
+  async handle(request: RequestInstance) {
+    const user = getRequestAuth(request)?.user ?? await Auth.user()
     if (!user)
       return response.json({ error: 'Not authenticated' }, 401)
 

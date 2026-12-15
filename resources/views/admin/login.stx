@@ -24,6 +24,7 @@
   async function checkExistingAdminSession(): Promise<void> {
     if (sessionExpired()) return
     if (await authStore.sessionChecked() !== 'signed-in') return
+    if (!authStore.isAdminVerified()) return
     if (await adminStore.fetchMe())
       navigate(adminStore.afterAdminSignInPath(), true)
   }

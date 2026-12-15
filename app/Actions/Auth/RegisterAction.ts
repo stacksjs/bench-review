@@ -9,6 +9,7 @@ import { isUniqueViolation } from '../../Helpers/dbErrors'
 import { isDisposableEmail } from '../../Helpers/disposableEmail'
 import { verifyTurnstile } from '../../Helpers/turnstile'
 import { withSessionCookie } from '../../Support/sessionCookie'
+import { signedInUserOf } from '../../Support/signedInUser'
 
 /**
  * Register — app-local override of the framework default, identical except that
@@ -176,6 +177,17 @@ export default new Action({
 
       const expiresIn = typeof (result as any).expiresIn === 'number' ? (result as any).expiresIn : undefined
       const refreshToken = (result as any).refreshToken
+      const profile = user?.id
+        ? await signedInUserOf({ id: Number(user.id), email: user.email, name: user.name }).catch(() => ({
+            id: user.id,
+            email: user.email,
+            name: user.name,
+          }))
+        : {
+            id: user?.id,
+            email: user?.email,
+            name: user?.name,
+          }
 
       return withSessionCookie({
         access_token: result.token,
@@ -183,11 +195,8 @@ export default new Action({
         token_type: 'Bearer',
         ...(expiresIn !== undefined ? { expires_in: expiresIn } : {}),
         token: result.token,
-        user: {
-          id: user?.id,
-          email: user?.email,
-          name: user?.name,
-        },
+        admin_verified: false,
+        user: profile,
       }, result.token, 200, expiresIn)
     }
 

@@ -3,41 +3,46 @@ import { db } from '@stacksjs/database'
 import { HttpError } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging'
 import { Middleware } from '@stacksjs/router'
+import type { RequestAuthUser } from '../Support/authContext'
+import { setRequestAuth } from '../Support/authContext'
 import { assertSameOriginCookieMutation } from '../Support/sameOriginGuard'
 import { sessionTokenOf } from '../Support/sessionCookie'
 
 /**
- * Reject the request if the authenticated user is suspended (banned_at
- * set). Resolved once after token/session validation so it covers every
- * auth-gated route.
+ * Resolve the token owner once and reject the request if the account is
+ * suspended (`users.banned_at` set).
  *
- * Fails OPEN on a lookup error (e.g. a prod DB that hasn't run the
- * banned_at migration yet): the token is already validated, so allowing
- * is no worse than the pre-suspension behavior, and we must never break
- * all authentication because of this secondary check. A real ban throws.
- *
- * Given the token, the account is the token's owner. That is the token this
- * middleware just validated, wherever it came from, so the check does not
- * depend on `Auth.user()` finding the same token again on its own.
+ * Fails OPEN on a lookup error (e.g. a DB that hasn't run the `banned_at`
+ * migration yet): the token is already validated, so allowing is no worse
+ * than pre-suspension behavior, and we must never break authentication over a
+ * secondary check. A real ban throws 403.
  */
-async function assertNotBanned(token?: string): Promise<void> {
+async function resolveAndAssertNotBanned(token: string): Promise<RequestAuthUser | null> {
+  let resolvedUser: RequestAuthUser | null = null
   let row: { banned_at: string | null } | undefined
   try {
-    const user = token ? await Auth.getUserFromToken(token) : await Auth.user()
-    const userId = (user as any)?.id
-    if (!userId)
-      return
+    const user = await Auth.getUserFromToken(token)
+    const userId = Number((user as any)?.id)
+    if (!user || !userId)
+      return null
+    resolvedUser = {
+      id: userId,
+      email: (user as any).email ?? null,
+      name: (user as any).name ?? null,
+      avatar: (user as any).avatar ?? null,
+    }
     row = await db.selectFrom('users')
       .select(['banned_at'])
-      .where('id', '=', Number(userId))
+      .where('id', '=', userId)
       .executeTakeFirst() as { banned_at: string | null } | undefined
   }
   catch (err) {
     log.warn(`[middleware:auth] suspension check skipped: ${err instanceof Error ? err.message : String(err)}`)
-    return
+    return resolvedUser
   }
   if (row?.banned_at)
     throw new HttpError(403, 'This account has been suspended. Contact support if you believe this is a mistake.')
+  return resolvedUser
 }
 
 export default new Middleware({
@@ -47,41 +52,22 @@ export default new Middleware({
     // The token this request carries: an `Authorization: Bearer` header (API
     // clients and the iOS app), else the HttpOnly session cookie the sign-in
     // actions set. The page keeps no copy of the token, so the cookie is all
-    // a browser sends. This used to read the header only, so every page load
-    // after signing in answered 401 and the site signed the visitor straight
-    // out.
+    // a browser sends.
     const session = sessionTokenOf(request)
 
-    if (session) {
-      if (session.via === 'cookie')
-        assertSameOriginCookieMutation(request)
+    if (!session)
+      throw new HttpError(401, 'Unauthorized. No token or session provided.')
 
-      log.debug(`[middleware:auth] Validating ${session.via} token`)
-      const isValid = await Auth.validateToken(session.token)
-      if (!isValid)
-        throw new HttpError(401, 'Unauthorized. Invalid token.')
-
-      log.debug(`[middleware:auth] ${session.via} token valid`)
-      await assertNotBanned(session.token)
-      return
-    }
-
-    // Check session cookie (web auth)
-    const sessionId = request.cookie('session_id')
-
-    if (sessionId) {
+    if (session.via === 'cookie')
       assertSameOriginCookieMutation(request)
-      log.debug(`[middleware:auth] Validating session`)
-      const { sessionCheck } = await import('@stacksjs/auth')
-      const isValid = await sessionCheck(sessionId)
-      if (!isValid)
-        throw new HttpError(401, 'Unauthorized. Session expired.')
 
-      log.debug(`[middleware:auth] Session valid`)
-      await assertNotBanned()
-      return
-    }
+    log.debug(`[middleware:auth] Validating ${session.via} token`)
+    const isValid = await Auth.validateToken(session.token)
+    if (!isValid)
+      throw new HttpError(401, 'Unauthorized. Invalid token.')
 
-    throw new HttpError(401, 'Unauthorized. No token or session provided.')
+    log.debug(`[middleware:auth] ${session.via} token valid`)
+    const user = await resolveAndAssertNotBanned(session.token)
+    setRequestAuth(request, { token: session.token, via: session.via, user })
   },
 })

@@ -1,4 +1,4 @@
-import type { NotificationItem, UserProfile } from '~/resources/types'
+import type { UserProfile } from '~/resources/types'
 import { defineStore, derived, state, useStore } from '@stacksjs/stx'
 
 export interface AuthResult {
@@ -264,37 +264,59 @@ const AUTH_EXEMPT_PATHS = [
 // cleanup + navigation, not four.
 let signingOut = false
 
-function signOutAndRedirect(): void {
-  if (signingOut) return
-  signingOut = true
+/**
+ * True when the current pathname requires an authenticated session.
+ * Public pages (/, /judges, /reviews, etc.) silently downgrade to signed-out
+ * when a stale session expires instead of yanking visitors to /login?expired=1.
+ */
+function isProtectedPath(pathname: string): boolean {
+  if (/^\/admin\/login\/?$/.test(pathname))
+    return false
+  if (pathname === '/admin' || pathname.startsWith('/admin/'))
+    return true
+  if (/^\/(?:profile|settings|my-reviews|notifications|review|judges\/review)(?:\/|$)/.test(pathname))
+    return true
+  if (/^\/article\/[^/]+\/edit(?:\/|$)/.test(pathname))
+    return true
+  return false
+}
+
+function clearExpiredSession(): void {
   sessionEpoch++
   clearAuthCookies()
   dropSignedIn()
-  if (typeof window !== 'undefined') {
-    // Bounce back to whichever login surface the user came from.
-    // An admin whose session expires mid-action lands at /admin/login;
-    // a regular user lands at /login. Without this branch, an admin
-    // gets dumped on the public login page, signs in there, and is
-    // then redirected to the homepage instead of resuming admin work.
-    const onAdmin = typeof window.location !== 'undefined'
-      && window.location.pathname.startsWith('/admin')
-    const base = onAdmin ? '/admin/login' : '/login'
-    // Already on that sign-in page: stay. Reset the one-shot guard so a later
-    // session can still expire cleanly.
-    if (window.location.pathname === base) {
-      signingOut = false
-      return
-    }
-    const here = `${window.location.pathname}${window.location.search}`
-    const skipNext = /^\/(?:login|register|admin\/login)\/?$/.test(window.location.pathname)
-    const target = skipNext
-      ? `${base}?expired=1`
-      : `${base}?expired=1&next=${encodeURIComponent(here)}`
-    if (typeof (globalThis as any).navigate === 'function')
-      (globalThis as any).navigate(target, true)
-    else
-      window.location.assign(target)
+}
+
+function signOutAndRedirect(forceRedirect = false): void {
+  if (signingOut) return
+  clearExpiredSession()
+  if (typeof window === 'undefined' || typeof window.location === 'undefined')
+    return
+
+  const pathname = window.location.pathname
+  if (!forceRedirect && !isProtectedPath(pathname))
+    return
+
+  signingOut = true
+  // Bounce back to whichever login surface the user came from.
+  const onAdmin = pathname.startsWith('/admin')
+  const base = onAdmin ? '/admin/login' : '/login'
+  if (pathname === base) {
+    signingOut = false
+    return
   }
+  const here = `${pathname}${window.location.search}`
+  const skipNext = /^\/(?:login|register|admin\/login)\/?$/.test(pathname)
+  const target = skipNext
+    ? `${base}?expired=1`
+    : `${base}?expired=1&next=${encodeURIComponent(here)}`
+  if (typeof (globalThis as any).navigate === 'function')
+    (globalThis as any).navigate(target, true)
+  else
+    window.location.assign(target)
+  // Re-arm after the parallel 401 burst settles so SPA navigation back from
+  // /login or cross-tab sign-in never leaves this guard permanently stuck.
+  setTimeout(() => { signingOut = false }, 500)
 }
 
 function isAuthExempt(url: string): boolean {
@@ -366,29 +388,29 @@ async function _apiFetch(url: string, options: RequestInit = {}): Promise<Respon
 
   const res = await fetch(url, options)
 
+  const method = (options.method ?? 'GET').toUpperCase()
+  const isMutation = method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS'
+
   // Only treat 401 as "session expired" when we actually sent a
   // token. A 401 on an anonymous request is just "you need to log
-  // in" — that's not a logout trigger.
+  // in" — that's not a logout trigger. Failed mutations always redirect;
+  // background GETs on public pages silently clear stale UI state.
   if (res.status === 401 && carriedToken && !isAuthExempt(url))
-    signOutAndRedirect()
+    signOutAndRedirect(isMutation)
 
   return res
 }
 
 defineStore('auth', () => {
   const user = state<UserProfile | null>(null)
+  const sessionStatus = state<'loading' | 'signed-in' | 'signed-out'>('loading')
+  const adminVerified = state<boolean>(false)
   // Keyed off the USER object: the page holds no token, the session is the
   // HttpOnly cookie. `user` is painted from the user cookie below at once and
   // then checked with the server by syncSession, so this survives a hard
-  // refresh and a lost cookie alike. The notifications store and AdminShell
-  // read this as their "am I signed in" flag.
+  // refresh and a lost cookie alike.
   const isAuthenticated = derived<boolean>(() => !!user())
   pageShowsSignedIn = () => !!user()
-  const notifications = state<NotificationItem[]>([])
-
-  const unreadCount = derived<number>(() => {
-    return notifications().filter(n => n.unread).length
-  })
 
   // Paint from the user cookie on first import, so the header shows who is
   // signed in without waiting on the network. A cookie rather than
@@ -409,11 +431,11 @@ defineStore('auth', () => {
     }
   }
 
-  // What signOutAndRedirect calls once apiFetch finds the session has ended.
-  // It has already cleared the user cookie and is sending the page to /login.
+  // What signOutAndRedirect calls once apiFetch or syncSession finds the session has ended.
   dropSignedIn = () => {
     user.set(null)
-    notifications.set([])
+    adminVerified.set(false)
+    sessionStatus.set('signed-out')
     clearUserScopedStores()
   }
 
@@ -422,7 +444,7 @@ defineStore('auth', () => {
   // signIn, signUp and the admin sign-in all end here, so the success path is
   // the same whichever way in. `expiresIn` is the answer's `expires_in`, the
   // seconds the session lasts, and the user cookie ends when it does.
-  function persistAuth(userData?: UserProfile, expiresIn?: number): void {
+  function persistAuth(userData?: UserProfile, expiresIn?: number, verifiedAdmin = false): void {
     const previousId = user()?.id
     // A session check started before this sign-in must not undo it.
     sessionEpoch++
@@ -434,6 +456,8 @@ defineStore('auth', () => {
       if (previousId !== undefined && previousId !== userData.id)
         clearUserScopedStores()
       user.set(userData)
+      adminVerified.set(verifiedAdmin)
+      sessionStatus.set('signed-in')
       setUserCookie(userData, sessionEndFrom(expiresIn))
       broadcastAuthEvent('signed-in')
     }
@@ -467,11 +491,11 @@ defineStore('auth', () => {
       if (!data.user) {
         return { ok: false, error: 'The server did not start a session. Please try again.' }
       }
-      persistAuth(data.user, data.expires_in)
-      // The login answer carries no role names, so ask who is signed in now
-      // and isAdmin flips before the next page. A session check never throws;
-      // with no answer the header just won't show the admin link until next load.
-      await checkSession()
+      persistAuth(data.user, data.expires_in, Boolean((data as any).admin_verified))
+      // LoginAction now returns the full SignedInUser shape (roles included);
+      // only fall back to checkSession() if a response omits roles.
+      if (!Array.isArray(data.user.roles))
+        await checkSession()
       return { ok: true, user: data.user }
     }
     catch (err) {
@@ -534,8 +558,9 @@ defineStore('auth', () => {
         resetTurnstile()
         return { ok: false, error: 'The server did not start a session. Please try again.' }
       }
-      persistAuth(data.user, data.expires_in)
-      await checkSession()
+      persistAuth(data.user, data.expires_in, false)
+      if (!Array.isArray(data.user.roles))
+        await checkSession()
       return { ok: true, user: data.user }
     }
     catch (err) {
@@ -551,8 +576,10 @@ defineStore('auth', () => {
    */
   function finishLocalSignOut(redirectTo = '/login'): void {
     sessionEpoch++
+    signingOut = false
     user.set(null)
-    notifications.set([])
+    adminVerified.set(false)
+    sessionStatus.set('signed-out')
     clearAuthCookies()
     clearUserScopedStores()
     broadcastAuthEvent('signed-out')
@@ -653,17 +680,6 @@ defineStore('auth', () => {
     return signInDestination(window.location.search, window.location.origin)
   }
 
-  // Lazy user lookup — pages that mount before the SPA hydrate (or that
-  // run before signIn has populated state) can still get the cached
-  // user object from the cookie. Matches training's auth.getUser().
-  function getUser(): UserProfile | null {
-    if (user()) return user()
-    const stored = readUserCookie()
-    if (!stored) return null
-    user.set(stored.user)
-    return stored.user
-  }
-
   // Public handle for other stores. They reach this via
   // `useStore('auth').authFetch(...)` inside their async methods so
   // the cross-store reference resolves lazily, not at module load.
@@ -708,8 +724,9 @@ defineStore('auth', () => {
     if (epoch !== sessionEpoch || !answer || typeof answer !== 'object' || !('user' in answer))
       return 'unknown'
 
-    const found = (answer as { user: UserProfile | null, expires_at?: number }).user
-    const rawExpiresAt = (answer as { expires_at?: unknown }).expires_at
+    const parsed = answer as { user: UserProfile | null, admin_verified?: boolean, expires_at?: unknown }
+    const found = parsed.user
+    const rawExpiresAt = parsed.expires_at
     const serverEndsAt = typeof rawExpiresAt === 'number' && Number.isFinite(rawExpiresAt) && rawExpiresAt > Date.now()
       ? rawExpiresAt
       : undefined
@@ -722,23 +739,32 @@ defineStore('auth', () => {
       if (switchedAccount)
         clearUserScopedStores()
       const next: UserProfile = current && current.id === found.id ? { ...current, ...found } : found
+      // Re-arm the expiry latch when another tab signs back in.
+      signingOut = false
       user.set(next)
+      adminVerified.set(Boolean(parsed.admin_verified))
+      sessionStatus.set('signed-in')
       // Prefer the server's exact token expiry when available so rebuilding a
       // missing `auth-user` cookie on a 1-day session never inflates it to 30 days.
       setUserCookie(next, serverEndsAt ?? readUserCookie()?.endsAt)
       return 'signed-in'
     }
 
-    if (!user() && !readCookie(USER_COOKIE))
+    if (!user() && !readCookie(USER_COOKIE)) {
+      adminVerified.set(false)
+      sessionStatus.set('signed-out')
       return 'signed-out'
+    }
 
-    signOutAndRedirect()
+    signOutAndRedirect(false)
     return 'ended'
   }
 
-  // Derived role check. False when no user, no roles, or no admin
-  // role in the array. Reactive: flips the moment a session check lands.
+  // Derived role check (true when the user holds the `admin` role, whether
+  // signed in via public login or admin MFA).
   const isAdmin = derived<boolean>(() => !!user()?.roles?.includes('admin'))
+  // True only when the current session token also passed the admin MFA step.
+  const isAdminVerified = derived<boolean>(() => adminVerified() && !!user()?.roles?.includes('admin'))
 
   // The latest session check, and the sign-in epoch it started in.
   let lastCheck: { epoch: number, found: Promise<SessionCheck> } | undefined
@@ -792,18 +818,6 @@ defineStore('auth', () => {
     if (!lastCheck || lastCheck.epoch !== sessionEpoch)
       return checkSession()
     return lastCheck.found
-  }
-
-  function setNotifications(notifs: NotificationItem[]): void {
-    notifications.set(notifs)
-  }
-
-  function markAllRead(): void {
-    notifications.set(notifications().map(n => ({ ...n, unread: false })))
-  }
-
-  function dismissNotification(id: number | string): void {
-    notifications.set(notifications().filter(n => n.id !== id))
   }
 
   function setUser(next: UserProfile | null): void {
@@ -947,10 +961,10 @@ defineStore('auth', () => {
 
   return {
     user,
+    sessionStatus,
     isAuthenticated,
     isAdmin,
-    notifications,
-    unreadCount,
+    isAdminVerified,
     signIn,
     signUp,
     logout,
@@ -959,7 +973,6 @@ defineStore('auth', () => {
     verifyEmail,
     requestPasswordReset,
     resetPassword,
-    getUser,
     setUser,
     uploadAvatar,
     syncSession,
@@ -974,8 +987,5 @@ defineStore('auth', () => {
     // whose answer sets the session cookie, then notes the user here the
     // same way the public signIn does.
     persistAuth,
-    setNotifications,
-    markAllRead,
-    dismissNotification,
   }
 })

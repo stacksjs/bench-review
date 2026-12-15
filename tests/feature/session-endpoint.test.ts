@@ -124,7 +124,7 @@ describe('who is signed in', () => {
     const res = await askSession({})
 
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ user: null })
+    expect(await res.json()).toEqual({ user: null, admin_verified: false })
     expect(res.headers.get('set-cookie')).toBeNull()
     expect(res.headers.get('cache-control')).toBe('no-store')
   })
@@ -145,6 +145,7 @@ describe('who is signed in', () => {
         credential_state: null,
         roles: ['admin'],
       },
+      admin_verified: false,
     })
     expect(res.headers.get('set-cookie')).toBeNull()
     // The answer depends on the visitor's cookie, so it must never be cached.
@@ -166,6 +167,7 @@ describe('who is signed in', () => {
         credential_state: null,
         roles: [],
       },
+      admin_verified: false,
     })
   })
 
@@ -189,7 +191,7 @@ describe('a session the server refuses', () => {
     const res = await askSession({ cookie: 'auth-token=revoked-or-expired-token' })
 
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ user: null })
+    expect(await res.json()).toEqual({ user: null, admin_verified: false })
     // A script cannot remove an HttpOnly cookie; only this can.
     const cleared = res.headers.get('set-cookie') ?? ''
     expect(cleared.startsWith('auth-token=')).toBe(true)
@@ -201,7 +203,7 @@ describe('a session the server refuses', () => {
     const res = await askSession({ cookie: `auth-token=${BANNED_TOKEN}` })
 
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ user: null })
+    expect(await res.json()).toEqual({ user: null, admin_verified: false })
     expect(res.headers.get('set-cookie') ?? '').toContain('Max-Age=0')
   })
 
@@ -211,7 +213,7 @@ describe('a session the server refuses', () => {
     const res = await askSession({ authorization: 'Bearer revoked-tab-token', cookie: `auth-token=${TOKEN}` })
 
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ user: null })
+    expect(await res.json()).toEqual({ user: null, admin_verified: false })
     expect(res.headers.get('set-cookie')).toBeNull()
   })
 

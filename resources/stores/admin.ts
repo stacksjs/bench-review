@@ -143,21 +143,21 @@ defineStore('admin', () => {
       }
       const authStore = useStore('auth')
       // The server set the HttpOnly session cookie on this response, and that
-      // cookie is the whole session. The user goes onto the auth store so the
-      // topbar reflects the admin's identity, and the store's copy ends when
-      // the session does.
-      authStore.persistAuth(data.user as any, data.expires_in)
+      // cookie is the whole session. Pass `verifiedAdmin = true` so both stores
+      // know this session passed the MFA step immediately.
+      authStore.persistAuth(data.user as any, data.expires_in, true)
       mfaChallenge.set('')
       mfaSentTo.set('')
-      // Verify the freshly-minted admin session and hydrate roles on both the
-      // admin store and the public auth store (so BenchHeader's Admin link
-      // flips immediately without waiting for a reload).
+      // Verify the freshly-minted admin session and hydrate full AdminRole[]
+      // metadata on adminStore. Skip the redundant syncSession() round-trip
+      // when AdminMfaVerifyAction already returned the full SignedInUser roles.
       const verified = await fetchMe()
       if (!verified) {
         loginError.set('Your admin session could not be verified. Please sign in again.')
         return 'failed'
       }
-      await authStore.syncSession()
+      if (!Array.isArray((data.user as any).roles))
+        await authStore.syncSession()
       return 'ok'
     }
     catch (err) {
@@ -212,7 +212,7 @@ defineStore('admin', () => {
     if (inFlightVerify) return inFlightVerify
     inFlightVerify = (async () => {
       const authStore = useStore('auth')
-      if (await authStore.sessionChecked() !== 'signed-in') {
+      if (await authStore.sessionChecked() !== 'signed-in' || !authStore.isAdminVerified()) {
         currentUser.set(null)
         return false
       }

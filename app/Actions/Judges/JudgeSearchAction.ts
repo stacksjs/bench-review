@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { request, response } from '@stacksjs/router'
+import { safeCourtImageUrl, safeJudgeImageUrl } from '../../Helpers/safeImageUrl'
 import { recordJudgeSearch } from '../../Helpers/searchDemand'
 
 /**
@@ -101,10 +102,10 @@ export default new Action({
       id: r.id,
       uuid: r.uuid,
       name: r.name,
-      photo: r.image_url,
+      photo: safeJudgeImageUrl(r.image_url, r.name),
       location: r.court_city && r.court_state ? `${r.court_city}, ${r.court_state}` : '',
       court: r.court_id != null
-        ? { id: r.court_id, name: r.court_name, image: r.court_image }
+        ? { id: r.court_id, name: r.court_name, image: safeCourtImageUrl(r.court_image) }
         : { id: null, name: 'Unknown court', image: null },
     }))
 
